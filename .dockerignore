@@ -21,3 +21,7 @@ docker/data
 *.sublime*
 .DS_Store
 Thumbs.db
+
+backups/
+*.sql
+*.sql.gz
