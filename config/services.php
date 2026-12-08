@@ -40,4 +40,10 @@ return [
         'token'   => env('PRINT_AGENT_TOKEN'),
     ],
 
+    'kova' => [
+        'enabled'           => env('KOVA_INTEGRATION_ENABLED', true),
+        'token'             => env('KOVA_WEBHOOK_TOKEN'),
+        'system_user_email' => env('KOVA_SYSTEM_USER_EMAIL'),
+    ],
+
 ];

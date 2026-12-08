@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\KovaIntegrationController;
 use App\Http\Controllers\Api\PrintAgentController;
 use Illuminate\Support\Facades\Route;
 
@@ -15,5 +16,18 @@ Route::middleware('print.agent')->prefix('print')->group(function () {
     Route::post('/siguiente', [PrintAgentController::class, 'siguiente']);
     Route::post('/listo/{job?}', [PrintAgentController::class, 'listo']);
     Route::post('/error/{job?}', [PrintAgentController::class, 'error']);
+});
+
+/*
+|--------------------------------------------------------------------------
+| API Routes for KOVA Domicilios (Descuento Automático de Inventario)
+|--------------------------------------------------------------------------
+| Solo registra la venta/descuento atómico en inventario sin imprimir ticket
+| en CaliFit-POS (la impresión ya ocurre en KOVA).
+*/
+Route::middleware('kova.integration')->prefix('integrations/kova')->group(function () {
+    Route::get('/catalog', [KovaIntegrationController::class, 'catalog']);
+    Route::post('/orders', [KovaIntegrationController::class, 'storeOrder']);
+    Route::post('/orders/{externalReference}/cancel', [KovaIntegrationController::class, 'cancelOrder']);
 });
 

@@ -208,6 +208,7 @@ class SaleService
                 'restaurant_order_id' => $saleData['restaurant_order_id'] ?? null,
                 'order_type' => $orderType,
                 'invoice_number' => $invoiceNumber,
+                'external_reference' => $saleData['external_reference'] ?? null,
                 'subtotal' => $subtotal,
                 'discount' => $discount,
                 'discount_percentage' => $discountPct,
@@ -297,10 +298,12 @@ class SaleService
         });
 
         // Encolado automático de comprobante / factura de venta para impresión física en PC
-        try {
-            app(\App\Services\Printing\PrintQueueService::class)->enqueueSaleReceipt($sale);
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('No se pudo encolar la impresión física del comprobante: ' . $e->getMessage());
+        if (empty($saleData['skip_print'])) {
+            try {
+                app(\App\Services\Printing\PrintQueueService::class)->enqueueSaleReceipt($sale);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('No se pudo encolar la impresión física del comprobante: ' . $e->getMessage());
+            }
         }
 
         return $sale;

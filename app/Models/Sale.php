@@ -22,6 +22,7 @@ class Sale extends Model
         'restaurant_order_id',
         'order_type',
         'invoice_number',
+        'external_reference',
         'subtotal',
         'discount',
         'discount_percentage',
