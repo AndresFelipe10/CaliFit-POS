@@ -726,6 +726,8 @@ class RestaurantOrderService
                 'override_total' => $split->amount,
                 'payments' => $payments,
                 'close_restaurant_order' => $isLastShare,
+                'print_receipt' => $paymentData['print_receipt'] ?? true,
+                'skip_print' => (bool) ($paymentData['skip_print'] ?? (array_key_exists('print_receipt', $paymentData) && ! filter_var($paymentData['print_receipt'], FILTER_VALIDATE_BOOLEAN))),
             ];
 
             $sale = $this->saleService->processSale($salePayload, $seller);
@@ -858,6 +860,8 @@ class RestaurantOrderService
                 'items' => $saleItems,
                 'payments' => $paymentData['payments'] ?? [],
                 'close_restaurant_order' => $isLastPayment,
+                'print_receipt' => $paymentData['print_receipt'] ?? true,
+                'skip_print' => (bool) ($paymentData['skip_print'] ?? (array_key_exists('print_receipt', $paymentData) && ! filter_var($paymentData['print_receipt'], FILTER_VALIDATE_BOOLEAN))),
             ];
 
             // 1. Procesar venta atómica (descuenta inventario bajo lockForUpdate)
@@ -993,6 +997,8 @@ class RestaurantOrderService
                 'credit_due_date' => $saleData['credit_due_date'] ?? null,
                 'payments' => $saleData['payments'] ?? [],
                 'close_restaurant_order' => true,
+                'print_receipt' => $saleData['print_receipt'] ?? true,
+                'skip_print' => (bool) ($saleData['skip_print'] ?? (array_key_exists('print_receipt', $saleData) && ! filter_var($saleData['print_receipt'], FILTER_VALIDATE_BOOLEAN))),
             ];
 
             // Procesar la venta atómica con deducción de stock exclusiva para los ítems no pagados

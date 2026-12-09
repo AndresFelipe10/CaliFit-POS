@@ -396,7 +396,7 @@ class EscPosTicketBuilder
             $printer->setEmphasis(false);
             $printer->text($this->divider('-'));
 
-            $sale->loadMissing(['details.product', 'details.additions.addition', 'payments']);
+            $sale->loadMissing(['details.product', 'details.options', 'details.additions.addition', 'payments']);
 
             foreach ($sale->details as $det) {
                 $qty = (float) $det->quantity;
@@ -410,6 +410,15 @@ class EscPosTicketBuilder
                     $printer->text(sprintf("%-26s %10s %10s\n", "", $unitPrice, $subtotal));
                 } else {
                     $printer->text(sprintf("%-5s %-20s %10s %10s\n", (string)$qty, $name, $unitPrice, $subtotal));
+                }
+
+                // Opciones elegidas del plato (Proteína, Grano, Bebida)
+                if ($det->options && $det->options->count() > 0) {
+                    foreach ($det->options as $opt) {
+                        $optLabel = "  * " . $this->sanitizeText(($opt->group_name ? "{$opt->group_name}: " : '') . $opt->option_name);
+                        $optExtra = (float) ($opt->extra_price ?? 0) > 0 ? "+" . $this->formatMoney($opt->subtotal) : "";
+                        $printer->text($this->twoColumns($optLabel, $optExtra));
+                    }
                 }
 
                 // Adiciones en FONT_A, negrita activa y sangría clara

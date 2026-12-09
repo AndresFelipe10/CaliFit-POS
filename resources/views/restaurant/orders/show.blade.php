@@ -929,13 +929,20 @@
                                 </div>
                             </div>
 
+                            <div class="form-check form-switch d-flex align-items-center justify-content-between p-2.5 mb-2 rounded-3 bg-white border">
+                                <label class="form-check-label small fw-bold text-dark mb-0 cursor-pointer" for="settlePrintReceiptSwitch">
+                                    <i class="bi bi-printer text-success me-1"></i>Imprimir factura / ticket
+                                </label>
+                                <input class="form-check-input ms-2" type="checkbox" id="settlePrintReceiptSwitch" checked style="width: 2.3em; height: 1.25em; cursor: pointer;">
+                            </div>
+
                             <div>
                                 <button type="button" class="btn btn-califit w-100 py-3 rounded-pill fw-bold shadow-sm d-flex justify-content-center align-items-center gap-2" style="min-height: 50px;" id="btnSubmitSettle" onclick="submitSettle()">
                                     <i class="bi bi-check2-circle fs-5"></i>
                                     <span class="fs-6">Registrar Venta y Liquidar</span>
                                 </button>
                                 <small class="text-muted text-center d-block mt-2" style="font-size: 0.72rem;">
-                                    <i class="bi bi-printer me-1"></i>Genera e imprime el ticket de 80 mm y libera la mesa.
+                                    <i class="bi bi-printer me-1"></i>Si está activo, envía la factura de 80 mm a cola y libera la mesa.
                                 </small>
                             </div>
                         </div>
@@ -1221,15 +1228,21 @@
                                 </div>
                             </div>
 
-                            {{-- 6. Botones de Acción --}}
+                            {{-- 6. Opción de impresión y Botones de Acción --}}
                             <div class="mt-3 pt-2 border-top">
+                                <div class="form-check form-switch d-flex align-items-center justify-content-between p-2 mb-2 rounded-3 bg-white border">
+                                    <label class="form-check-label small fw-bold text-dark mb-0 cursor-pointer" for="splitPrintReceiptSwitch">
+                                        <i class="bi bi-printer text-success me-1"></i>Imprimir factura de este cobro
+                                    </label>
+                                    <input class="form-check-input ms-2" type="checkbox" id="splitPrintReceiptSwitch" checked style="width: 2.3em; height: 1.25em; cursor: pointer;">
+                                </div>
                                 <div class="d-flex flex-column gap-2">
                                     <button type="button" class="btn btn-outline-secondary w-100 py-2 rounded-pill fw-bold" id="btnPartialPreBill" onclick="printPartialPreBill()">
                                         <i class="bi bi-printer me-1"></i> Imprimir Pre-cuenta (Platos Seleccionados)
                                     </button>
                                     <button type="button" class="btn btn-success w-100 py-2.5 rounded-pill fw-bold shadow-sm d-flex justify-content-center align-items-center gap-2" id="btnSubmitItemSplit" onclick="submitItemSplit()" style="background-color: #10B981; border-color: #10B981;">
                                         <i class="bi bi-cash-stack fs-5"></i>
-                                        <span>Cobrar Platos e Imprimir Factura</span>
+                                        <span>Cobrar Platos</span>
                                     </button>
                                 </div>
                                 <small class="text-muted text-center d-block mt-1.5" style="font-size: 0.72rem;">
@@ -2143,6 +2156,9 @@ async function submitSettle() {
     const taxAmount = settleTaxActive ? Math.round(baseAfterDiscount * 0.08) : 0;
     const tipAmount = settleTipActive ? settleTipAmount : 0;
 
+    const settlePrintSwitch = document.getElementById('settlePrintReceiptSwitch');
+    const shouldPrintSettle = settlePrintSwitch ? settlePrintSwitch.checked : true;
+
     let payload = {
         customer_id: custSel && custSel.value ? parseInt(custSel.value) : null,
         customer_name: custOpt ? custOpt.dataset.name : 'Consumidor Final',
@@ -2152,6 +2168,8 @@ async function submitSettle() {
         discount: discountAmount,
         tip: tipAmount,
         tax_inc: taxAmount,
+        print_receipt: shouldPrintSettle,
+        skip_print: !shouldPrintSettle,
         items: ORDER_ITEMS_DATA
     };
 
@@ -2215,7 +2233,9 @@ async function submitSettle() {
 
         const data = await res.json();
         if (res.ok && data.success) {
-            window.open(`/prints/sales/${data.sale_id}/receipt`, '_blank', 'width=340,height=620');
+            if (shouldPrintSettle) {
+                window.open(`/prints/sales/${data.sale_id}/receipt`, '_blank', 'width=340,height=620');
+            }
             window.location.href = "{{ route('restaurant.tables.index') }}";
         } else {
             califitNotify(data.message || 'Error al liquidar comanda', 'danger', 'Inventario o Validación');
@@ -2765,6 +2785,8 @@ async function submitItemSplit() {
     const itemIds = Array.from(checkboxes).map(cb => parseInt(cb.value));
     const custSel = document.getElementById('splitItemCustomerSelect');
     const custOpt = custSel ? custSel.options[custSel.selectedIndex] : null;
+    const splitPrintSwitch = document.getElementById('splitPrintReceiptSwitch');
+    const shouldPrintSplit = splitPrintSwitch ? splitPrintSwitch.checked : true;
 
     const payload = {
         split_type: 'items',
@@ -2777,6 +2799,8 @@ async function submitItemSplit() {
         tip: splitTip,
         tax_inc: splitTax,
         notes: document.getElementById('splitItemNotes').value || null,
+        print_receipt: shouldPrintSplit,
+        skip_print: !shouldPrintSplit,
         payments: splitPaymentLines.map(p => {
             let method = p.method;
             let ref = p.reference ? p.reference.trim() : null;
@@ -2813,7 +2837,9 @@ async function submitItemSplit() {
 
         const data = await res.json();
         if (res.ok && data.success) {
-            window.open(`/prints/sales/${data.sale_id}/receipt`, '_blank', 'width=340,height=620');
+            if (shouldPrintSplit) {
+                window.open(`/prints/sales/${data.sale_id}/receipt`, '_blank', 'width=340,height=620');
+            }
             if (data.is_order_closed) {
                 califitNotify('Todos los platos han sido liquidados. La mesa ha sido liberada exitosamente.', 'success', 'Comanda Finalizada');
                 setTimeout(() => window.location.href = "{{ route('restaurant.tables.index') }}", 1200);

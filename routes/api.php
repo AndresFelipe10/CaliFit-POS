@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Route;
 | protegido mediante el middleware X-Print-Token.
 */
 
-Route::middleware('print.agent')->prefix('print')->group(function () {
+Route::middleware(['print.agent', 'throttle:180,1'])->prefix('print')->group(function () {
     Route::post('/siguiente', [PrintAgentController::class, 'siguiente']);
     Route::post('/listo/{job?}', [PrintAgentController::class, 'listo']);
     Route::post('/error/{job?}', [PrintAgentController::class, 'error']);
@@ -25,7 +25,7 @@ Route::middleware('print.agent')->prefix('print')->group(function () {
 | Solo registra la venta/descuento atómico en inventario sin imprimir ticket
 | en CaliFit-POS (la impresión ya ocurre en KOVA).
 */
-Route::middleware('kova.integration')->prefix('integrations/kova')->group(function () {
+Route::middleware(['kova.integration', 'throttle:120,1'])->prefix('integrations/kova')->group(function () {
     Route::get('/catalog', [KovaIntegrationController::class, 'catalog']);
     Route::post('/orders', [KovaIntegrationController::class, 'storeOrder']);
     Route::post('/orders/{externalReference}/cancel', [KovaIntegrationController::class, 'cancelOrder']);

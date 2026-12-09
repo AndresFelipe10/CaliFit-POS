@@ -344,8 +344,11 @@ class SaleService
             return $sale->load(['details.additions.adicion', 'details.product', 'payments']);
         });
 
-        // Encolado automático de comprobante / factura de venta para impresión física en PC
-        if (empty($saleData['skip_print'])) {
+        // Encolado automático de comprobante / factura de venta para impresión física en PC (solo si el usuario lo solicita)
+        $shouldSkipPrint = (bool) ($saleData['skip_print'] ?? false)
+            || (array_key_exists('print_receipt', $saleData) && ! filter_var($saleData['print_receipt'], FILTER_VALIDATE_BOOLEAN));
+
+        if (! $shouldSkipPrint) {
             try {
                 app(\App\Services\Printing\PrintQueueService::class)->enqueueSaleReceipt($sale);
             } catch (\Throwable $e) {

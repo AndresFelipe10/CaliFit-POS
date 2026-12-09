@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Sales\SaleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class KovaIntegrationController extends Controller
@@ -237,16 +238,21 @@ class KovaIntegrationController extends Controller
 
         try {
             $sale = $saleService->processSale($salePayload, $seller);
-        } catch (InsufficientInventoryException $e) {
+        } catch (InsufficientInventoryException|\InvalidArgumentException|\DomainException $e) {
             return response()->json([
                 'ok'      => false,
                 'message' => $e->getMessage(),
             ], 422);
         } catch (\Throwable $e) {
+            Log::error('[KovaIntegration] Error inesperado procesando pedido', [
+                'external_reference' => $externalRef,
+                'exception' => get_class($e),
+            ]);
+
             return response()->json([
                 'ok'      => false,
-                'message' => $e->getMessage(),
-            ], 422);
+                'message' => 'Error interno procesando el pedido en el POS.',
+            ], 500);
         }
 
         return response()->json([

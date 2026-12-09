@@ -602,6 +602,14 @@
                                 </div>
                             </div>
 
+                            {{-- Opción de impresión de factura (comandas de cocina siempre se imprimen en salón) --}}
+                            <div class="form-check form-switch d-flex align-items-center justify-content-between p-2.5 mb-2 rounded-3 bg-white border">
+                                <label class="form-check-label small fw-bold text-dark mb-0 cursor-pointer" for="posPrintReceiptSwitch">
+                                    <i class="bi bi-printer text-success me-1"></i>Imprimir factura / ticket
+                                </label>
+                                <input class="form-check-input ms-2" type="checkbox" id="posPrintReceiptSwitch" checked style="width: 2.3em; height: 1.25em; cursor: pointer;">
+                            </div>
+
                             {{-- Botón de Acción Principal (Idéntico a Imagen 1) --}}
                             <div>
                                 <button type="button" class="btn btn-califit w-100 py-3 rounded-pill fw-bold shadow-sm d-flex justify-content-center align-items-center gap-2" style="min-height: 50px;" id="btnSubmitSale" onclick="submitSale()">
@@ -609,7 +617,7 @@
                                     <span class="fs-6">Registrar Venta</span>
                                 </button>
                                 <small class="text-muted text-center d-block mt-2" style="font-size: 0.72rem;">
-                                    <i class="bi bi-printer me-1"></i>Genera e imprime el ticket de 80 mm automáticamente.
+                                    <i class="bi bi-printer me-1"></i>Si está activo, envía la factura de 80 mm a la cola de impresión.
                                 </small>
                             </div>
                         </div>
@@ -1935,6 +1943,8 @@ async function submitSale() {
 
     const notesEl = document.getElementById('posSaleNotes');
     const notesVal = notesEl ? notesEl.value.trim() : null;
+    const printSwitch = document.getElementById('posPrintReceiptSwitch');
+    const shouldPrintReceipt = printSwitch ? printSwitch.checked : true;
 
     const payload = {
         customer_id: selectedCustomer.id,
@@ -1943,6 +1953,8 @@ async function submitSale() {
         discount_percentage: discPct,
         delivery_fee: delivery,
         notes: notesVal || null,
+        print_receipt: shouldPrintReceipt,
+        skip_print: !shouldPrintReceipt,
         items: itemsPayload,
         is_credit: isCredit,
         credit_due_date: isCredit ? document.getElementById('posCreditDueDate').value : null,
@@ -1977,9 +1989,11 @@ async function submitSale() {
             const modal = bootstrap.Modal.getInstance(modalEl) || bootstrap.Modal.getOrCreateInstance(modalEl);
             if (modal) modal.hide();
 
-            // Abrir ventana de impresión térmica (80mm)
-            const printUrl = `/prints/sales/${data.sale_id}/receipt`;
-            window.open(printUrl, '_blank', 'width=450,height=680');
+            // Abrir ventana de impresión térmica (80mm) solo si el usuario eligió imprimir factura
+            if (shouldPrintReceipt) {
+                const printUrl = `/prints/sales/${data.sale_id}/receipt`;
+                window.open(printUrl, '_blank', 'width=450,height=680');
+            }
 
             // Resetear comanda y campos del formulario
             cart = [];

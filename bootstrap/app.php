@@ -22,6 +22,10 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\EnsurePasswordIsChanged::class,
         ]);
 
+        $middleware->appendToGroup('api', [
+            SecurityHeadersMiddleware::class,
+        ]);
+
         $middleware->prependToPriorityList(
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
             SetCurrentTenant::class

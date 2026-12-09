@@ -76,6 +76,8 @@ class ProcessSaleRequest extends FormRequest
             'tip' => 'nullable|numeric|min:0',
             'delivery_fee' => 'nullable|numeric|min:0',
             'notes' => 'nullable|string|max:500',
+            'print_receipt' => 'nullable|boolean',
+            'skip_print' => 'nullable|boolean',
 
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
