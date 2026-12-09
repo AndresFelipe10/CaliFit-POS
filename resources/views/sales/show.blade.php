@@ -119,6 +119,25 @@
                                     @if ($detail->product->sku)
                                         <small class="text-muted font-monospace ms-2">{{ $detail->product->sku }}</small>
                                     @endif
+                                    @if ($detail->options && $detail->options->isNotEmpty())
+                                        <div class="d-flex flex-wrap gap-1 mt-1">
+                                            @foreach ($detail->options as $opt)
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.72rem;">
+                                                    {{ $opt->group_name }}: {{ $opt->option_name }}
+                                                    @if ((float) $opt->extra_price > 0)
+                                                        (+${{ number_format($opt->extra_price, 0, ',', '.') }})
+                                                    @endif
+                                                </span>
+                                            @endforeach
+                                        </div>
+                                    @endif
+                                    @if ($detail->additions && $detail->additions->isNotEmpty())
+                                        <div class="small text-muted mt-1">
+                                            @foreach ($detail->additions as $add)
+                                                <div>+ {{ $add->addition->nombre ?? 'Adición' }} (x{{ (float) $add->quantity }}) — ${{ number_format($add->subtotal, 0, ',', '.') }}</div>
+                                            @endforeach
+                                        </div>
+                                    @endif
                                 </td>
                                 <td class="text-center">{{ $detail->quantity }}</td>
                                 <td class="text-end">${{ number_format($detail->unit_price, 0, ',', '.') }}</td>

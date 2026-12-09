@@ -102,10 +102,16 @@
                                 default => $m->type,
                             };
 
-                            $isPositive = (float) $m->quantity > 0;
-                            $qtyFormatted = number_format(abs((float) $m->quantity), 2, ',', '.');
-                            $sign = $isPositive ? '+' : '-';
-                            $qtyColor = $isPositive ? 'text-success' : 'text-danger';
+                            $qtyRaw = (float) $m->quantity;
+                            $isOutbound = in_array($m->type, [
+                                    \App\Models\InventoryMovement::TYPE_SALIDA_VENTA,
+                                    \App\Models\InventoryMovement::TYPE_MERMA,
+                                ], true)
+                                || $qtyRaw < 0
+                                || (float) $m->new_stock < (float) $m->previous_stock;
+                            $qtyFormatted = number_format(abs($qtyRaw), 2, ',', '.');
+                            $sign = $qtyRaw == 0.0 ? '' : ($isOutbound ? '-' : '+');
+                            $qtyColor = $isOutbound ? 'text-danger' : 'text-success';
                         @endphp
                         <tr>
                             <td class="ps-3 text-muted">

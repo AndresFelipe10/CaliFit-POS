@@ -16,7 +16,7 @@
     <div class="card border-0 shadow-sm rounded-3">
         <div class="card-header bg-white border-bottom py-3">
             <h5 class="fw-bold mb-0">Editar Gasto / Factura de Compra</h5>
-            <small class="text-muted">Modifica los datos del registro en <strong>{{ $currentBusiness->name }}</strong>.</small>
+            <small class="text-muted">Modifica los datos del registro en <strong>SaborCaliFit</strong>.</small>
         </div>
         <div class="card-body p-4">
             @if($errors->any())

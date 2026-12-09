@@ -1279,6 +1279,8 @@
     </div>
 </div>
 
+@include('restaurant.partials.dish-options-helper', ['products' => $products ?? collect()])
+
 <script>
 const ORDER_BASE_TOTAL = {{ (float)($pendingTotal ?? $order->total) }};
 const ORDER_PENDING_SUBTOTAL = {{ (float)($pendingSubtotal ?? $order->subtotal) }};
@@ -1286,9 +1288,6 @@ const ORDER_DELIVERY_FEE = {{ $order->order_type === 'delivery' ? (float)($order
 let ORDER_TOTAL = ORDER_BASE_TOTAL;
 const ORDER_ITEMS_DATA = @json($orderItemsData ?? []);
 
-@include('restaurant.partials.dish-options-helper', ['products' => $products ?? collect()])
-
-<script>
 let stagedBatchItems = [];
 let settlePaymentLines = [];
 let splitPaymentLines = [];
