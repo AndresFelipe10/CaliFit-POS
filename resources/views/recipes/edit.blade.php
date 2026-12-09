@@ -386,12 +386,17 @@ document.addEventListener('DOMContentLoaded', function () {
     // =========================================================
     // GESTOR DINÁMICO DE GRUPOS DE OPCIONES Y SUB-RECETAS
     // =========================================================
-    const INSUMOS_LIST = @json($insumos->map(fn ($i) => [
-        'id' => $i->id,
-        'nombre' => $i->nombre,
-        'unidad_base' => $i->unidad_base ?? 'GRAMO',
-        'formatted_stock' => $i->formatted_stock,
-    ])->values());
+    @php
+        $insumosForJs = $insumos->map(function ($i) {
+            return [
+                'id' => $i->id,
+                'nombre' => $i->nombre,
+                'unidad_base' => $i->unidad_base ?? 'GRAMO',
+                'formatted_stock' => $i->formatted_stock,
+            ];
+        })->values()->all();
+    @endphp
+    const INSUMOS_LIST = @json($insumosForJs);
     const INITIAL_OPTION_GROUPS = @json($existingOptionGroups);
     const groupsContainer = document.getElementById('optionGroupsContainer');
     const addOptionGroupBtn = document.getElementById('addOptionGroupBtn');
