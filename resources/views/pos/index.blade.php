@@ -567,6 +567,18 @@
                                         <span class="fw-semibold font-monospace" id="payModalSubtotalDisplay">$0</span>
                                     </div>
 
+                                    {{-- Modalidad Para Llevar (cobra $2.000 de desechable por cada comida o batido; consumo en tienda = precio normal) --}}
+                                    <div class="form-check form-switch d-flex align-items-center justify-content-between p-2 mb-2 rounded-3 bg-white border">
+                                        <label class="form-check-label small fw-bold text-dark mb-0 cursor-pointer" for="posTakeoutPackagingSwitch">
+                                            <i class="bi bi-bag-check text-warning me-1"></i>Para llevar (+$2.000 desechable comida/batido)
+                                        </label>
+                                        <input class="form-check-input ms-2" type="checkbox" id="posTakeoutPackagingSwitch" onchange="onTogglePosTakeoutPackaging()" style="width: 2.3em; height: 1.25em; cursor: pointer;">
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center mb-2 d-none" id="payModalPackagingRow">
+                                        <span class="text-muted small">Desechables (<span id="payModalPackagingUnits">0</span> ud.)</span>
+                                        <span class="fw-semibold text-warning-emphasis font-monospace small" id="payModalPackagingDisplay">+$0</span>
+                                    </div>
+
                                     <div class="mb-2">
                                         <div class="d-flex justify-content-between align-items-center mb-1">
                                             <span class="form-label small text-muted mb-0">Descuento (%)</span>
@@ -1021,6 +1033,7 @@ function addToCart(product, additions = [], options = []) {
             product_id: product.id,
             nombre: product.nombre || product.name,
             unit_price: parseFloat(product.precio_venta || product.unit_price || 0),
+            requires_disposable_packaging: Boolean(product.requires_disposable_packaging),
             quantity: itemQuantity,
             additions: finalAdditions,
             additionsKey: additionsKey,
@@ -1146,6 +1159,7 @@ function renderCart() {
 // Cálculo financiero del carrito y sincronización de paneles
 function calculateTotals() {
     let subtotal = 0;
+    let packagingUnits = 0;
     cart.forEach(item => {
         const extraPerUnit = (item.options || []).reduce((acc, o) => acc + parseFloat(o.extra_price || 0), 0);
         let line = (item.unit_price + extraPerUnit) * item.quantity;
@@ -1153,7 +1167,14 @@ function calculateTotals() {
             item.additions.forEach(add => line += add.unit_price * add.quantity);
         }
         subtotal += line;
+        if (item.requires_disposable_packaging) {
+            packagingUnits += Number(item.quantity || 0);
+        }
     });
+
+    const takeoutSw = document.getElementById('posTakeoutPackagingSwitch');
+    const isTakeout = Boolean(takeoutSw && takeoutSw.checked);
+    const packagingFee = isTakeout ? Math.round(packagingUnits * 2000) : 0;
 
     const sidebarInp = document.getElementById('discountPercent');
     const modalInp = document.getElementById('payModalDiscountPercent');
@@ -1161,7 +1182,7 @@ function calculateTotals() {
     const discountVal = (subtotal * discPct) / 100;
     const delivery = 0;
 
-    const total = Math.max(0, subtotal - discountVal);
+    const total = Math.max(0, subtotal - discountVal + packagingFee);
 
     // Actualizar elementos del panel lateral
     const sumSub = document.getElementById('summarySubtotal');
@@ -1174,12 +1195,37 @@ function calculateTotals() {
     // Actualizar elementos del modal de cierre/cobro
     const paySub = document.getElementById('payModalSubtotalDisplay');
     if (paySub) paySub.textContent = '$' + subtotal.toLocaleString('es-CO');
+    const payPackRow = document.getElementById('payModalPackagingRow');
+    const payPackUnits = document.getElementById('payModalPackagingUnits');
+    const payPackDisp = document.getElementById('payModalPackagingDisplay');
+    if (payPackRow) {
+        if (isTakeout && packagingFee > 0) {
+            payPackRow.classList.remove('d-none');
+            if (payPackUnits) payPackUnits.textContent = String(packagingUnits);
+            if (payPackDisp) payPackDisp.textContent = '+$' + packagingFee.toLocaleString('es-CO');
+        } else {
+            payPackRow.classList.add('d-none');
+        }
+    }
     const payDisc = document.getElementById('payModalDiscountDisplay');
     if (payDisc) payDisc.textContent = '-$' + discountVal.toLocaleString('es-CO');
     const payTot = document.getElementById('payModalTotal');
     if (payTot) payTot.textContent = '$' + total.toLocaleString('es-CO');
 
-    return { subtotal, discountVal, discPct, delivery, total };
+    return { subtotal, discountVal, discPct, delivery, isTakeout, packagingUnits, packagingFee, total };
+}
+
+function onTogglePosTakeoutPackaging() {
+    const { total } = calculateTotals();
+    if (paymentLines.length === 1) {
+        paymentLines[0].amount = total;
+        if (paymentLines[0].method === 'cash') {
+            paymentLines[0].cash_received = total;
+        }
+        renderPaymentLines();
+    } else {
+        recalculatePaymentSummary();
+    }
 }
 
 // Stepper interactivo para ajustar descuento con flechas táctiles (mín 40x40px)
@@ -1554,7 +1600,11 @@ function openPaymentModal() {
         reference: ''
     }];
 
-    // Resetear estrictamente switch de crédito
+    // Resetear estrictamente switch de crédito y modalidad para llevar
+    const takeoutSw = document.getElementById('posTakeoutPackagingSwitch');
+    if (takeoutSw) {
+        takeoutSw.checked = false;
+    }
     const creditSw = document.getElementById('posCreditSwitch');
     if (creditSw) {
         creditSw.checked = false;
@@ -1898,7 +1948,7 @@ function togglePosCreditMode(isCredit) {
 // ENVIAR VENTA ASÍNCRONA AL BACKEND
 async function submitSale() {
     const isCredit = document.getElementById('posCreditSwitch').checked;
-    const { total, discPct, delivery } = calculateTotals();
+    const { total, discPct, delivery, isTakeout, packagingFee } = calculateTotals();
 
     if (isCredit) {
         if (!selectedCustomer.id || selectedCustomer.document === '222222222222') {
@@ -1947,11 +1997,13 @@ async function submitSale() {
     const shouldPrintReceipt = printSwitch ? printSwitch.checked : true;
 
     const payload = {
+        order_type: isTakeout ? 'takeout' : 'retail',
         customer_id: selectedCustomer.id,
         customer_name: selectedCustomer.name,
         customer_document: selectedCustomer.document,
         discount_percentage: discPct,
         delivery_fee: delivery,
+        packaging_fee: packagingFee,
         notes: notesVal || null,
         print_receipt: shouldPrintReceipt,
         skip_print: !shouldPrintReceipt,

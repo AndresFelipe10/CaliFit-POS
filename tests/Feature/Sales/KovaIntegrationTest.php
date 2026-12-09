@@ -341,4 +341,57 @@ class KovaIntegrationTest extends TestCase
         $res2->assertStatus(201)->assertJsonPath('ok', true);
         $this->assertEquals(860.0, (float) $whey->fresh()->stock);
     }
+
+    public function test_catalog_exposes_category_disposable_rule_and_excludes_raw_insumos(): void
+    {
+        $catBatidos = Category::firstOrCreate(['slug' => 'batidos'], ['name' => 'Batidos', 'is_active' => true]);
+        $catBebidas = Category::firstOrCreate(['slug' => 'bebidas'], ['name' => 'Bebidas', 'is_active' => true]);
+
+        Product::create([
+            'sku' => 'BAT-WHEY-01', 'nombre' => 'Batido Fit Chocolate', 'tipo_producto' => 'SUPLEMENTO',
+            'unidad_base' => 'UNIDAD', 'category_id' => $catBatidos->id,
+            'stock' => 20, 'stock_minimo' => 2, 'precio_compra' => 4000, 'precio_venta' => 12000, 'activo' => true,
+        ]);
+
+        Product::create([
+            'sku' => 'AGUA-01', 'nombre' => 'Agua Cristal 600ml', 'tipo_producto' => 'SUPLEMENTO',
+            'unidad_base' => 'UNIDAD', 'category_id' => $catBebidas->id,
+            'stock' => 20, 'stock_minimo' => 2, 'precio_compra' => 1000, 'precio_venta' => 3000, 'activo' => true,
+        ]);
+
+        Product::create([
+            'sku' => 'PROT-TARRO-01', 'nombre' => 'Proteina Gold Standard', 'tipo_producto' => 'SUPLEMENTO',
+            'unidad_base' => 'UNIDAD', 'category_id' => $catBebidas->id,
+            'stock' => 10, 'stock_minimo' => 1, 'precio_compra' => 120000, 'precio_venta' => 180000, 'activo' => true,
+        ]);
+
+        $headers = ['X-Kova-Token' => $this->validToken];
+        $res = $this->getJson('/api/integrations/kova/catalog', $headers)->assertStatus(200);
+
+        $products = collect($res->json('products'));
+        // No expone materia prima INSUMO
+        $this->assertNull($products->firstWhere('sku', 'INS-POLLO'));
+        // Comida y categoría Batidos sí cobran desechable
+        $this->assertTrue($products->firstWhere('sku', 'PLATO-FIT-01')['requiere_desechable']);
+        $this->assertTrue($products->firstWhere('sku', 'BAT-WHEY-01')['requiere_desechable']);
+        // Agua y Proteína sellada NO cobran desechable
+        $this->assertFalse($products->firstWhere('sku', 'AGUA-01')['requiere_desechable']);
+        $this->assertFalse($products->firstWhere('sku', 'PROT-TARRO-01')['requiere_desechable']);
+
+        // Validar packaging_fee guardado en venta
+        $saleRes = $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'DOM-PACK-2000',
+            'order_type' => 'takeout',
+            'packaging_fee' => 2000,
+            'items' => [[
+                'sku' => 'PLATO-FIT-01',
+                'nombre' => 'Plato Fit Pollo',
+                'cantidad' => 1,
+            ]],
+        ], $headers)->assertStatus(201);
+
+        $sale = Sale::findOrFail($saleRes->json('sale_id'));
+        $this->assertEquals(2000.0, (float) $sale->packaging_fee);
+        $this->assertEquals(26000.0, (float) $sale->total);
+    }
 }

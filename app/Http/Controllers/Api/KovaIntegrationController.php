@@ -24,20 +24,25 @@ class KovaIntegrationController extends Controller
     {
         $products = Product::query()
             ->where('activo', true)
-            ->whereIn('tipo_producto', ['PLATO', 'PREPARACION', 'SUPLEMENTO', 'INSUMO'])
-            ->with(['optionGroups.options' => fn ($q) => $q->where('activo', true)])
-            ->select(['id', 'sku', 'nombre', 'tipo_producto', 'unidad_base', 'stock', 'precio_venta'])
+            ->whereIn('tipo_producto', ['PLATO', 'PREPARACION', 'SUPLEMENTO'])
+            ->with([
+                'category:id,name',
+                'optionGroups.options' => fn ($q) => $q->where('activo', true),
+            ])
+            ->select(['id', 'sku', 'nombre', 'tipo_producto', 'category_id', 'unidad_base', 'stock', 'precio_venta', 'requiere_desechable'])
             ->orderBy('nombre')
             ->get()
             ->map(fn (Product $p) => [
-                'id'            => $p->id,
-                'sku'           => $p->sku,
-                'nombre'        => $p->nombre,
-                'tipo_producto' => $p->tipo_producto,
-                'unidad_base'   => $p->unidad_base,
-                'stock'         => (float) $p->stock,
-                'precio_venta'  => (float) $p->precio_venta,
-                'option_groups' => $p->optionGroups->map(fn ($g) => [
+                'id'                  => $p->id,
+                'sku'                 => $p->sku,
+                'nombre'              => $p->nombre,
+                'tipo_producto'       => $p->tipo_producto,
+                'categoria'           => $p->category?->name ?? 'General',
+                'requiere_desechable' => $p->requiresDisposablePackaging(),
+                'unidad_base'         => $p->unidad_base,
+                'stock'               => (float) $p->stock,
+                'precio_venta'        => (float) $p->precio_venta,
+                'option_groups'       => $p->optionGroups->map(fn ($g) => [
                     'id'        => $g->id,
                     'nombre'    => $g->nombre,
                     'requerido' => (bool) $g->requerido,
@@ -77,6 +82,7 @@ class KovaIntegrationController extends Controller
             'order_type'              => ['nullable', 'in:delivery,takeout,retail'],
             'payment_method'          => ['nullable', 'in:cash,card,transfer,other'],
             'delivery_fee'            => ['nullable', 'numeric', 'min:0'],
+            'packaging_fee'           => ['nullable', 'numeric', 'min:0'],
             'customer_name'           => ['nullable', 'string', 'max:150'],
             'notes'                   => ['nullable', 'string', 'max:500'],
             'omit_unmapped_packaging' => ['nullable', 'boolean'],
@@ -210,6 +216,7 @@ class KovaIntegrationController extends Controller
 
         $orderType = $validated['order_type'] ?? 'delivery';
         $deliveryFee = $orderType === 'takeout' ? 0.00 : round((float) ($validated['delivery_fee'] ?? 0.00), 2);
+        $packagingFee = max(0.00, round((float) ($validated['packaging_fee'] ?? 0.00), 2));
         $paymentMethod = $validated['payment_method'] ?? 'cash';
 
         // Calcular total autoritativo con los precios reales de CaliFit-POS (o precio KOVA si el producto está en $0)
@@ -221,11 +228,12 @@ class KovaIntegrationController extends Controller
         foreach ($resolvedAdditions as $add) {
             $posSubtotal += round((float) $add['price'] * (float) $add['quantity'], 2);
         }
-        $posTotal = round($posSubtotal + $deliveryFee, 2);
+        $posTotal = round($posSubtotal + $deliveryFee + $packagingFee, 2);
 
         $salePayload = [
             'order_type'                     => $orderType,
             'delivery_fee'                   => $deliveryFee,
+            'packaging_fee'                  => $packagingFee,
             'customer_name'                  => $validated['customer_name'] ?? 'Cliente KOVA',
             'notes'                          => trim(($validated['notes'] ?? "Pedido KOVA {$externalRef}") . ' | [SIN IMPRESIÓN POS]'),
             'external_reference'             => $externalRef,

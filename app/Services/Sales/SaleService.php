@@ -148,10 +148,11 @@ class SaleService
             $orderType = $saleData['order_type'] ?? 'retail';
             $deliveryFee = $orderType === 'takeout' ? 0.00 : round((float) ($saleData['delivery_fee'] ?? 0.0), 2);
             $serviceFee = round((float) ($saleData['service_fee'] ?? 0.0), 2);
+            $packagingFee = max(0.00, round((float) ($saleData['packaging_fee'] ?? 0.0), 2));
             $taxInc = round((float) ($saleData['tax_inc'] ?? 0.0), 2);
             $tip = max(0.00, round((float) ($saleData['tip'] ?? 0.0), 2));
 
-            $total = round($subtotal - $discount + $deliveryFee + $serviceFee + $taxInc + $tip, 2);
+            $total = round($subtotal - $discount + $deliveryFee + $serviceFee + $packagingFee + $taxInc + $tip, 2);
 
             if (isset($saleData['override_total'])) {
                 $total = round((float) $saleData['override_total'], 2);
@@ -160,6 +161,7 @@ class SaleService
                 $discountPct = 0.00;
                 $deliveryFee = 0.00;
                 $serviceFee = 0.00;
+                $packagingFee = 0.00;
                 $taxInc = 0.00;
 
                 // Ajustar subtotal de detalles proporcionalmente para que sumen exactamente $subtotal
@@ -256,6 +258,7 @@ class SaleService
                 'discount_percentage' => $discountPct,
                 'delivery_fee' => $deliveryFee,
                 'service_fee' => $serviceFee,
+                'packaging_fee' => $packagingFee,
                 'tax_inc' => $taxInc,
                 'tip' => $tip,
                 'total' => $total,

@@ -448,6 +448,10 @@ class EscPosTicketBuilder
                 $printer->text($this->twoColumns("Flete Domicilio:", $this->formatMoney($sale->delivery_fee)));
             }
 
+            if ((float)($sale->packaging_fee ?? 0) > 0) {
+                $printer->text($this->twoColumns("Desechables / Empaque:", $this->formatMoney($sale->packaging_fee)));
+            }
+
             if ((float)($sale->tax_inc ?? 0) > 0) {
                 $printer->text($this->twoColumns("Imp. Consumo (INC 8%):", $this->formatMoney($sale->tax_inc)));
             }

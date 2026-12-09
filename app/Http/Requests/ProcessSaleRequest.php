@@ -27,6 +27,9 @@ class ProcessSaleRequest extends FormRequest
         if ($this->has('service_fee')) {
             $merge['service_fee'] = $this->normalizeCurrency($this->input('service_fee'));
         }
+        if ($this->has('packaging_fee')) {
+            $merge['packaging_fee'] = $this->normalizeCurrency($this->input('packaging_fee'));
+        }
         if ($this->has('tip')) {
             $merge['tip'] = $this->normalizeCurrency($this->input('tip'));
         }
@@ -72,6 +75,8 @@ class ProcessSaleRequest extends FormRequest
             'discount_percentage' => 'nullable|numeric|min:0|max:100',
             'discount' => 'nullable|numeric|min:0',
             'service_fee' => 'nullable|numeric|min:0',
+            'packaging_fee' => 'nullable|numeric|min:0',
+            'order_type' => 'nullable|in:retail,table,takeout,delivery',
             'tax_inc' => 'nullable|numeric|min:0',
             'tip' => 'nullable|numeric|min:0',
             'delivery_fee' => 'nullable|numeric|min:0',

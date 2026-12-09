@@ -343,6 +343,12 @@
                     <td class="text-right" style="white-space: nowrap;">+${{ number_format($sale->delivery_fee, 0, ',', '.') }}</td>
                 </tr>
             @endif
+            @if((float)($sale->packaging_fee ?? 0) > 0)
+                <tr>
+                    <td>Desechables / Empaque:</td>
+                    <td class="text-right" style="white-space: nowrap;">+${{ number_format($sale->packaging_fee, 0, ',', '.') }}</td>
+                </tr>
+            @endif
             @if((float)$sale->tip > 0)
                 <tr>
                     <td>PROPINA VOLUNTARIA:</td>

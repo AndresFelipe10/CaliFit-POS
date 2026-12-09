@@ -23,6 +23,7 @@ class PosController extends Controller
     {
         $products = Product::where('activo', true)
             ->with([
+                'category:id,name',
                 'adiciones' => function ($q) {
                     $q->where('activo', true);
                 },
