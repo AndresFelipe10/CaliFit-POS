@@ -59,6 +59,9 @@
                     @php
                         $hasRecipe = $dish->receta && $dish->receta->items->isNotEmpty();
                         $itemsCount = $dish->receta ? $dish->receta->items->count() : 0;
+                        $groupsCount = $dish->optionGroups ? $dish->optionGroups->count() : 0;
+                        $hasOptions = $groupsCount > 0;
+                        $isConfigured = $hasRecipe || $hasOptions;
                     @endphp
                     <tr>
                         <td class="ps-4">
@@ -79,9 +82,9 @@
                             <span class="fw-bold text-dark">${{ number_format($dish->precio_venta, 0, ',', '.') }}</span>
                         </td>
                         <td>
-                            @if ($hasRecipe)
+                            @if ($isConfigured)
                                 <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1 rounded-pill">
-                                    <i class="bi bi-check2-circle me-1"></i> Configurada ({{ $itemsCount }} insumos)
+                                    <i class="bi bi-check2-circle me-1"></i> Configurada ({{ $itemsCount }} base{{ $hasOptions ? " · {$groupsCount} grupos" : '' }})
                                 </span>
                             @else
                                 <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25 px-2 py-1 rounded-pill">
@@ -90,15 +93,24 @@
                             @endif
                         </td>
                         <td>
-                            @if ($hasRecipe)
+                            @if ($isConfigured)
                                 <div class="d-flex flex-wrap gap-1" style="max-width: 320px;">
-                                    @foreach ($dish->receta->items->take(4) as $item)
-                                        <span class="badge bg-light text-secondary border small">
-                                            {{ $item->ingredient->nombre ?? 'Insumo' }}: {{ (float)$item->cantidad_por_porcion }}{{ strtolower($item->unidad) == 'mililitro' ? 'ml' : 'g' }}
-                                        </span>
-                                    @endforeach
-                                    @if($dish->receta->items->count() > 4)
-                                        <span class="badge bg-light text-muted border small">+{{ $dish->receta->items->count() - 4 }} más</span>
+                                    @if ($dish->receta)
+                                        @foreach ($dish->receta->items->take(3) as $item)
+                                            <span class="badge bg-light text-secondary border small">
+                                                {{ $item->ingredient->nombre ?? 'Insumo' }}: {{ (float)$item->cantidad_por_porcion }}{{ strtolower($item->unidad) == 'mililitro' ? 'ml' : 'g' }}
+                                            </span>
+                                        @endforeach
+                                        @if($dish->receta->items->count() > 3)
+                                            <span class="badge bg-light text-muted border small">+{{ $dish->receta->items->count() - 3 }} más</span>
+                                        @endif
+                                    @endif
+                                    @if ($hasOptions)
+                                        @foreach ($dish->optionGroups as $grp)
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle small">
+                                                {{ $grp->nombre }} ({{ $grp->options->count() }})
+                                            </span>
+                                        @endforeach
                                     @endif
                                 </div>
                             @else
@@ -107,7 +119,7 @@
                         </td>
                         <td class="text-end pe-4">
                             <a href="{{ route('recipes.edit', $dish) }}" class="btn btn-sm text-white rounded-pill px-3 fw-semibold shadow-sm" style="background-color: #10B981;">
-                                <i class="bi bi-sliders me-1"></i> {{ $hasRecipe ? 'Editar Receta' : 'Configurar Fórmula' }}
+                                <i class="bi bi-sliders me-1"></i> {{ $isConfigured ? 'Editar Receta' : 'Configurar Fórmula' }}
                             </a>
                         </td>
                     </tr>

@@ -90,9 +90,28 @@
                                         'cantidad_por_porcion' => (float) $item->cantidad_por_porcion,
                                     ];
                                 })->toArray());
+
+                                $existingOptionGroups = old('option_groups', $product->optionGroups->map(function($group) {
+                                    return [
+                                        'nombre' => $group->nombre,
+                                        'requerido' => (bool) $group->requerido,
+                                        'options' => $group->options->map(function($opt) {
+                                            return [
+                                                'nombre' => $opt->nombre,
+                                                'precio_extra' => (float) $opt->precio_extra,
+                                                'ingredients' => $opt->ingredients->map(function($ing) {
+                                                    return [
+                                                        'ingrediente_id' => $ing->ingrediente_id,
+                                                        'cantidad_por_porcion' => (float) $ing->cantidad_por_porcion,
+                                                    ];
+                                                })->values()->toArray(),
+                                            ];
+                                        })->values()->toArray(),
+                                    ];
+                                })->values()->toArray());
                             @endphp
 
-                            @forelse ($existingItems as $index => $item)
+                            @foreach ($existingItems as $index => $item)
                                 <tr class="ingredient-row">
                                     <td>
                                         <select name="items[{{ $index }}][ingrediente_id]" class="form-select ingredient-select" required>
@@ -130,8 +149,9 @@
                                         </button>
                                     </td>
                                 </tr>
-                            @empty
-                                {{-- Fila inicial vacía si la receta aún no tiene items --}}
+                            @endforeach
+                            @if (empty($existingItems) && empty($existingOptionGroups))
+                                {{-- Fila inicial vacía si la receta aún no tiene items ni opciones --}}
                                 <tr class="ingredient-row">
                                     <td>
                                         <select name="items[0][ingrediente_id]" class="form-select ingredient-select" required>
@@ -165,18 +185,36 @@
                                         </button>
                                     </td>
                                 </tr>
-                            @endforelse
+                            @endif
                         </tbody>
                     </table>
                 </div>
 
                 <div class="p-3 bg-light rounded-3 mb-4 d-flex align-items-center justify-content-between">
                     <span class="small text-muted">
-                        <i class="bi bi-info-circle me-1"></i> Cada gramo configurado será deducido automáticamente del inventario al vender este plato.
+                        <i class="bi bi-info-circle me-1"></i> Los ingredientes de arriba siempre se descuentan al vender el plato. Si un plato permite elegir proteína, grano o bebida, configúralos abajo.
                     </span>
                     <span class="small fw-semibold text-dark">
-                        Total Insumos en la fórmula: <strong id="totalIngredientsCount">0</strong>
+                        Insumos base: <strong id="totalIngredientsCount">0</strong>
                     </span>
+                </div>
+
+                {{-- SECCIÓN DE GRUPOS DE OPCIONES SELECCIONABLES --}}
+                <hr class="my-4">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div>
+                        <h5 class="fw-bold text-dark mb-0">
+                            <i class="bi bi-list-check me-2" style="color: #10B981;"></i>Opciones Seleccionables del Plato (Sub-Recetas)
+                        </h5>
+                        <small class="text-muted">Ej: Grupo <strong>Proteína</strong> (Pollo 150g, Cerdo 150g), Grupo <strong>Grano</strong> (Frijoles 100g, Lentejas 100g), Grupo <strong>Bebida</strong> (Limonada).</small>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold" id="addOptionGroupBtn">
+                        <i class="bi bi-plus-circle me-1"></i> Agregar Grupo de Opciones
+                    </button>
+                </div>
+
+                <div id="optionGroupsContainer" class="vstack gap-3 mb-4">
+                    {{-- Renderizado dinámico de grupos y opciones --}}
                 </div>
 
                 <div class="d-flex justify-content-end gap-2">
@@ -327,11 +365,13 @@ document.addEventListener('DOMContentLoaded', function () {
         qtyInput.addEventListener('input', checkMutualExclusion);
 
         removeBtn.addEventListener('click', function () {
-            if (tableBody.querySelectorAll('.ingredient-row').length > 1) {
+            const baseCount = tableBody.querySelectorAll('.ingredient-row').length;
+            const groupsCount = document.querySelectorAll('#optionGroupsContainer .option-group-card').length;
+            if (baseCount > 1 || groupsCount > 0) {
                 row.remove();
                 reindexRows();
             } else {
-                califitNotify('La receta debe contener al menos un insumo.', 'warning', 'Insumo Requerido');
+                califitNotify('La receta debe contener al menos un insumo base o un grupo de opciones.', 'warning', 'Insumo Requerido');
             }
         });
     }
@@ -342,6 +382,212 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     checkMutualExclusion();
+
+    // =========================================================
+    // GESTOR DINÁMICO DE GRUPOS DE OPCIONES Y SUB-RECETAS
+    // =========================================================
+    const INSUMOS_LIST = @json($insumos->map(fn ($i) => [
+        'id' => $i->id,
+        'nombre' => $i->nombre,
+        'unidad_base' => $i->unidad_base ?? 'GRAMO',
+        'formatted_stock' => $i->formatted_stock,
+    ])->values());
+    const INITIAL_OPTION_GROUPS = @json($existingOptionGroups);
+    const groupsContainer = document.getElementById('optionGroupsContainer');
+    const addOptionGroupBtn = document.getElementById('addOptionGroupBtn');
+
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function buildInsumoOptionsHtml(selectedId = '') {
+        let html = '<option value="">Seleccionar insumo...</option>';
+        INSUMOS_LIST.forEach(ins => {
+            const sel = String(selectedId) === String(ins.id) ? 'selected' : '';
+            html += `<option value="${ins.id}" data-unit="${escapeHtml(ins.unidad_base)}" ${sel}>${escapeHtml(ins.nombre)} (Stock: ${escapeHtml(ins.formatted_stock)} ${escapeHtml(String(ins.unidad_base).toLowerCase())})</option>`;
+        });
+        return html;
+    }
+
+    function createOptionIngredientRow(ingData = {}) {
+        const tr = document.createElement('tr');
+        tr.className = 'opt-ing-row';
+        tr.innerHTML = `
+            <td>
+                <select class="form-select form-select-sm opt-ing-select" required>
+                    ${buildInsumoOptionsHtml(ingData.ingrediente_id || '')}
+                </select>
+            </td>
+            <td style="width: 90px;">
+                <span class="badge bg-light text-secondary border font-monospace opt-unit-badge w-100 py-2">GRAMO</span>
+            </td>
+            <td style="width: 140px;">
+                <input type="number" class="form-control form-control-sm font-monospace opt-ing-qty" step="0.001" min="0.001" placeholder="0.000" value="${escapeHtml(ingData.cantidad_por_porcion ?? '')}" required>
+            </td>
+            <td style="width: 48px;" class="text-end">
+                <button type="button" class="btn btn-outline-danger btn-sm rounded-circle remove-opt-ing-btn" title="Quitar insumo"><i class="bi bi-x"></i></button>
+            </td>
+        `;
+
+        const select = tr.querySelector('.opt-ing-select');
+        const badge = tr.querySelector('.opt-unit-badge');
+        const syncUnit = () => {
+            const opt = select.options[select.selectedIndex];
+            badge.textContent = (opt && opt.dataset.unit) ? opt.dataset.unit : 'GRAMO';
+        };
+        select.addEventListener('change', syncUnit);
+        syncUnit();
+
+        tr.querySelector('.remove-opt-ing-btn').addEventListener('click', () => {
+            tr.remove();
+            reindexOptionGroups();
+        });
+
+        return tr;
+    }
+
+    function createOptionCard(optData = {}) {
+        const card = document.createElement('div');
+        card.className = 'option-item-card border rounded-3 p-3 bg-white';
+        card.innerHTML = `
+            <div class="row g-2 align-items-end mb-2">
+                <div class="col-md-6">
+                    <label class="form-label small fw-semibold text-muted mb-1">Nombre de la Opción</label>
+                    <input type="text" class="form-control form-control-sm opt-name-input" placeholder="Ej: Pechuga de Pollo / Frijoles / Limonada" value="${escapeHtml(optData.nombre || '')}" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold text-muted mb-1">Precio Extra ($)</label>
+                    <input type="number" class="form-control form-control-sm font-monospace opt-price-input" step="100" min="0" value="${escapeHtml(optData.precio_extra ?? 0)}">
+                </div>
+                <div class="col-md-2 text-end">
+                    <button type="button" class="btn btn-outline-danger btn-sm w-100 remove-opt-btn">
+                        <i class="bi bi-trash me-1"></i>Quitar
+                    </button>
+                </div>
+            </div>
+            <div class="bg-light rounded-3 p-2">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="small fw-semibold text-secondary"><i class="bi bi-box-seam me-1"></i>Insumos que descuenta esta opción</span>
+                    <button type="button" class="btn btn-outline-success btn-sm py-0 px-2 add-opt-ing-btn">
+                        <i class="bi bi-plus"></i> Insumo
+                    </button>
+                </div>
+                <table class="table table-sm table-borderless align-middle mb-0">
+                    <tbody class="opt-ingredients-body"></tbody>
+                </table>
+            </div>
+        `;
+
+        const ingBody = card.querySelector('.opt-ingredients-body');
+        (optData.ingredients || []).forEach(ing => ingBody.appendChild(createOptionIngredientRow(ing)));
+
+        card.querySelector('.add-opt-ing-btn').addEventListener('click', () => {
+            ingBody.appendChild(createOptionIngredientRow());
+            reindexOptionGroups();
+        });
+
+        card.querySelector('.remove-opt-btn').addEventListener('click', () => {
+            const parentGroup = card.closest('.option-group-card');
+            if (parentGroup && parentGroup.querySelectorAll('.option-item-card').length <= 1) {
+                califitNotify('Cada grupo debe tener al menos una opción. Puedes eliminar el grupo completo si no lo necesitas.', 'warning', 'Opción Requerida');
+                return;
+            }
+            card.remove();
+            reindexOptionGroups();
+        });
+
+        return card;
+    }
+
+    function createOptionGroupCard(groupData = {}) {
+        const card = document.createElement('div');
+        card.className = 'option-group-card border rounded-4 p-3 bg-light bg-opacity-50';
+        const checkedAttr = (groupData.requerido === undefined || groupData.requerido) ? 'checked' : '';
+
+        card.innerHTML = `
+            <div class="row g-2 align-items-center mb-3">
+                <div class="col-md-5">
+                    <label class="form-label small fw-bold text-dark mb-1">Nombre del Grupo</label>
+                    <input type="text" class="form-control form-control-sm group-name-input" placeholder="Ej: Proteína / Grano / Sobremesa" value="${escapeHtml(groupData.nombre || '')}" required>
+                </div>
+                <div class="col-md-4 pt-md-3">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input group-required-input" type="checkbox" value="1" ${checkedAttr}>
+                        <label class="form-check-label small fw-semibold text-dark">Obligatorio al vender</label>
+                    </div>
+                </div>
+                <div class="col-md-3 text-end pt-md-3">
+                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 remove-group-btn">
+                        <i class="bi bi-trash me-1"></i>Eliminar Grupo
+                    </button>
+                </div>
+            </div>
+            <div class="options-list vstack gap-2 mb-2"></div>
+            <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 add-option-btn">
+                <i class="bi bi-plus-circle me-1"></i> Agregar Opción a este Grupo
+            </button>
+        `;
+
+        const optionsList = card.querySelector('.options-list');
+        const initialOpts = (groupData.options && groupData.options.length > 0) ? groupData.options : [{}];
+        initialOpts.forEach(opt => optionsList.appendChild(createOptionCard(opt)));
+
+        card.querySelector('.add-option-btn').addEventListener('click', () => {
+            optionsList.appendChild(createOptionCard());
+            reindexOptionGroups();
+        });
+
+        card.querySelector('.remove-group-btn').addEventListener('click', () => {
+            card.remove();
+            reindexOptionGroups();
+        });
+
+        return card;
+    }
+
+    function reindexOptionGroups() {
+        const groups = groupsContainer.querySelectorAll('.option-group-card');
+        groups.forEach((groupCard, gIdx) => {
+            groupCard.querySelector('.group-name-input').name = `option_groups[${gIdx}][nombre]`;
+            groupCard.querySelector('.group-required-input').name = `option_groups[${gIdx}][requerido]`;
+
+            groupCard.querySelectorAll('.option-item-card').forEach((optCard, oIdx) => {
+                optCard.querySelector('.opt-name-input').name = `option_groups[${gIdx}][options][${oIdx}][nombre]`;
+                optCard.querySelector('.opt-price-input').name = `option_groups[${gIdx}][options][${oIdx}][precio_extra]`;
+
+                optCard.querySelectorAll('.opt-ing-row').forEach((ingRow, iIdx) => {
+                    ingRow.querySelector('.opt-ing-select').name = `option_groups[${gIdx}][options][${oIdx}][ingredients][${iIdx}][ingrediente_id]`;
+                    ingRow.querySelector('.opt-ing-qty').name = `option_groups[${gIdx}][options][${oIdx}][ingredients][${iIdx}][cantidad_por_porcion]`;
+                });
+            });
+        });
+    }
+
+    (INITIAL_OPTION_GROUPS || []).forEach(grp => {
+        groupsContainer.appendChild(createOptionGroupCard(grp));
+    });
+    reindexOptionGroups();
+
+    addOptionGroupBtn.addEventListener('click', () => {
+        groupsContainer.appendChild(createOptionGroupCard({ requerido: true, options: [{}] }));
+        reindexOptionGroups();
+    });
+
+    document.getElementById('recipeForm').addEventListener('submit', function (e) {
+        reindexRows();
+        reindexOptionGroups();
+        const baseCount = tableBody.querySelectorAll('.ingredient-row').length;
+        const groupsCount = groupsContainer.querySelectorAll('.option-group-card').length;
+        if (baseCount === 0 && groupsCount === 0) {
+            e.preventDefault();
+            califitNotify('Debes configurar al menos un ingrediente base o un grupo de opciones seleccionables.', 'warning', 'Fórmula Vacía');
+        }
+    });
 });
 </script>
 @endpush

@@ -138,6 +138,13 @@ class Product extends Model
         return $this->hasOne(Recipe::class, 'producto_plato_id')->where('activa', true);
     }
 
+    public function optionGroups(): HasMany
+    {
+        return $this->hasMany(ProductOptionGroup::class, 'product_id')
+            ->orderBy('orden')
+            ->orderBy('id');
+    }
+
     public function adiciones(): BelongsToMany
     {
         return $this->belongsToMany(Addition::class, 'producto_adicion', 'producto_id', 'adicion_id')

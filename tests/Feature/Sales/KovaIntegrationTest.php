@@ -5,11 +5,16 @@ namespace Tests\Feature\Sales;
 use App\Models\Category;
 use App\Models\PrintJob;
 use App\Models\Product;
+use App\Models\ProductOption;
+use App\Models\ProductOptionGroup;
+use App\Models\ProductOptionIngredient;
 use App\Models\Recipe;
 use App\Models\RecipeItem;
 use App\Models\Role;
 use App\Models\Sale;
+use App\Models\SaleDetailOption;
 use App\Models\User;
+use App\Services\Sales\SaleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
 use Tests\TestCase;
@@ -161,5 +166,123 @@ class KovaIntegrationTest extends TestCase
         $res->assertStatus(422)->assertJsonPath('ok', false);
         $this->assertEquals(1000.0, (float) $this->pollo->fresh()->stock);
         $this->assertEquals(0, Sale::where('external_reference', 'DOM-9002')->count());
+    }
+
+    public function test_kova_order_with_selectable_options_deducts_exact_ingredients_and_reverts_atomically(): void
+    {
+        $arroz = Product::create([
+            'sku' => 'INS-ARROZ', 'nombre' => 'Arroz Blanco', 'tipo_producto' => 'INSUMO',
+            'unidad_base' => 'GRAMO', 'category_id' => $this->categoria->id,
+            'stock' => 2000, 'stock_minimo' => 100, 'precio_compra' => 5, 'precio_venta' => 0, 'activo' => true,
+        ]);
+        $cerdo = Product::create([
+            'sku' => 'INS-CERDO', 'nombre' => 'Lomo de Cerdo', 'tipo_producto' => 'INSUMO',
+            'unidad_base' => 'GRAMO', 'category_id' => $this->categoria->id,
+            'stock' => 1000, 'stock_minimo' => 100, 'precio_compra' => 22, 'precio_venta' => 0, 'activo' => true,
+        ]);
+        $frijoles = Product::create([
+            'sku' => 'INS-FRIJOL', 'nombre' => 'Frijoles', 'tipo_producto' => 'INSUMO',
+            'unidad_base' => 'GRAMO', 'category_id' => $this->categoria->id,
+            'stock' => 1000, 'stock_minimo' => 100, 'precio_compra' => 10, 'precio_venta' => 0, 'activo' => true,
+        ]);
+        $lentejas = Product::create([
+            'sku' => 'INS-LENTEJA', 'nombre' => 'Lentejas', 'tipo_producto' => 'INSUMO',
+            'unidad_base' => 'GRAMO', 'category_id' => $this->categoria->id,
+            'stock' => 1000, 'stock_minimo' => 100, 'precio_compra' => 9, 'precio_venta' => 0, 'activo' => true,
+        ]);
+
+        $ejecutivo = Product::create([
+            'sku' => 'PLAT-EJECUTIVO', 'nombre' => 'Almuerzo Ejecutivo', 'tipo_producto' => 'PLATO',
+            'unidad_base' => 'UNIDAD', 'category_id' => $this->categoria->id,
+            'stock' => 0, 'stock_minimo' => 0, 'precio_compra' => 0, 'precio_venta' => 18000, 'activo' => true,
+        ]);
+
+        // Receta base fija: 150g de arroz siempre
+        $recetaEjec = Recipe::create(['producto_plato_id' => $ejecutivo->id, 'nombre' => 'Base Ejecutivo', 'activa' => true]);
+        RecipeItem::create(['receta_id' => $recetaEjec->id, 'ingrediente_id' => $arroz->id, 'cantidad_por_porcion' => 150, 'unidad' => 'GRAMO']);
+
+        // Grupo 1: Proteína (Pollo vs Cerdo con $2.000 extra)
+        $gProteina = ProductOptionGroup::create(['product_id' => $ejecutivo->id, 'nombre' => 'Proteína', 'requerido' => true, 'orden' => 0]);
+        $optPollo = ProductOption::create(['group_id' => $gProteina->id, 'nombre' => 'Pollo', 'precio_extra' => 0, 'activo' => true, 'orden' => 0]);
+        ProductOptionIngredient::create(['option_id' => $optPollo->id, 'ingrediente_id' => $this->pollo->id, 'cantidad_por_porcion' => 150, 'unidad' => 'GRAMO']);
+
+        $optCerdo = ProductOption::create(['group_id' => $gProteina->id, 'nombre' => 'Cerdo', 'precio_extra' => 2000, 'activo' => true, 'orden' => 1]);
+        ProductOptionIngredient::create(['option_id' => $optCerdo->id, 'ingrediente_id' => $cerdo->id, 'cantidad_por_porcion' => 160, 'unidad' => 'GRAMO']);
+
+        // Grupo 2: Grano (Frijoles vs Lentejas)
+        $gGrano = ProductOptionGroup::create(['product_id' => $ejecutivo->id, 'nombre' => 'Grano', 'requerido' => true, 'orden' => 1]);
+        $optFrijol = ProductOption::create(['group_id' => $gGrano->id, 'nombre' => 'Frijoles', 'precio_extra' => 0, 'activo' => true, 'orden' => 0]);
+        ProductOptionIngredient::create(['option_id' => $optFrijol->id, 'ingrediente_id' => $frijoles->id, 'cantidad_por_porcion' => 120, 'unidad' => 'GRAMO']);
+
+        $optLenteja = ProductOption::create(['group_id' => $gGrano->id, 'nombre' => 'Lentejas', 'precio_extra' => 0, 'activo' => true, 'orden' => 1]);
+        ProductOptionIngredient::create(['option_id' => $optLenteja->id, 'ingrediente_id' => $lentejas->id, 'cantidad_por_porcion' => 130, 'unidad' => 'GRAMO']);
+
+        $headers = ['X-Kova-Token' => $this->validToken];
+
+        // 0. Verificar exposición en /catalog
+        $this->getJson('/api/integrations/kova/catalog', $headers)
+            ->assertStatus(200)
+            ->assertJsonFragment(['nombre' => 'Proteína'])
+            ->assertJsonFragment(['nombre' => 'Lentejas']);
+
+        // 1. Pedido KOVA #1 con notas ("Proteína: Pollo | Grano: Lentejas")
+        $res1 = $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'DOM-OPT-1',
+            'items' => [[
+                'sku' => 'PLAT-EJECUTIVO',
+                'nombre' => 'Almuerzo Ejecutivo',
+                'cantidad' => 1,
+                'notas' => 'Proteína: Pollo | Grano: Lentejas',
+            ]],
+        ], $headers);
+        $res1->assertStatus(201)->assertJsonPath('skip_print', true);
+
+        $this->assertEquals(1850.0, (float) $arroz->fresh()->stock);
+        $this->assertEquals(850.0, (float) $this->pollo->fresh()->stock);
+        $this->assertEquals(870.0, (float) $lentejas->fresh()->stock);
+        $this->assertEquals(1000.0, (float) $cerdo->fresh()->stock);
+        $this->assertEquals(1000.0, (float) $frijoles->fresh()->stock);
+        $this->assertEquals(0, PrintJob::count());
+
+        // 2. Pedido KOVA #2 con selected_options (["Cerdo", "Frijoles"]) x2 -> incluye +$4.000 extra
+        $res2 = $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'DOM-OPT-2',
+            'items' => [[
+                'sku' => 'PLAT-EJECUTIVO',
+                'nombre' => 'Almuerzo Ejecutivo',
+                'cantidad' => 2,
+                'selected_options' => ['Cerdo', 'Frijoles'],
+            ]],
+        ], $headers);
+        $res2->assertStatus(201);
+
+        $sale2 = Sale::where('external_reference', 'DOM-OPT-2')->firstOrFail();
+        $this->assertEquals(40000.0, (float) $sale2->total); // 2 * (18000 + 2000)
+        $this->assertEquals(2, SaleDetailOption::whereHas('saleDetail', fn ($q) => $q->where('sale_id', $sale2->id))->count());
+        $this->assertEquals(1550.0, (float) $arroz->fresh()->stock); // 1850 - 300
+        $this->assertEquals(680.0, (float) $cerdo->fresh()->stock);  // 1000 - 320
+        $this->assertEquals(760.0, (float) $frijoles->fresh()->stock); // 1000 - 240
+
+        // 3. Anulación de DOM-OPT-2 devuelve simétricamente arroz, cerdo y frijoles
+        $this->postJson('/api/integrations/kova/orders/DOM-OPT-2/cancel', [], $headers)->assertStatus(200);
+        $this->assertEquals(1850.0, (float) $arroz->fresh()->stock);
+        $this->assertEquals(1000.0, (float) $cerdo->fresh()->stock);
+        $this->assertEquals(1000.0, (float) $frijoles->fresh()->stock);
+
+        // 4. Venta directa desde SaleService con opción (verifica POS + snapshots aunque cambien opciones)
+        $seller = User::first();
+        $posSale = app(SaleService::class)->processSale([
+            'order_type' => 'retail',
+            'items' => [[
+                'product_id' => $ejecutivo->id,
+                'quantity' => 1,
+                'options' => [$optCerdo->id, $optLenteja->id],
+            ]],
+            'payments' => [['method' => 'cash', 'amount' => 20000]],
+        ], $seller);
+
+        $this->assertEquals(20000.0, (float) $posSale->total);
+        $this->assertEquals(840.0, (float) $cerdo->fresh()->stock);
+        $this->assertEquals(740.0, (float) $lentejas->fresh()->stock);
     }
 }

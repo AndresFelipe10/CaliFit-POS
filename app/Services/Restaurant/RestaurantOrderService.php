@@ -4,12 +4,15 @@ namespace App\Services\Restaurant;
 
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\ProductOption;
 use App\Models\RestaurantOrder;
 use App\Models\RestaurantOrderItem;
+use App\Models\RestaurantOrderItemOption;
 use App\Models\RestaurantOrderSplit;
 use App\Models\RestaurantTable;
 use App\Models\Sale;
 use App\Models\User;
+use App\Services\Kitchen\RecipeService;
 use App\Services\Sales\SaleService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -203,6 +206,8 @@ class RestaurantOrderService
                     'batch_number' => $batchNumber,
                 ]);
 
+                $this->attachOptionsToOrderItem($orderItem, $product, $itemData['options'] ?? [], $quantity);
+
                 $createdItems->push($orderItem);
             }
 
@@ -210,6 +215,67 @@ class RestaurantOrderService
 
             return $createdItems;
         });
+    }
+
+    /**
+     * Adjunta opciones seleccionables con precio extra a una línea de comanda
+     * y actualiza su subtotal y notas descriptivas para cocina.
+     */
+    public function attachOptionsToOrderItem(
+        RestaurantOrderItem $orderItem,
+        Product $product,
+        array $rawOptions,
+        float $quantity
+    ): void {
+        $optionIds = app(RecipeService::class)->normalizeOptionIdsInput($rawOptions);
+        if (empty($optionIds)) {
+            return;
+        }
+
+        $options = ProductOption::whereIn('id', $optionIds)
+            ->with('group')
+            ->get()
+            ->keyBy('id');
+
+        $labels = [];
+        $extraSubtotalSum = 0.0;
+
+        foreach ($optionIds as $optionId) {
+            /** @var ProductOption|null $option */
+            $option = $options->get($optionId);
+            if (! $option) {
+                continue;
+            }
+            if ($option->group && (int) $option->group->product_id !== (int) $product->id) {
+                throw new InvalidArgumentException("La opción '{$option->nombre}' no pertenece al producto '{$product->nombre}'.");
+            }
+
+            $extraPrice = round((float) $option->precio_extra, 2);
+            $optSubtotal = round($extraPrice * $quantity, 2);
+            $extraSubtotalSum += $optSubtotal;
+
+            RestaurantOrderItemOption::create([
+                'order_item_id' => $orderItem->id,
+                'option_id' => $option->id,
+                'group_name' => $option->group?->nombre ?? 'Opción',
+                'option_name' => $option->nombre,
+                'extra_price' => $extraPrice,
+                'quantity' => $quantity,
+                'subtotal' => $optSubtotal,
+            ]);
+
+            $labels[] = $option->nombre;
+        }
+
+        if (! empty($labels) || $extraSubtotalSum > 0) {
+            $orderItem->subtotal = round((float) $orderItem->subtotal + $extraSubtotalSum, 2);
+            $summary = implode(' · ', $labels);
+            if ($summary !== '') {
+                $existingNotes = trim((string) ($orderItem->notes ?? ''));
+                $orderItem->notes = $existingNotes !== '' ? "{$summary} | {$existingNotes}" : $summary;
+            }
+            $orderItem->save();
+        }
     }
 
     /**
@@ -586,7 +652,7 @@ class RestaurantOrderService
 
             $activeItems = $lockedOrder->items()
                 ->where('status', '!=', 'cancelled')
-                ->with(['additions', 'product'])
+                ->with(['additions', 'options', 'product'])
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
@@ -621,6 +687,7 @@ class RestaurantOrderService
                     'product_id' => $item->product_id,
                     'quantity' => $qty,
                     'additions' => $resolvedAdditions,
+                    'options' => $item->options->pluck('option_id')->filter()->values()->all(),
                     'notes' => "Fracción parte {$shareNumber}/{$totalShares}" . ($item->notes ? ": {$item->notes}" : ''),
                 ];
             }
@@ -736,7 +803,7 @@ class RestaurantOrderService
                 ->whereIn('id', $itemIds)
                 ->where('status', '!=', 'cancelled')
                 ->where('is_paid', false)
-                ->with(['additions', 'product'])
+                ->with(['additions', 'options', 'product'])
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
@@ -760,6 +827,7 @@ class RestaurantOrderService
                     'product_id' => $item->product_id,
                     'quantity' => (float) $item->quantity,
                     'additions' => $adds,
+                    'options' => $item->options->pluck('option_id')->filter()->values()->all(),
                     'notes' => $item->notes,
                 ];
             }
@@ -862,7 +930,7 @@ class RestaurantOrderService
                 $unpaidItems = $lockedOrder->items()
                     ->where('is_paid', false)
                     ->where('status', '!=', 'cancelled')
-                    ->with(['additions', 'product'])
+                    ->with(['additions', 'options', 'product'])
                     ->orderBy('id')
                     ->lockForUpdate()
                     ->get();
@@ -892,6 +960,7 @@ class RestaurantOrderService
                         'product_id' => $item->product_id,
                         'quantity' => (float) $item->quantity,
                         'additions' => $adds,
+                        'options' => $item->options->pluck('option_id')->filter()->values()->all(),
                         'notes' => $item->notes,
                     ];
                 }

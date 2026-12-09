@@ -6,6 +6,9 @@ use App\Http\Requests\StoreRecipeRequest;
 use App\Http\Requests\UpdateRecipeRequest;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductOption;
+use App\Models\ProductOptionGroup;
+use App\Models\ProductOptionIngredient;
 use App\Models\Recipe;
 use App\Models\RecipeItem;
 use Illuminate\Http\RedirectResponse;
@@ -21,7 +24,7 @@ class RecipeController extends Controller
     public function index(): View
     {
         $dishes = Product::where('tipo_producto', 'PLATO')
-            ->with(['receta.items.ingredient'])
+            ->with(['receta.items.ingredient', 'optionGroups.options'])
             ->orderBy('nombre')
             ->paginate(15);
 
@@ -121,6 +124,7 @@ class RecipeController extends Controller
         );
 
         $recipe->load('items.ingredient');
+        $product->load('optionGroups.options.ingredients.ingrediente');
 
         $insumos = Product::where('tipo_producto', 'INSUMO')
             ->where('activo', true)
@@ -131,7 +135,7 @@ class RecipeController extends Controller
     }
 
     /**
-     * Update the recipe items of a dish atomically under DB::transaction.
+     * Update the recipe items and selectable option groups of a dish atomically under DB::transaction.
      */
     public function update(UpdateRecipeRequest $request, Product $product): RedirectResponse
     {
@@ -148,11 +152,13 @@ class RecipeController extends Controller
                 ]
             );
 
-            // Eliminar fórmula anterior
+            // 1. Reemplazar ingredientes base fijos
             $recipe->items()->delete();
 
-            // Insertar nuevos ingredientes
-            foreach ($request->items as $item) {
+            foreach ($request->input('items', []) as $item) {
+                if (empty($item['ingrediente_id'])) {
+                    continue;
+                }
                 $ing = Product::findOrFail($item['ingrediente_id']);
 
                 RecipeItem::create([
@@ -162,9 +168,60 @@ class RecipeController extends Controller
                     'unidad' => $ing->unidad_base,
                 ]);
             }
+
+            // 2. Reemplazar grupos de opciones seleccionables (Proteína, Grano, Bebida, etc.)
+            $product->optionGroups()->delete();
+
+            $optionGroups = $request->input('option_groups', []);
+            if (is_array($optionGroups)) {
+                $groupOrder = 0;
+                foreach ($optionGroups as $groupData) {
+                    $groupName = trim((string) ($groupData['nombre'] ?? ''));
+                    if ($groupName === '') {
+                        continue;
+                    }
+
+                    $group = ProductOptionGroup::create([
+                        'product_id' => $product->id,
+                        'nombre' => $groupName,
+                        'requerido' => isset($groupData['requerido']) ? (bool) $groupData['requerido'] : false,
+                        'orden' => $groupOrder++,
+                    ]);
+
+                    $optOrder = 0;
+                    foreach (($groupData['options'] ?? []) as $optData) {
+                        $optName = trim((string) ($optData['nombre'] ?? ''));
+                        if ($optName === '') {
+                            continue;
+                        }
+
+                        $option = ProductOption::create([
+                            'group_id' => $group->id,
+                            'nombre' => $optName,
+                            'precio_extra' => round((float) ($optData['precio_extra'] ?? 0), 2),
+                            'activo' => true,
+                            'orden' => $optOrder++,
+                        ]);
+
+                        foreach (($optData['ingredients'] ?? []) as $ingData) {
+                            if (empty($ingData['ingrediente_id'])) {
+                                continue;
+                            }
+                            $ing = Product::findOrFail($ingData['ingrediente_id']);
+
+                            ProductOptionIngredient::create([
+                                'option_id' => $option->id,
+                                'ingrediente_id' => $ing->id,
+                                'cantidad_por_porcion' => $ingData['cantidad_por_porcion'],
+                                'unidad' => $ing->unidad_base ?? 'GRAMO',
+                            ]);
+                        }
+                    }
+                }
+            }
         });
 
         return redirect()->route('recipes.index')
-            ->with('success', "Fórmula de receta actualizada para {$product->nombre}.");
+            ->with('success', "Fórmula y opciones actualizadas para {$product->nombre}.");
     }
 }

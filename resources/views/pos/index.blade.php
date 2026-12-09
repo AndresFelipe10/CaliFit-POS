@@ -315,9 +315,14 @@
                     <span class="fw-bold fs-6 text-dark" id="modalDishName">-</span>
                     <span class="badge bg-success-subtle text-success fs-6" id="modalDishPrice">$0</span>
                 </div>
-                <div class="text-muted small mb-3">Selecciona las adiciones deseadas con sus porciones:</div>
 
-                <div id="modalAdditionsList" class="vstack gap-2" style="max-height: 280px; overflow-y: auto;">
+                <div id="modalOptionGroupsSection" class="mb-3 d-none">
+                    {{-- Grupos de opciones seleccionables (Proteína, Grano, Bebida) --}}
+                </div>
+
+                <div class="text-muted small mb-2 fw-semibold" id="modalAdditionsSubtitle">Selecciona las adiciones deseadas con sus porciones:</div>
+
+                <div id="modalAdditionsList" class="vstack gap-2" style="max-height: 240px; overflow-y: auto;">
                     {{-- Generado dinámicamente según las adiciones del plato --}}
                 </div>
             </div>
@@ -806,11 +811,68 @@ function handleProductClick(productId, isDish) {
     }
 }
 
-// Abrir modal de adiciones para un plato
+// Abrir modal de opciones y adiciones para un plato
 function openAdditionsModal(dish) {
     currentDishSelection = dish;
     document.getElementById('modalDishName').textContent = dish.nombre;
     document.getElementById('modalDishPrice').textContent = '$' + Number(dish.precio_venta).toLocaleString('es-CO');
+
+    const optionGroups = dish.option_groups || dish.optionGroups || [];
+    const optionsSection = document.getElementById('modalOptionGroupsSection');
+    const modalLabel = document.getElementById('additionsModalLabel');
+    optionsSection.innerHTML = '';
+
+    if (optionGroups.length > 0) {
+        modalLabel.textContent = 'Configurar Opciones y Adiciones';
+        optionsSection.classList.remove('d-none');
+
+        optionGroups.forEach(group => {
+            const activeOpts = (group.options || []).filter(o => o.activo !== false);
+            if (activeOpts.length === 0) return;
+
+            const grpDiv = document.createElement('div');
+            grpDiv.className = 'mb-3 p-2 rounded border bg-light bg-opacity-50 modal-option-group-box';
+            grpDiv.dataset.groupId = group.id;
+            grpDiv.dataset.groupName = group.nombre;
+            grpDiv.dataset.required = group.requerido ? '1' : '0';
+
+            const reqBadge = group.requerido
+                ? '<span class="badge bg-danger-subtle text-danger ms-1" style="font-size: 0.68rem;">Obligatorio</span>'
+                : '<span class="badge bg-secondary-subtle text-secondary ms-1" style="font-size: 0.68rem;">Opcional</span>';
+
+            let pillsHtml = `<div class="fw-bold small text-dark mb-2">${escapeHtml(group.nombre)} ${reqBadge}</div><div class="d-flex flex-wrap gap-2">`;
+
+            if (!group.requerido) {
+                const noneId = `opt_${group.id}_none`;
+                pillsHtml += `
+                    <input type="radio" class="btn-check modal-option-radio" name="dish_opt_group_${group.id}" id="${noneId}" value="" checked>
+                    <label class="btn btn-outline-secondary btn-sm rounded-pill px-3" for="${noneId}">Ninguna</label>
+                `;
+            }
+
+            activeOpts.forEach((opt, idx) => {
+                const optId = `opt_${group.id}_${opt.id}`;
+                const extra = parseFloat(opt.precio_extra || 0);
+                const extraTag = extra > 0 ? ` (+$${Number(extra).toLocaleString('es-CO')})` : '';
+                const checked = (group.requerido && activeOpts.length === 1 && idx === 0) ? 'checked' : '';
+                pillsHtml += `
+                    <input type="radio" class="btn-check modal-option-radio" name="dish_opt_group_${group.id}" id="${optId}"
+                        value="${opt.id}" data-group-name="${escapeHtml(group.nombre)}"
+                        data-option-name="${escapeHtml(opt.nombre)}" data-extra-price="${extra}" ${checked}>
+                    <label class="btn btn-outline-success btn-sm rounded-pill px-3 fw-semibold" for="${optId}">
+                        ${escapeHtml(opt.nombre)}${extraTag}
+                    </label>
+                `;
+            });
+
+            pillsHtml += '</div>';
+            grpDiv.innerHTML = pillsHtml;
+            optionsSection.appendChild(grpDiv);
+        });
+    } else {
+        modalLabel.textContent = 'Adiciones para el Plato';
+        optionsSection.classList.add('d-none');
+    }
 
     const container = document.getElementById('modalAdditionsList');
     container.innerHTML = '';
@@ -856,6 +918,35 @@ function adjustModalAddQty(addId, delta) {
 function confirmDishWithAdditions() {
     if (!currentDishSelection) return;
 
+    // Validar opciones obligatorias
+    const selectedOptions = [];
+    let missingGroup = null;
+    document.querySelectorAll('#modalOptionGroupsSection .modal-option-group-box').forEach(box => {
+        box.classList.remove('border-danger');
+        const required = box.dataset.required === '1';
+        const checked = box.querySelector('input[type="radio"]:checked');
+        if (required && (!checked || !checked.value)) {
+            if (!missingGroup) missingGroup = box.dataset.groupName;
+            box.classList.add('border-danger');
+        } else if (checked && checked.value) {
+            selectedOptions.push({
+                option_id: parseInt(checked.value),
+                group_name: checked.dataset.groupName || box.dataset.groupName,
+                option_name: checked.dataset.optionName,
+                extra_price: parseFloat(checked.dataset.extraPrice || 0)
+            });
+        }
+    });
+
+    if (missingGroup) {
+        if (typeof califitNotify === 'function') {
+            califitNotify(`Debes seleccionar una opción en: ${missingGroup}`, 'warning', 'Opción Obligatoria');
+        } else {
+            alert(`Debes seleccionar una opción en: ${missingGroup}`);
+        }
+        return;
+    }
+
     const selectedAdds = [];
     document.querySelectorAll('.modal-add-qty').forEach(el => {
         const qty = parseInt(el.textContent) || 0;
@@ -870,7 +961,7 @@ function confirmDishWithAdditions() {
         }
     });
 
-    addToCart(currentDishSelection, selectedAdds);
+    addToCart(currentDishSelection, selectedAdds, selectedOptions);
 
     const modalEl = document.getElementById('additionsModal');
     const modal = bootstrap.Modal.getInstance(modalEl);
@@ -879,7 +970,7 @@ function confirmDishWithAdditions() {
 }
 
 // Agregar al carrito
-function addToCart(product, additions = []) {
+function addToCart(product, additions = [], options = []) {
     // Normalizar adiciones asegurando qty_per_dish
     const normalizedAdds = additions.map(add => {
         const qpd = add.qty_per_dish || add.quantity || 1;
@@ -892,9 +983,17 @@ function addToCart(product, additions = []) {
         };
     });
 
-    // Buscar si ya existe la misma combinación producto + adiciones por plato
+    const normalizedOpts = (options || []).map(opt => ({
+        option_id: parseInt(opt.option_id || opt.id),
+        group_name: opt.group_name || 'Opción',
+        option_name: opt.option_name || opt.nombre || '',
+        extra_price: parseFloat(opt.extra_price || opt.precio_extra || 0)
+    }));
+
+    // Buscar si ya existe la misma combinación producto + opciones + adiciones por plato
     const additionsKey = JSON.stringify(normalizedAdds.map(a => `${a.addition_id}:${a.qty_per_dish}`).sort());
-    const existing = cart.find(item => item.product_id === product.id && item.additionsKey === additionsKey);
+    const optionsKey = JSON.stringify(normalizedOpts.map(o => o.option_id).sort((a, b) => a - b));
+    const existing = cart.find(item => item.product_id === product.id && item.additionsKey === additionsKey && (item.optionsKey || '[]') === optionsKey);
 
     if (existing) {
         existing.quantity += 1;
@@ -916,7 +1015,9 @@ function addToCart(product, additions = []) {
             unit_price: parseFloat(product.precio_venta || product.unit_price || 0),
             quantity: itemQuantity,
             additions: finalAdditions,
-            additionsKey: additionsKey
+            additionsKey: additionsKey,
+            options: normalizedOpts,
+            optionsKey: optionsKey
         });
     }
 
@@ -977,6 +1078,19 @@ function renderCart() {
             const li = document.createElement('li');
             li.className = 'list-group-item px-2 py-2 border-bottom';
 
+            let optsHtml = '';
+            let extraPerUnit = 0;
+            if (item.options && item.options.length > 0) {
+                optsHtml = '<div class="d-flex flex-wrap gap-1 my-1">';
+                item.options.forEach(opt => {
+                    const extra = parseFloat(opt.extra_price || 0);
+                    extraPerUnit += extra;
+                    const extraText = extra > 0 ? ` +$${extra.toLocaleString('es-CO')}` : '';
+                    optsHtml += `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">${escapeHtml(opt.option_name)}${extraText}</span>`;
+                });
+                optsHtml += '</div>';
+            }
+
             let addsHtml = '';
             let additionsTotal = 0;
             if (item.additions && item.additions.length > 0) {
@@ -993,13 +1107,14 @@ function renderCart() {
                 addsHtml += '</div>';
             }
 
-            const lineTotal = (item.unit_price * item.quantity) + additionsTotal;
+            const lineTotal = ((item.unit_price + extraPerUnit) * item.quantity) + additionsTotal;
 
             li.innerHTML = `
                 <div class="d-flex justify-content-between align-items-start">
                     <div class="flex-grow-1">
                         <div class="fw-bold text-dark small">${escapeHtml(item.nombre || item.name)}</div>
-                        <div class="text-muted small">$${item.unit_price.toLocaleString('es-CO')} c/u</div>
+                        <div class="text-muted small">$${(item.unit_price + extraPerUnit).toLocaleString('es-CO')} c/u</div>
+                        ${optsHtml}
                         ${addsHtml}
                     </div>
                     <div class="text-end ms-2">
@@ -1024,7 +1139,8 @@ function renderCart() {
 function calculateTotals() {
     let subtotal = 0;
     cart.forEach(item => {
-        let line = item.unit_price * item.quantity;
+        const extraPerUnit = (item.options || []).reduce((acc, o) => acc + parseFloat(o.extra_price || 0), 0);
+        let line = (item.unit_price + extraPerUnit) * item.quantity;
         if (item.additions) {
             item.additions.forEach(add => line += add.unit_price * add.quantity);
         }
@@ -1810,6 +1926,9 @@ async function submitSale() {
                 addition_id: a.addition_id,
                 quantity: a.quantity
             }));
+        }
+        if (item.options && item.options.length > 0) {
+            data.options = item.options.map(o => o.option_id);
         }
         return data;
     });

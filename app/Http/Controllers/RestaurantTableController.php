@@ -18,14 +18,19 @@ class RestaurantTableController extends Controller
     {
         $tables = RestaurantTable::orderBy('name')
             ->with(['activeOrder' => function ($query) {
-                $query->with(['items.product', 'items.additions.addition', 'user']);
+                $query->with(['items.product', 'items.additions.addition', 'items.options', 'user']);
             }])
             ->get();
 
         $products = Product::where('activo', true)
-            ->with(['adiciones' => function ($q) {
-                $q->where('activo', true);
-            }])
+            ->with([
+                'adiciones' => function ($q) {
+                    $q->where('activo', true);
+                },
+                'optionGroups.options' => function ($q) {
+                    $q->where('activo', true);
+                },
+            ])
             ->orderBy('nombre')
             ->get();
 

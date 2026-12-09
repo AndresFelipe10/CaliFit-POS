@@ -24,6 +24,7 @@ class KovaIntegrationController extends Controller
         $products = Product::query()
             ->where('activo', true)
             ->whereIn('tipo_producto', ['PLATO', 'PREPARACION', 'SUPLEMENTO', 'INSUMO'])
+            ->with(['optionGroups.options' => fn ($q) => $q->where('activo', true)])
             ->select(['id', 'sku', 'nombre', 'tipo_producto', 'unidad_base', 'stock', 'precio_venta'])
             ->orderBy('nombre')
             ->get()
@@ -35,6 +36,16 @@ class KovaIntegrationController extends Controller
                 'unidad_base'   => $p->unidad_base,
                 'stock'         => (float) $p->stock,
                 'precio_venta'  => (float) $p->precio_venta,
+                'option_groups' => $p->optionGroups->map(fn ($g) => [
+                    'id'        => $g->id,
+                    'nombre'    => $g->nombre,
+                    'requerido' => (bool) $g->requerido,
+                    'options'   => $g->options->map(fn ($o) => [
+                        'id'           => $o->id,
+                        'nombre'       => $o->nombre,
+                        'precio_extra' => (float) $o->precio_extra,
+                    ])->values()->all(),
+                ])->values()->all(),
             ]);
 
         $additions = Addition::query()
@@ -69,10 +80,13 @@ class KovaIntegrationController extends Controller
             'notes'                   => ['nullable', 'string', 'max:500'],
             'omit_unmapped_packaging' => ['nullable', 'boolean'],
             'items'                   => ['required', 'array', 'min:1'],
-            'items.*.sku'             => ['nullable', 'string', 'max:60'],
-            'items.*.nombre'          => ['required', 'string', 'max:160'],
-            'items.*.cantidad'        => ['required', 'numeric', 'gt:0'],
-            'items.*.tipo_item'       => ['nullable', 'string', 'max:30'],
+            'items.*.sku'                => ['nullable', 'string', 'max:60'],
+            'items.*.nombre'             => ['required', 'string', 'max:160'],
+            'items.*.cantidad'           => ['required', 'numeric', 'gt:0'],
+            'items.*.tipo_item'          => ['nullable', 'string', 'max:30'],
+            'items.*.notas'              => ['nullable', 'string', 'max:500'],
+            'items.*.selected_options'   => ['nullable', 'array'],
+            'items.*.selected_options.*' => ['nullable', 'string', 'max:150'],
         ]);
 
         $externalRef = trim((string) $validated['external_reference']);
@@ -95,7 +109,9 @@ class KovaIntegrationController extends Controller
             ], 500);
         }
 
-        $activeProducts = Product::where('activo', true)->get();
+        $activeProducts = Product::where('activo', true)
+            ->with(['optionGroups.options' => fn ($q) => $q->where('activo', true)])
+            ->get();
         $activeAdditions = Addition::where('activo', true)->get();
 
         $resolvedProducts = [];
@@ -112,11 +128,14 @@ class KovaIntegrationController extends Controller
 
             $matchedProd = $this->findProductMatch($activeProducts, $sku, $nombre);
             if ($matchedProd) {
+                $matchedOptions = $this->resolveProductOptions($matchedProd, $rawItem);
                 $resolvedProducts[] = [
-                    'product'    => $matchedProd,
-                    'product_id' => $matchedProd->id,
-                    'quantity'   => $qty,
-                    'additions'  => [],
+                    'product'             => $matchedProd,
+                    'product_id'          => $matchedProd->id,
+                    'quantity'            => $qty,
+                    'additions'           => [],
+                    'options'             => $matchedOptions['option_ids'],
+                    'options_extra_price' => $matchedOptions['extra_price'],
                 ];
                 continue;
             }
@@ -187,7 +206,8 @@ class KovaIntegrationController extends Controller
         // Calcular total autoritativo con los precios reales de CaliFit-POS para mantener cuadrado el pago
         $posSubtotal = 0.0;
         foreach ($resolvedProducts as $rp) {
-            $posSubtotal += round((float) $rp['product']->precio_venta * (float) $rp['quantity'], 2);
+            $unitWithOpts = (float) $rp['product']->precio_venta + (float) ($rp['options_extra_price'] ?? 0);
+            $posSubtotal += round($unitWithOpts * (float) $rp['quantity'], 2);
         }
         foreach ($resolvedAdditions as $add) {
             $posSubtotal += round((float) $add['price'] * (float) $add['quantity'], 2);
@@ -205,6 +225,7 @@ class KovaIntegrationController extends Controller
                 'product_id' => $rp['product_id'],
                 'quantity'   => $rp['quantity'],
                 'additions'  => $rp['additions'],
+                'options'    => $rp['options'] ?? [],
             ], $resolvedProducts),
             'payments'           => [
                 [
@@ -337,6 +358,97 @@ class KovaIntegrationController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * Empareja opciones seleccionadas desde KOVA (`selected_options` o `notas`) contra los grupos del plato.
+     *
+     * @return array{option_ids: array<int, int>, extra_price: float}
+     */
+    protected function resolveProductOptions(Product $product, array $rawItem): array
+    {
+        $groups = $product->optionGroups;
+        if ($groups->isEmpty()) {
+            return ['option_ids' => [], 'extra_price' => 0.0];
+        }
+
+        $candidates = [];
+        $pushToken = function (string $tok) use (&$candidates) {
+            $tok = trim($tok);
+            if ($tok === '') {
+                return;
+            }
+            $normFull = $this->normalizeText($tok);
+            if ($normFull !== '') {
+                $candidates[] = $normFull;
+            }
+            if (str_contains($tok, ':')) {
+                $parts = explode(':', $tok, 2);
+                $afterColon = $this->normalizeText($parts[1]);
+                if ($afterColon !== '') {
+                    $candidates[] = $afterColon;
+                }
+            }
+        };
+
+        foreach (($rawItem['selected_options'] ?? []) as $optStr) {
+            $pushToken((string) $optStr);
+        }
+
+        $notasRaw = trim((string) ($rawItem['notas'] ?? ''));
+        if ($notasRaw !== '') {
+            $tokens = preg_split('/[,;|+\n\/]+/', $notasRaw) ?: [];
+            foreach ($tokens as $tok) {
+                $pushToken($tok);
+            }
+        }
+
+        $candidates = array_values(array_unique($candidates));
+        if (empty($candidates)) {
+            return ['option_ids' => [], 'extra_price' => 0.0];
+        }
+
+        $matchedIds = [];
+        $extraPrice = 0.0;
+
+        foreach ($groups as $group) {
+            $bestOpt = null;
+            $bestScore = 0;
+
+            foreach ($group->options as $opt) {
+                $optNorm = $this->normalizeText((string) $opt->nombre);
+                if ($optNorm === '') {
+                    continue;
+                }
+
+                foreach ($candidates as $cand) {
+                    if ($cand === $optNorm) {
+                        $bestOpt = $opt;
+                        $bestScore = 1000;
+                        break 2;
+                    }
+                    if (strlen($optNorm) >= 3 && strlen($cand) >= 3) {
+                        if (str_contains($cand, $optNorm) || str_contains($optNorm, $cand)) {
+                            $score = 100 + min(strlen($optNorm), strlen($cand));
+                            if ($score > $bestScore) {
+                                $bestScore = $score;
+                                $bestOpt = $opt;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if ($bestOpt) {
+                $matchedIds[] = $bestOpt->id;
+                $extraPrice += (float) $bestOpt->precio_extra;
+            }
+        }
+
+        return [
+            'option_ids'  => array_values(array_unique($matchedIds)),
+            'extra_price' => round($extraPrice, 2),
+        ];
     }
 
     protected function normalizeText(string $value): string
