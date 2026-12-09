@@ -68,6 +68,9 @@ class SaleService
                 /** @var Product $product */
                 $product = Product::lockForUpdate()->findOrFail($productId);
                 $unitPrice = round((float) $product->precio_venta, 2);
+                if (! empty($saleData['allow_external_price_fallback']) && $unitPrice <= 0 && (float) ($item['unit_price_override'] ?? 0) > 0) {
+                    $unitPrice = round((float) $item['unit_price_override'], 2);
+                }
                 $itemSubtotal = round($unitPrice * $quantity, 2);
                 $subtotal += $itemSubtotal;
 
@@ -223,8 +226,13 @@ class SaleService
 
                 // 6. Validar pagos mixtos y autoritativo de vueltos
                 $payments = $saleData['payments'] ?? [];
-                $processedPayments = $this->validateAndCalculatePayments($payments, $total);
-                $primaryPaymentMethod = $this->determinePaymentMethodSummary($processedPayments);
+                if (! empty($saleData['allow_zero_total_external_sale']) && round($total, 2) <= 0.0 && empty($payments)) {
+                    $processedPayments = [];
+                    $primaryPaymentMethod = 'other';
+                } else {
+                    $processedPayments = $this->validateAndCalculatePayments($payments, $total);
+                    $primaryPaymentMethod = $this->determinePaymentMethodSummary($processedPayments);
+                }
             }
 
             // 7. Crear encabezado de venta

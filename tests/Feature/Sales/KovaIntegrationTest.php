@@ -285,4 +285,60 @@ class KovaIntegrationTest extends TestCase
         $this->assertEquals(840.0, (float) $cerdo->fresh()->stock);
         $this->assertEquals(740.0, (float) $lentejas->fresh()->stock);
     }
+
+    public function test_kova_order_with_zero_pos_price_and_empty_base_recipe_options_deducts_ingredients(): void
+    {
+        $whey = Product::create([
+            'sku' => 'INS-WHEY-BAT', 'nombre' => 'Proteina Whey Batido', 'tipo_producto' => 'INSUMO',
+            'unidad_base' => 'GRAMO', 'category_id' => $this->categoria->id,
+            'stock' => 1000, 'stock_minimo' => 50, 'precio_compra' => 120, 'precio_venta' => 0, 'activo' => true,
+        ]);
+
+        // Plato creado en CaliFit con precio_venta = 0 y receta base vacía (solo opciones)
+        $batido = Product::create([
+            'sku' => 'BAT-002', 'nombre' => 'Batido', 'tipo_producto' => 'PLATO',
+            'unidad_base' => 'UNIDAD', 'category_id' => $this->categoria->id,
+            'stock' => 0, 'stock_minimo' => 1, 'precio_compra' => 0, 'precio_venta' => 0, 'activo' => true,
+        ]);
+
+        Recipe::create(['producto_plato_id' => $batido->id, 'nombre' => 'Receta Batido', 'activa' => true]);
+
+        $gBatido = ProductOptionGroup::create(['product_id' => $batido->id, 'nombre' => 'ELIGA SU BATIDO', 'requerido' => true, 'orden' => 0]);
+        $optProt = ProductOption::create(['group_id' => $gBatido->id, 'nombre' => 'PROTEINA', 'precio_extra' => 0, 'activo' => true, 'orden' => 0]);
+        ProductOptionIngredient::create(['option_id' => $optProt->id, 'ingrediente_id' => $whey->id, 'cantidad_por_porcion' => 70, 'unidad' => 'GRAMO']);
+
+        $headers = ['X-Kova-Token' => $this->validToken];
+
+        // 1. KOVA envía precio 10000 para Batido que tenía precio 0 en CaliFit
+        $res1 = $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'DOM-BAT-10000',
+            'order_type' => 'takeout',
+            'items' => [[
+                'sku' => 'BAT-002',
+                'nombre' => 'Batido Proteina',
+                'cantidad' => 1,
+                'precio' => 10000,
+                'notas' => 'Proteína: PROTEINA',
+            ]],
+        ], $headers);
+
+        $res1->assertStatus(201)->assertJsonPath('ok', true);
+        $this->assertEquals(930.0, (float) $whey->fresh()->stock);
+
+        // 2. KOVA incluso envía sin precio (total $0) -> igual descuenta los 70g atómicamente
+        $res2 = $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'DOM-BAT-0',
+            'order_type' => 'takeout',
+            'items' => [[
+                'sku' => 'BAT-002',
+                'nombre' => 'Batido Proteina',
+                'cantidad' => 1,
+                'precio' => 0,
+                'selected_options' => ['PROTEINA'],
+            ]],
+        ], $headers);
+
+        $res2->assertStatus(201)->assertJsonPath('ok', true);
+        $this->assertEquals(860.0, (float) $whey->fresh()->stock);
+    }
 }

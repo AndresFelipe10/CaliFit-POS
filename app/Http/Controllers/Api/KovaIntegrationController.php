@@ -84,6 +84,7 @@ class KovaIntegrationController extends Controller
             'items.*.sku'                => ['nullable', 'string', 'max:60'],
             'items.*.nombre'             => ['required', 'string', 'max:160'],
             'items.*.cantidad'           => ['required', 'numeric', 'gt:0'],
+            'items.*.precio'             => ['nullable', 'numeric', 'min:0'],
             'items.*.tipo_item'          => ['nullable', 'string', 'max:30'],
             'items.*.notas'              => ['nullable', 'string', 'max:500'],
             'items.*.selected_options'   => ['nullable', 'array'],
@@ -130,6 +131,11 @@ class KovaIntegrationController extends Controller
             $matchedProd = $this->findProductMatch($activeProducts, $sku, $nombre);
             if ($matchedProd) {
                 $matchedOptions = $this->resolveProductOptions($matchedProd, $rawItem);
+                $extUnitPrice = isset($rawItem['precio']) ? round((float) $rawItem['precio'], 2) : 0.0;
+                $effectiveUnitPrice = (float) $matchedProd->precio_venta > 0
+                    ? (float) $matchedProd->precio_venta
+                    : ($extUnitPrice > 0 ? $extUnitPrice : 0.0);
+
                 $resolvedProducts[] = [
                     'product'             => $matchedProd,
                     'product_id'          => $matchedProd->id,
@@ -137,6 +143,8 @@ class KovaIntegrationController extends Controller
                     'additions'           => [],
                     'options'             => $matchedOptions['option_ids'],
                     'options_extra_price' => $matchedOptions['extra_price'],
+                    'unit_price_override' => (float) $matchedProd->precio_venta <= 0 && $extUnitPrice > 0 ? $extUnitPrice : null,
+                    'effective_unit_price' => $effectiveUnitPrice,
                 ];
                 continue;
             }
@@ -204,10 +212,10 @@ class KovaIntegrationController extends Controller
         $deliveryFee = $orderType === 'takeout' ? 0.00 : round((float) ($validated['delivery_fee'] ?? 0.00), 2);
         $paymentMethod = $validated['payment_method'] ?? 'cash';
 
-        // Calcular total autoritativo con los precios reales de CaliFit-POS para mantener cuadrado el pago
+        // Calcular total autoritativo con los precios reales de CaliFit-POS (o precio KOVA si el producto está en $0)
         $posSubtotal = 0.0;
         foreach ($resolvedProducts as $rp) {
-            $unitWithOpts = (float) $rp['product']->precio_venta + (float) ($rp['options_extra_price'] ?? 0);
+            $unitWithOpts = (float) ($rp['effective_unit_price'] ?? $rp['product']->precio_venta) + (float) ($rp['options_extra_price'] ?? 0);
             $posSubtotal += round($unitWithOpts * (float) $rp['quantity'], 2);
         }
         foreach ($resolvedAdditions as $add) {
@@ -216,24 +224,27 @@ class KovaIntegrationController extends Controller
         $posTotal = round($posSubtotal + $deliveryFee, 2);
 
         $salePayload = [
-            'order_type'         => $orderType,
-            'delivery_fee'       => $deliveryFee,
-            'customer_name'      => $validated['customer_name'] ?? 'Cliente KOVA',
-            'notes'              => trim(($validated['notes'] ?? "Pedido KOVA {$externalRef}") . ' | [SIN IMPRESIÓN POS]'),
-            'external_reference' => $externalRef,
-            'skip_print'         => true,
-            'items'              => array_map(fn ($rp) => [
-                'product_id' => $rp['product_id'],
-                'quantity'   => $rp['quantity'],
-                'additions'  => $rp['additions'],
-                'options'    => $rp['options'] ?? [],
+            'order_type'                     => $orderType,
+            'delivery_fee'                   => $deliveryFee,
+            'customer_name'                  => $validated['customer_name'] ?? 'Cliente KOVA',
+            'notes'                          => trim(($validated['notes'] ?? "Pedido KOVA {$externalRef}") . ' | [SIN IMPRESIÓN POS]'),
+            'external_reference'             => $externalRef,
+            'skip_print'                     => true,
+            'allow_external_price_fallback'  => true,
+            'allow_zero_total_external_sale' => true,
+            'items'                          => array_map(fn ($rp) => [
+                'product_id'          => $rp['product_id'],
+                'quantity'            => $rp['quantity'],
+                'additions'           => $rp['additions'],
+                'options'             => $rp['options'] ?? [],
+                'unit_price_override' => $rp['unit_price_override'] ?? null,
             ], $resolvedProducts),
-            'payments'           => [
+            'payments'                       => $posTotal > 0 ? [
                 [
                     'method' => $paymentMethod,
                     'amount' => $posTotal,
                 ],
-            ],
+            ] : [],
         ];
 
         try {
