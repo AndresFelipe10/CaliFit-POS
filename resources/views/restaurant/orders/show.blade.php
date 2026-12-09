@@ -197,6 +197,15 @@
                                                             </span>
                                                         @endif
                                                     </div>
+                                                    @if($item->options && $item->options->count() > 0)
+                                                        <div class="d-flex flex-wrap gap-1 mt-1">
+                                                            @foreach($item->options as $opt)
+                                                                <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">
+                                                                    {{ $opt->option_name }}@if((float)$opt->extra_price > 0) +${{ number_format($opt->extra_price, 0, ',', '.') }}@endif
+                                                                </span>
+                                                            @endforeach
+                                                        </div>
+                                                    @endif
                                                     @if($item->notes)
                                                         <div class="text-muted fst-italic small"><i class="bi bi-chat-left-text me-1"></i>{{ $item->notes }}</div>
                                                     @endif
@@ -601,6 +610,9 @@
                     </div>
                 </div>
 
+                {{-- Sección de Opciones Seleccionables (Proteína, Grano, Bebida) --}}
+                <div id="batchOptionsSection" class="border rounded p-2 mb-3 bg-white d-none"></div>
+
                 {{-- Sección de Adiciones para Platos --}}
                 <div id="batchAdditionsSection" class="border rounded p-2 mb-3 bg-light d-none">
                     <label class="form-label small fw-semibold text-success mb-2">Adiciones Permitidas para el Plato:</label>
@@ -1001,6 +1013,13 @@
                                                     <label for="split_item_{{ $item->id }}" class="fw-bold text-dark mb-0 d-block" style="cursor: pointer;">
                                                         {{ $item->product->nombre }}
                                                     </label>
+                                                    @if($item->options && $item->options->count() > 0)
+                                                        <div class="d-flex flex-wrap gap-1 mt-1">
+                                                            @foreach($item->options as $uOpt)
+                                                                <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">{{ $uOpt->option_name }}</span>
+                                                            @endforeach
+                                                        </div>
+                                                    @endif
                                                     @if($item->additions && $item->additions->count() > 0)
                                                         <div class="small text-muted ps-2 border-start border-2 border-success mt-1">
                                                             @foreach($item->additions as $uAdd)
@@ -1267,6 +1286,9 @@ const ORDER_DELIVERY_FEE = {{ $order->order_type === 'delivery' ? (float)($order
 let ORDER_TOTAL = ORDER_BASE_TOTAL;
 const ORDER_ITEMS_DATA = @json($orderItemsData ?? []);
 
+@include('restaurant.partials.dish-options-helper', ['products' => $products ?? collect()])
+
+<script>
 let stagedBatchItems = [];
 let settlePaymentLines = [];
 let splitPaymentLines = [];
@@ -1355,6 +1377,10 @@ function onBatchProductChange(syncInput = true) {
         // Reset adiciones
         document.querySelectorAll('.batch-add-qty').forEach(el => el.textContent = '0');
     }
+
+    if (typeof window.renderDishOptionGroupsUI === 'function') {
+        window.renderDishOptionGroupsUI('batchOptionsSection', opt ? opt.value : '', 'batch');
+    }
 }
 
 function adjustBatchAddQty(id, delta) {
@@ -1372,6 +1398,11 @@ function addStagedBatchItem() {
         califitNotify('Por favor selecciona un producto o plato para agregar.', 'warning', 'Plato Requerido');
         return;
     }
+
+    const optRes = typeof window.collectDishOptionGroupsSelection === 'function'
+        ? window.collectDishOptionGroupsSelection('batchOptionsSection')
+        : { ok: true, optionIds: [], labels: [] };
+    if (!optRes.ok) return;
 
     const opt = sel.options[sel.selectedIndex];
     const productName = opt.dataset.name || opt.text.split(' - ')[0].trim();
@@ -1395,7 +1426,9 @@ function addStagedBatchItem() {
         name: productName,
         quantity: qty,
         notes: notes || null,
-        additions: selectedAdds
+        additions: selectedAdds,
+        options: optRes.optionIds,
+        optionLabels: optRes.labels
     });
 
     // Resetear formulario
@@ -1404,6 +1437,9 @@ function addStagedBatchItem() {
     document.getElementById('batchProductNotes').value = '';
     document.querySelectorAll('.batch-add-qty').forEach(el => el.textContent = '0');
     document.getElementById('batchAdditionsSection').classList.add('d-none');
+    if (typeof window.clearDishOptionGroupsUI === 'function') {
+        window.clearDishOptionGroupsUI('batchOptionsSection');
+    }
 
     renderStagedBatchTable();
 }
@@ -1430,8 +1466,11 @@ function renderStagedBatchTable() {
     stagedBatchItems.forEach((item, index) => {
         const tr = document.createElement('tr');
         const addsStr = item.additions.map(a => `+ ${escapeHtml(a.name)} (x${escapeHtml(a.quantity)})`).join(', ') || '-';
+        const optsStr = item.optionLabels && item.optionLabels.length > 0
+            ? '<div class="d-flex flex-wrap gap-1 mt-1">' + item.optionLabels.map(o => `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">${escapeHtml(o)}</span>`).join('') + '</div>'
+            : '';
         tr.innerHTML = `
-            <td class="fw-semibold">${escapeHtml(item.name)}</td>
+            <td class="fw-semibold">${escapeHtml(item.name)}${optsStr}</td>
             <td class="text-center fw-bold">${escapeHtml(item.quantity)}</td>
             <td class="small text-muted">${addsStr}</td>
             <td class="small text-muted">${escapeHtml(item.notes || '-')}</td>
@@ -1462,7 +1501,8 @@ async function submitBatch() {
             additions: item.additions.map(a => ({
                 addition_id: a.addition_id,
                 quantity: a.quantity
-            }))
+            })),
+            options: item.options || []
         }))
     };
 

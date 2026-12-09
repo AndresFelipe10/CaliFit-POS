@@ -235,6 +235,9 @@
                         </div>
                     </div>
 
+                    {{-- Opciones seleccionables del plato (Proteína, Grano, Bebida) --}}
+                    <div id="openTableOptionsSection" class="border rounded-3 p-2 mb-3 bg-white d-none"></div>
+
                     {{-- Adiciones del plato seleccionado --}}
                     @if(isset($adiciones) && $adiciones->count() > 0)
                         <div id="openTableAdditionsSection" class="border rounded-3 p-2 mb-3 bg-light d-none">
@@ -360,6 +363,8 @@
 </div>
 @endif
 
+@include('restaurant.partials.dish-options-helper', ['products' => $products ?? collect()])
+
 <script>
 let openTableStagedItems = [];
 let allOpenTableOptions = [];
@@ -483,6 +488,10 @@ function onOpenTableProductChange(syncInput = true) {
             document.querySelectorAll('.open-table-add-qty').forEach(el => el.textContent = '0');
         }
     }
+
+    if (typeof window.renderDishOptionGroupsUI === 'function') {
+        window.renderDishOptionGroupsUI('openTableOptionsSection', opt ? opt.value : '', 'openTable');
+    }
 }
 
 function adjustOpenTableAddQty(id, delta) {
@@ -500,6 +509,11 @@ function addOpenTableStagedItem() {
         califitNotify('Selecciona un producto o plato para añadir a la comanda inicial.', 'warning', 'Producto Requerido');
         return;
     }
+
+    const optRes = typeof window.collectDishOptionGroupsSelection === 'function'
+        ? window.collectDishOptionGroupsSelection('openTableOptionsSection')
+        : { ok: true, optionIds: [], labels: [] };
+    if (!optRes.ok) return;
 
     const opt = sel.options[sel.selectedIndex];
     const name = opt.dataset.name || opt.text.split(' - ')[0].trim();
@@ -523,7 +537,9 @@ function addOpenTableStagedItem() {
         name: name,
         quantity: qty,
         notes: notes || null,
-        additions: adds
+        additions: adds,
+        options: optRes.optionIds,
+        optionLabels: optRes.labels
     });
 
     // Resetear formulario
@@ -533,6 +549,9 @@ function addOpenTableStagedItem() {
     document.querySelectorAll('.open-table-add-qty').forEach(el => el.textContent = '0');
     const sec = document.getElementById('openTableAdditionsSection');
     if (sec) sec.classList.add('d-none');
+    if (typeof window.clearDishOptionGroupsUI === 'function') {
+        window.clearDishOptionGroupsUI('openTableOptionsSection');
+    }
 
     renderOpenTableStagedTable();
 }
@@ -568,8 +587,12 @@ function renderOpenTableStagedTable() {
             ? item.additions.map(a => `<span class="badge bg-light text-dark border">+${escapeHtml(a.name)} (x${escapeHtml(a.quantity)})</span>`).join(' ') 
             : '<span class="text-muted small">Ninguna</span>';
         
+        const optsText = item.optionLabels && item.optionLabels.length > 0
+            ? '<div class="d-flex flex-wrap gap-1 mt-1">' + item.optionLabels.map(o => `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">${escapeHtml(o)}</span>`).join('') + '</div>'
+            : '';
+
         tr.innerHTML = `
-            <td><strong class="text-dark small">${escapeHtml(item.name)}</strong></td>
+            <td><strong class="text-dark small">${escapeHtml(item.name)}</strong>${optsText}</td>
             <td class="text-center"><span class="badge bg-dark-subtle text-dark">${escapeHtml(item.quantity)}</span></td>
             <td><small>${addsText}</small></td>
             <td><small class="text-muted">${escapeHtml(item.notes || '-')}</small></td>
