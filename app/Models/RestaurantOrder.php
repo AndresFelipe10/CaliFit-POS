@@ -18,6 +18,7 @@ class RestaurantOrder extends Model
         'table_id',
         'user_id',
         'order_number',
+        'external_reference',
         'order_type',
         'status',
         'guest_count',

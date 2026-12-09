@@ -182,6 +182,16 @@ class EscPosTicketBuilder
                 $printer->text("** COMANDA REIMPRESA **\n");
                 $printer->setTextSize(1, 1);
             }
+            $esPedidoKovaRestaurante = !empty($order->external_reference)
+                || stripos((string) ($order->waiter_name ?? ''), 'KOVA') !== false
+                || stripos((string) ($order->notes ?? ''), 'KOVA') !== false;
+            if ($esPedidoKovaRestaurante) {
+                $printer->feed(1);
+                $printer->setTextSize(1, 2);
+                $printer->text("* PEDIDO DESDE KOVA - RESTAURANTE *\n");
+                $printer->setTextSize(1, 1);
+                $printer->text("SINCRONIZADO EN MESA POS\n");
+            }
             $printer->setEmphasis(false);
             $printer->setJustification(Printer::JUSTIFY_LEFT);
             $printer->text($this->divider());

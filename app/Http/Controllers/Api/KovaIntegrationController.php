@@ -6,12 +6,19 @@ use App\Exceptions\InsufficientInventoryException;
 use App\Http\Controllers\Controller;
 use App\Models\Addition;
 use App\Models\Product;
+use App\Models\RestaurantOrder;
+use App\Models\RestaurantOrderItem;
+use App\Models\RestaurantOrderItemAddition;
+use App\Models\RestaurantTable;
 use App\Models\Role;
 use App\Models\Sale;
 use App\Models\User;
+use App\Services\Printing\PrintQueueService;
+use App\Services\Restaurant\RestaurantOrderService;
 use App\Services\Sales\SaleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -65,25 +72,46 @@ class KovaIntegrationController extends Controller
                 'precio' => (float) $a->precio,
             ]);
 
+        $tables = RestaurantTable::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'capacity', 'status'])
+            ->map(fn (RestaurantTable $t) => [
+                'id'       => $t->id,
+                'name'     => $t->name,
+                'capacity' => (int) $t->capacity,
+                'status'   => $t->status,
+            ]);
+
         return response()->json([
             'ok'        => true,
             'products'  => $products,
             'additions' => $additions,
+            'tables'    => $tables,
         ]);
     }
 
     /**
-     * Registra la venta/descuento de inventario desde KOVA Domicilios sin encolar impresión en el POS.
+     * Registra pedidos desde KOVA:
+     * - delivery / takeout: venta directa descontando inventario sin imprimir en POS (ya imprime en KOVA).
+     * - table (en restaurante): abre/agrega a mesa e imprime únicamente comanda de cocina SIN descontar inventario todavía (se descuenta al facturar la mesa en el POS).
      */
-    public function storeOrder(Request $request, SaleService $saleService): JsonResponse
-    {
+    public function storeOrder(
+        Request $request,
+        SaleService $saleService,
+        RestaurantOrderService $orderService,
+        PrintQueueService $printQueueService
+    ): JsonResponse {
         $validated = $request->validate([
             'external_reference'      => ['required', 'string', 'max:80'],
-            'order_type'              => ['nullable', 'in:delivery,takeout,retail'],
+            'order_type'              => ['nullable', 'in:delivery,takeout,retail,table'],
+            'table_id'                => ['nullable', 'integer'],
+            'table_name'              => ['nullable', 'string', 'max:50'],
             'payment_method'          => ['nullable', 'in:cash,card,transfer,other'],
             'delivery_fee'            => ['nullable', 'numeric', 'min:0'],
             'packaging_fee'           => ['nullable', 'numeric', 'min:0'],
             'customer_name'           => ['nullable', 'string', 'max:150'],
+            'customer_phone'          => ['nullable', 'string', 'max:30'],
             'notes'                   => ['nullable', 'string', 'max:500'],
             'omit_unmapped_packaging' => ['nullable', 'boolean'],
             'items'                   => ['required', 'array', 'min:1'],
@@ -98,6 +126,8 @@ class KovaIntegrationController extends Controller
         ]);
 
         $externalRef = trim((string) $validated['external_reference']);
+        $orderType = $validated['order_type'] ?? 'delivery';
+
         $existingSale = Sale::where('external_reference', $externalRef)->first();
         if ($existingSale) {
             return response()->json([
@@ -106,6 +136,20 @@ class KovaIntegrationController extends Controller
                 'sale_id'            => $existingSale->id,
                 'invoice_number'     => $existingSale->invoice_number,
                 'external_reference' => $externalRef,
+            ]);
+        }
+
+        $existingOrder = RestaurantOrder::where('external_reference', $externalRef)->with('table')->first();
+        if ($existingOrder) {
+            return response()->json([
+                'ok'                  => true,
+                'idempotent'          => true,
+                'mode'                => 'table',
+                'restaurant_order_id' => $existingOrder->id,
+                'order_number'        => $existingOrder->order_number,
+                'table_id'            => $existingOrder->table_id,
+                'table_name'          => $existingOrder->table?->name,
+                'external_reference'  => $externalRef,
             ]);
         }
 
@@ -214,7 +258,18 @@ class KovaIntegrationController extends Controller
             }
         }
 
-        $orderType = $validated['order_type'] ?? 'delivery';
+        if ($orderType === 'table') {
+            return $this->storeDineInTableOrder(
+                $validated,
+                $externalRef,
+                $seller,
+                $resolvedProducts,
+                $resolvedAdditions,
+                $orderService,
+                $printQueueService
+            );
+        }
+
         $deliveryFee = $orderType === 'takeout' ? 0.00 : round((float) ($validated['delivery_fee'] ?? 0.00), 2);
         $packagingFee = max(0.00, round((float) ($validated['packaging_fee'] ?? 0.00), 2));
         $paymentMethod = $validated['payment_method'] ?? 'cash';
@@ -285,26 +340,301 @@ class KovaIntegrationController extends Controller
     }
 
     /**
-     * Anula simétricamente en CaliFit-POS una venta previamente descontada desde KOVA.
+     * Crea o agrega ítems a una mesa del restaurante desde KOVA e imprime la comanda de cocina sin facturar ni descontar inventario todavía.
      */
-    public function cancelOrder(Request $request, string $externalReference, SaleService $saleService): JsonResponse
+    protected function storeDineInTableOrder(
+        array $validated,
+        string $externalRef,
+        User $seller,
+        array $resolvedProducts,
+        array $resolvedAdditions,
+        RestaurantOrderService $orderService,
+        PrintQueueService $printQueueService
+    ): JsonResponse {
+        try {
+            $res = DB::transaction(function () use (
+                $validated,
+                $externalRef,
+                $seller,
+                $resolvedProducts,
+                $resolvedAdditions,
+                $orderService
+            ) {
+                $table = $this->resolveTargetRestaurantTable(
+                    isset($validated['table_id']) ? (int) $validated['table_id'] : null,
+                    $validated['table_name'] ?? null
+                );
+
+                if (! $table) {
+                    throw new \DomainException('No hay ninguna mesa activa configurada en el salón de CaliFit-POS.');
+                }
+
+                /** @var RestaurantTable $lockedTable */
+                $lockedTable = RestaurantTable::where('id', $table->id)->lockForUpdate()->firstOrFail();
+
+                $rawNotes = trim((string) ($validated['notes'] ?? ''));
+                $kovaTag = "PEDIDO DESDE KOVA PARA RESTAURANTE (SINCRONIZADO) | Ref: {$externalRef}";
+                $notesCombined = $rawNotes !== '' ? "{$kovaTag} | {$rawNotes}" : $kovaTag;
+                if (mb_strlen($notesCombined) > 500) {
+                    $notesCombined = mb_substr($notesCombined, 0, 500);
+                }
+
+                $activeOrder = RestaurantOrder::where('table_id', $lockedTable->id)
+                    ->whereIn('status', ['open', 'in_kitchen', 'dispatched', 'delivered', 'billed'])
+                    ->latest('id')
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($activeOrder) {
+                    $order = $activeOrder;
+                    $batchNumber = (int) ($order->items()->max('batch_number') ?? 0) + 1;
+                    $prevNotes = trim((string) $order->notes);
+                    $appendedNotes = $prevNotes !== '' ? "{$prevNotes} | {$kovaTag}" : $notesCombined;
+                    $order->update([
+                        'status' => $order->status === 'open' ? 'in_kitchen' : $order->status,
+                        'notes'  => mb_substr($appendedNotes, 0, 500),
+                    ]);
+                } else {
+                    $lockedTable->update(['status' => 'occupied']);
+                    $order = RestaurantOrder::create([
+                        'table_id'           => $lockedTable->id,
+                        'user_id'            => $seller->id,
+                        'order_number'       => $this->generateRestaurantOrderNumber(),
+                        'external_reference' => $externalRef,
+                        'order_type'         => 'table',
+                        'status'             => 'in_kitchen',
+                        'guest_count'        => 1,
+                        'customer_name'      => $validated['customer_name'] ?? 'Cliente Restaurante KOVA',
+                        'delivery_phone'     => $validated['customer_phone'] ?? null,
+                        'waiter_name'        => 'KOVA Restaurante',
+                        'delivery_fee'       => 0.00,
+                        'packaging_fee'      => 0.00,
+                        'subtotal'           => 0.00,
+                        'total'              => 0.00,
+                        'notes'              => $notesCombined,
+                    ]);
+                    $batchNumber = 1;
+                }
+
+                // Adjuntar adiciones al primer plato compuesto si no vienen atadas ya
+                $firstDishIdx = null;
+                foreach ($resolvedProducts as $idx => $rp) {
+                    if ($rp['product']->isDish() || $rp['product']->isPreparation()) {
+                        $firstDishIdx = $idx;
+                        break;
+                    }
+                }
+                if ($firstDishIdx === null && ! empty($resolvedProducts)) {
+                    $firstDishIdx = 0;
+                }
+
+                foreach ($resolvedProducts as $idx => $rp) {
+                    /** @var Product $product */
+                    $product = $rp['product'];
+                    $quantity = (float) $rp['quantity'];
+                    $unitPrice = round((float) ($rp['effective_unit_price'] ?? $product->precio_venta), 2);
+                    $lineSubtotal = round($quantity * $unitPrice, 2);
+
+                    $orderItem = RestaurantOrderItem::create([
+                        'order_id'           => $order->id,
+                        'product_id'         => $product->id,
+                        'quantity'           => $quantity,
+                        'unit_price'         => $unitPrice,
+                        'subtotal'           => $lineSubtotal,
+                        'notes'              => "Pedido desde KOVA",
+                        'status'             => 'kitchen',
+                        'printed_to_kitchen' => true,
+                        'batch_number'       => $batchNumber,
+                    ]);
+
+                    if (! empty($rp['options'])) {
+                        $orderService->attachOptionsToOrderItem($orderItem, $product, $rp['options'], $quantity);
+                    }
+
+                    $addsToAttach = $rp['additions'] ?? [];
+                    if ($idx === $firstDishIdx && ! empty($resolvedAdditions) && empty($addsToAttach)) {
+                        $addsToAttach = $resolvedAdditions;
+                    }
+
+                    if (! empty($addsToAttach)) {
+                        $addSum = 0.0;
+                        foreach ($addsToAttach as $add) {
+                            $addId = (int) ($add['adicion_id'] ?? $add['addition_id'] ?? 0);
+                            if ($addId <= 0) {
+                                continue;
+                            }
+                            $addModel = Addition::find($addId);
+                            if (! $addModel) {
+                                continue;
+                            }
+                            $addQty = round((float) ($add['quantity'] ?? 1), 3);
+                            $addUnitPrice = round((float) $addModel->precio, 2);
+                            $addSubtotal = round($addQty * $addUnitPrice, 2);
+
+                            RestaurantOrderItemAddition::create([
+                                'order_item_id' => $orderItem->id,
+                                'adicion_id'    => $addModel->id,
+                                'quantity'      => $addQty,
+                                'unit_price'    => $addUnitPrice,
+                                'subtotal'      => $addSubtotal,
+                            ]);
+                            $addSum += $addSubtotal;
+                        }
+                        if ($addSum > 0) {
+                            $orderItem->subtotal = round((float) $orderItem->subtotal + $addSum, 2);
+                            $orderItem->save();
+                        }
+                    }
+                }
+
+                $order->recalculateTotals();
+
+                return [
+                    'order'       => $order->fresh(['table', 'user']),
+                    'table'       => $lockedTable->fresh(),
+                    'batchNumber' => $batchNumber,
+                ];
+            });
+        } catch (\DomainException|\InvalidArgumentException $e) {
+            return response()->json([
+                'ok'      => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (\Throwable $e) {
+            Log::error('[KovaIntegration] Error enviando pedido KOVA a mesa', [
+                'external_reference' => $externalRef,
+                'exception'          => get_class($e),
+                'message'            => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'ok'      => false,
+                'message' => 'Error interno enviando el pedido de KOVA a mesa.',
+            ], 500);
+        }
+
+        /** @var RestaurantOrder $order */
+        $order = $res['order'];
+        /** @var RestaurantTable $table */
+        $table = $res['table'];
+        $batchNumber = (int) $res['batchNumber'];
+
+        $printJob = $printQueueService->enqueueKitchenTicket($order, $batchNumber, false);
+
+        return response()->json([
+            'ok'                   => true,
+            'mode'                 => 'table',
+            'restaurant_order_id'  => $order->id,
+            'order_number'         => $order->order_number,
+            'table_id'             => $table->id,
+            'table_name'           => $table->name,
+            'batch_number'         => $batchNumber,
+            'external_reference'   => $externalRef,
+            'kitchen_print_job_id' => $printJob?->id,
+            'inventory_deducted'   => false,
+        ], 201);
+    }
+
+    protected function resolveTargetRestaurantTable(?int $tableId, ?string $tableName): ?RestaurantTable
     {
+        if ($tableId && $tableId > 0) {
+            $byId = RestaurantTable::where('id', $tableId)->where('is_active', true)->first();
+            if ($byId) {
+                return $byId;
+            }
+        }
+
+        $tables = RestaurantTable::where('is_active', true)->orderBy('id')->get();
+        if ($tables->isEmpty()) {
+            return null;
+        }
+
+        $nameRaw = trim((string) ($tableName ?? ''));
+        if ($nameRaw !== '') {
+            $normTarget = $this->normalizeText($nameRaw);
+            $numOnly = preg_replace('/\D+/', '', $nameRaw) ?: '';
+
+            foreach ($tables as $t) {
+                if ($this->normalizeText($t->name) === $normTarget) {
+                    return $t;
+                }
+            }
+            if ($numOnly !== '') {
+                foreach ($tables as $t) {
+                    $tNum = preg_replace('/\D+/', '', $t->name) ?: '';
+                    if ($tNum !== '' && (int) $tNum === (int) $numOnly) {
+                        return $t;
+                    }
+                }
+            }
+        }
+
+        return $tables->firstWhere('status', 'available') ?? $tables->first();
+    }
+
+    protected function generateRestaurantOrderNumber(): string
+    {
+        $candidateNumber = (RestaurantOrder::max('id') ?? 0) + 1;
+        do {
+            $candidate = sprintf('ORD-%06d', $candidateNumber);
+            $exists = RestaurantOrder::where('order_number', $candidate)->exists();
+            $candidateNumber++;
+        } while ($exists);
+
+        return $candidate;
+    }
+
+    /**
+     * Anula simétricamente en CaliFit-POS una venta o comanda de mesa creada desde KOVA.
+     */
+    public function cancelOrder(
+        Request $request,
+        string $externalReference,
+        SaleService $saleService,
+        RestaurantOrderService $orderService
+    ): JsonResponse {
         $externalRef = trim($externalReference);
         $sale = Sale::where('external_reference', $externalRef)->first();
-        if (! $sale) {
+        if ($sale) {
+            if ($sale->isCancelled()) {
+                return response()->json([
+                    'ok'             => true,
+                    'idempotent'     => true,
+                    'invoice_number' => $sale->invoice_number,
+                    'status'         => $sale->status,
+                ]);
+            }
+
+            $authorizer = $this->resolveIntegrationUser();
+            if (! $authorizer) {
+                return response()->json(['ok' => false, 'message' => 'Usuario integrador no disponible.'], 500);
+            }
+
+            $reason = trim((string) $request->input('reason', 'Cancelado desde KOVA Domicilios'));
+            $cancelledSale = $saleService->cancelSale($sale, $authorizer, $reason !== '' ? $reason : 'Cancelado en KOVA');
+
             return response()->json([
-                'ok'      => true,
-                'omitted' => true,
-                'message' => 'No existe venta asociada en CaliFit-POS para esa referencia.',
+                'ok'             => true,
+                'invoice_number' => $cancelledSale->invoice_number,
+                'status'         => $cancelledSale->status,
             ]);
         }
 
-        if ($sale->isCancelled()) {
+        $ro = RestaurantOrder::where('external_reference', $externalRef)->with('sale')->first();
+        if (! $ro) {
             return response()->json([
-                'ok'             => true,
-                'idempotent'     => true,
-                'invoice_number' => $sale->invoice_number,
-                'status'         => $sale->status,
+                'ok'      => true,
+                'omitted' => true,
+                'message' => 'No existe venta o comanda asociada en CaliFit-POS para esa referencia.',
+            ]);
+        }
+
+        if ($ro->status === 'cancelled') {
+            return response()->json([
+                'ok'           => true,
+                'idempotent'   => true,
+                'order_number' => $ro->order_number,
+                'status'       => $ro->status,
             ]);
         }
 
@@ -314,12 +644,25 @@ class KovaIntegrationController extends Controller
         }
 
         $reason = trim((string) $request->input('reason', 'Cancelado desde KOVA Domicilios'));
-        $cancelledSale = $saleService->cancelSale($sale, $authorizer, $reason !== '' ? $reason : 'Cancelado en KOVA');
+        if (mb_strlen($reason) < 5) {
+            $reason = 'Cancelado desde KOVA Domicilios';
+        }
+
+        if ($ro->status === 'closed' && $ro->sale) {
+            $cancelledSale = $saleService->cancelSale($ro->sale, $authorizer, $reason);
+            return response()->json([
+                'ok'             => true,
+                'invoice_number' => $cancelledSale->invoice_number,
+                'status'         => $cancelledSale->status,
+            ]);
+        }
+
+        $cancelledOrder = $orderService->cancelOrder($ro, $reason, $authorizer);
 
         return response()->json([
-            'ok'             => true,
-            'invoice_number' => $cancelledSale->invoice_number,
-            'status'         => $cancelledSale->status,
+            'ok'           => true,
+            'order_number' => $cancelledOrder->order_number,
+            'status'       => $cancelledOrder->status,
         ]);
     }
 
