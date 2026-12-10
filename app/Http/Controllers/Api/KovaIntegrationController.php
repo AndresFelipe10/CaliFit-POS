@@ -552,6 +552,54 @@ class KovaIntegrationController extends Controller
         ], 201);
     }
 
+    /**
+     * Consulta el estado actual de una orden de mesa originada en KOVA.
+     * Permite a KOVA ocultar automáticamente pedidos cerrados/cobrados en POS.
+     */
+    public function orderStatus(string $externalReference): JsonResponse
+    {
+        $ref = trim($externalReference);
+        if ($ref === '') {
+            return response()->json(['ok' => false, 'found' => false], 404);
+        }
+
+        $order = RestaurantOrder::with('table:id,name,status')
+            ->where('external_reference', $ref)
+            ->latest('id')
+            ->first();
+
+        if (! $order) {
+            $sale = Sale::where('external_reference', $ref)->latest('id')->first();
+            if (! $sale) {
+                return response()->json(['ok' => false, 'found' => false], 404);
+            }
+
+            return response()->json([
+                'ok'                 => true,
+                'found'              => true,
+                'mode'               => 'sale',
+                'status'             => $sale->status === 'cancelled' ? 'cancelled' : 'closed',
+                'order_number'       => $sale->invoice_number,
+                'table_id'           => null,
+                'table_name'         => null,
+                'external_reference' => $ref,
+            ]);
+        }
+
+        return response()->json([
+            'ok'                  => true,
+            'found'               => true,
+            'mode'                => 'table',
+            'restaurant_order_id' => $order->id,
+            'status'              => $order->status,
+            'order_number'        => $order->order_number,
+            'table_id'            => $order->table_id,
+            'table_name'          => $order->table?->name,
+            'table_status'        => $order->table?->status,
+            'external_reference'  => $ref,
+        ]);
+    }
+
     protected function resolveTargetRestaurantTable(?int $tableId, ?string $tableName): ?RestaurantTable
     {
         if ($tableId && $tableId > 0) {

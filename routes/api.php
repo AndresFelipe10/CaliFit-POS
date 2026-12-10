@@ -28,6 +28,7 @@ Route::middleware(['print.agent', 'throttle:180,1'])->prefix('print')->group(fun
 Route::middleware(['kova.integration', 'throttle:120,1'])->prefix('integrations/kova')->group(function () {
     Route::get('/catalog', [KovaIntegrationController::class, 'catalog']);
     Route::post('/orders', [KovaIntegrationController::class, 'storeOrder']);
+    Route::get('/orders/{externalReference}/status', [KovaIntegrationController::class, 'orderStatus']);
     Route::post('/orders/{externalReference}/cancel', [KovaIntegrationController::class, 'cancelOrder']);
 });
 
