@@ -14,6 +14,14 @@ class RestaurantOrder extends Model
 
     protected $table = 'restaurant_orders';
 
+    public const ACTIVE_STATUSES = [
+        'open',
+        'in_kitchen',
+        'dispatched',
+        'delivered',
+        'billed',
+    ];
+
     protected $fillable = [
         'table_id',
         'user_id',
@@ -109,12 +117,13 @@ class RestaurantOrder extends Model
         $activeItems = $this->items()
             ->where('status', '!=', 'cancelled')
             ->where('is_paid', false)
+            ->with('additions')
             ->get();
 
         $subtotal = 0.0;
 
         foreach ($activeItems as $item) {
-            $subtotal += round((float) $item->subtotal, 2);
+            $subtotal += $item->pending_subtotal;
         }
 
         $this->subtotal = round($subtotal, 2);
