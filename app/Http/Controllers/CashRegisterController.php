@@ -122,6 +122,7 @@ class CashRegisterController extends Controller
         $serviceTips = (float) $nonCreditSales->sum(fn ($s) => (float) $s->tip + (float) $s->service_fee);
         $taxInc = (float) $nonCreditSales->sum('tax_inc');
         $deliveryFees = (float) $nonCreditSales->sum('delivery_fee');
+        $packagingFees = (float) $nonCreditSales->sum('packaging_fee');
         $salesCount = $nonCreditSales->count() + $creditCollectionsCount;
 
         // 5. Canales de Venta (Exclusivamente ventas directas del día)
@@ -135,8 +136,10 @@ class CashRegisterController extends Controller
         $deliveryTotal = (float) $deliverySales->sum('total');
         $deliveryCount = $deliverySales->count();
         $deliveryFeesTotal = (float) $deliverySales->sum('delivery_fee');
+        $deliveryPackagingTotal = (float) $deliverySales->sum('packaging_fee');
         $takeoutTotal = (float) $takeoutSales->sum('total');
         $takeoutCount = $takeoutSales->count();
+        $takeoutPackagingTotal = (float) $takeoutSales->sum('packaging_fee');
         $retailTotal = (float) $retailSales->sum('total');
         $retailCount = $retailSales->count();
 
@@ -204,6 +207,7 @@ class CashRegisterController extends Controller
             'serviceTips',
             'taxInc',
             'deliveryFees',
+            'packagingFees',
             'netTotalBilled',
             'tableSales',
             'tableTotal',
@@ -212,9 +216,11 @@ class CashRegisterController extends Controller
             'deliveryTotal',
             'deliveryCount',
             'deliveryFeesTotal',
+            'deliveryPackagingTotal',
             'takeoutSales',
             'takeoutTotal',
             'takeoutCount',
+            'takeoutPackagingTotal',
             'retailSales',
             'retailTotal',
             'retailCount',

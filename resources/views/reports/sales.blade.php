@@ -46,6 +46,16 @@
             <span class="text-muted small fw-semibold text-uppercase">Ingresos Totales</span>
             <h3 class="fw-bold mb-0 mt-1 text-success">${{ number_format($total_revenue, 0, ',', '.') }}</h3>
             <small class="text-muted">{{ $sales_count }} {{ $sales_count === 1 ? 'venta' : 'ventas' }} en el período</small>
+            @if(($total_delivery_fees ?? 0) > 0 || ($total_packaging_fees ?? 0) > 0)
+                <div class="mt-1.5 pt-1 border-top d-flex flex-wrap gap-2" style="font-size: 0.72rem;">
+                    @if(($total_delivery_fees ?? 0) > 0)
+                        <span class="text-warning-emphasis fw-semibold">Domicilios: ${{ number_format($total_delivery_fees, 0, ',', '.') }}</span>
+                    @endif
+                    @if(($total_packaging_fees ?? 0) > 0)
+                        <span class="text-info-emphasis fw-semibold">Desechables: ${{ number_format($total_packaging_fees, 0, ',', '.') }}</span>
+                    @endif
+                </div>
+            @endif
         </div>
     </div>
     <div class="col-sm-6 col-xl-3">
@@ -128,6 +138,8 @@
                     <th class="text-center">Método</th>
                     <th class="text-end">Subtotal</th>
                     <th class="text-end">Descuento</th>
+                    <th class="text-end">Domicilio</th>
+                    <th class="text-end">Desechables</th>
                     <th class="text-end">Total</th>
                     <th class="text-end pe-4">Acciones</th>
                 </tr>
@@ -146,6 +158,8 @@
                         <td>
                             @if($sale->customer)
                                 <span class="fw-semibold text-dark">{{ $sale->customer->name }}</span>
+                            @elseif(!empty($sale->customer_name))
+                                <span class="fw-semibold text-dark">{{ $sale->customer_name }}</span>
                             @else
                                 <span class="text-muted fst-italic">Consumidor Final</span>
                             @endif
@@ -167,6 +181,20 @@
                                 $0
                             @endif
                         </td>
+                        <td class="text-end text-muted">
+                            @if(($sale->delivery_fee ?? 0) > 0)
+                                <span class="text-warning-emphasis fw-semibold">${{ number_format($sale->delivery_fee, 0, ',', '.') }}</span>
+                            @else
+                                $0
+                            @endif
+                        </td>
+                        <td class="text-end text-muted">
+                            @if(($sale->packaging_fee ?? 0) > 0)
+                                <span class="text-info-emphasis fw-semibold">${{ number_format($sale->packaging_fee, 0, ',', '.') }}</span>
+                            @else
+                                $0
+                            @endif
+                        </td>
                         <td class="text-end fw-bold text-dark">${{ number_format($sale->total, 0, ',', '.') }}</td>
                         <td class="text-end pe-4">
                             <a href="{{ route('sales.show', $sale) }}" 
@@ -179,7 +207,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="9" class="text-center py-5 text-muted">
+                        <td colspan="11" class="text-center py-5 text-muted">
                             <i class="bi bi-cart-x fs-1 d-block mb-2 text-secondary opacity-50"></i>
                             No se encontraron ventas para el período o filtros seleccionados.
                         </td>

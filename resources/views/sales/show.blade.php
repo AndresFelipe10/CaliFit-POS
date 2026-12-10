@@ -219,6 +219,14 @@
                             </span>
                         </div>
                     @endif
+                    @if (($sale->packaging_fee ?? 0) > 0)
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-muted">Empaque / Desechables</span>
+                            <span class="fw-semibold text-dark">
+                                ${{ number_format($sale->packaging_fee, 0, ',', '.') }}
+                            </span>
+                        </div>
+                    @endif
                     @if (($sale->service_fee ?? 0) > 0)
                         <div class="d-flex justify-content-between mb-2">
                             <span class="text-muted">Servicio / Propina</span>

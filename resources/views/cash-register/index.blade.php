@@ -78,9 +78,13 @@
                         <span class="text-muted">Impuesto al Consumo (INC 8%):</span>
                         <span class="font-monospace fw-semibold">${{ number_format($taxInc, 0, ',', '.') }}</span>
                     </div>
-                    <div class="d-flex justify-content-between py-1 small">
+                    <div class="d-flex justify-content-between py-1 border-bottom small">
                         <span class="text-muted">Fletes Totales Domicilio:</span>
                         <span class="font-monospace fw-semibold text-warning-emphasis">${{ number_format($deliveryFees, 0, ',', '.') }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 small">
+                        <span class="text-muted">Empaque / Desechables:</span>
+                        <span class="font-monospace fw-semibold text-info-emphasis">${{ number_format($packagingFees ?? 0, 0, ',', '.') }}</span>
                     </div>
                     @if($creditCollectionsTotal > 0)
                     <div class="d-flex justify-content-between py-1 border-bottom small text-success">
@@ -135,11 +139,17 @@
                             </div>
                             <span class="h6 font-monospace fw-bold mb-0 text-dark">${{ number_format($deliveryTotal, 0, ',', '.') }}</span>
                         </div>
-                        {{-- Desglose Fletes repartidores --}}
+                        {{-- Desglose Fletes y Desechables --}}
                         <div class="mt-2 pt-1 border-top d-flex justify-content-between align-items-center" style="font-size: 0.78rem;">
                             <span class="text-muted"><i class="bi bi-arrow-return-right me-1"></i>Fletes Recaudados para Repartidores:</span>
                             <strong class="font-monospace text-warning-emphasis">${{ number_format($deliveryFeesTotal, 0, ',', '.') }}</strong>
                         </div>
+                        @if(($deliveryPackagingTotal ?? 0) > 0)
+                        <div class="mt-1 d-flex justify-content-between align-items-center" style="font-size: 0.78rem;">
+                            <span class="text-muted"><i class="bi bi-box-seam me-1"></i>Desechables (Domicilio):</span>
+                            <strong class="font-monospace text-info-emphasis">${{ number_format($deliveryPackagingTotal, 0, ',', '.') }}</strong>
+                        </div>
+                        @endif
                     </div>
 
                     {{-- Para Llevar --}}
@@ -151,6 +161,12 @@
                             </div>
                             <span class="h6 font-monospace fw-bold mb-0 text-dark">${{ number_format($takeoutTotal, 0, ',', '.') }}</span>
                         </div>
+                        @if(($takeoutPackagingTotal ?? 0) > 0)
+                        <div class="mt-2 pt-1 border-top d-flex justify-content-between align-items-center" style="font-size: 0.78rem;">
+                            <span class="text-muted"><i class="bi bi-box-seam me-1"></i>Desechables (Para Llevar):</span>
+                            <strong class="font-monospace text-info-emphasis">${{ number_format($takeoutPackagingTotal, 0, ',', '.') }}</strong>
+                        </div>
+                        @endif
                     </div>
 
                     {{-- Mostrador / Suplementos --}}
@@ -301,7 +317,8 @@
                         <th>Cliente / Mesa</th>
                         <th style="width: 140px;">Cajero / Mesero</th>
                         <th class="text-center" style="width: 150px;">Medio(s) de Pago</th>
-                        <th class="text-end" style="width: 120px;">Flete</th>
+                        <th class="text-end" style="width: 110px;">Flete</th>
+                        <th class="text-end" style="width: 110px;">Desechables</th>
                         <th class="text-end pe-3" style="width: 140px;">Total</th>
                     </tr>
                 </thead>
@@ -384,13 +401,20 @@
                                     $0
                                 @endif
                             </td>
+                            <td class="text-end font-monospace text-muted">
+                                @if((float)($sale->packaging_fee ?? 0) > 0)
+                                    <span class="text-info-emphasis fw-semibold">${{ number_format($sale->packaging_fee, 0, ',', '.') }}</span>
+                                @else
+                                    $0
+                                @endif
+                            </td>
                             <td class="text-end pe-3 font-monospace fw-bold text-dark">
                                 ${{ number_format($sale->total, 0, ',', '.') }}
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="text-center py-5 text-muted">
+                            <td colspan="9" class="text-center py-5 text-muted">
                                 <i class="bi bi-inbox fs-2 d-block mb-2 text-secondary"></i>
                                 No se registraron ventas en la fecha seleccionada ({{ $date }}).
                             </td>
