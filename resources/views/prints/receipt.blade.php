@@ -294,6 +294,19 @@
                         <td class="text-right" style="white-space: nowrap; padding-right: 6px;">${{ number_format($det->unit_price, 0, ',', '.') }}</td>
                         <td class="text-right" style="white-space: nowrap; font-weight: bold;">${{ number_format($det->subtotal, 0, ',', '.') }}</td>
                     </tr>
+                    @if($det->options && $det->options->count() > 0)
+                        @foreach($det->options as $opt)
+                            <tr>
+                                <td></td>
+                                <td colspan="2" class="addition-row">• {{ $opt->group_name }}: {{ $opt->option_name }}</td>
+                                <td class="text-right addition-row" style="white-space: nowrap;">
+                                    @if((float)$opt->extra_price > 0)
+                                        +${{ number_format($opt->subtotal, 0, ',', '.') }}
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    @endif
                     @if($det->additions && $det->additions->count() > 0)
                         @foreach($det->additions as $add)
                             <tr>
@@ -330,6 +343,12 @@
                 <tr>
                     <td>Flete Domicilio:</td>
                     <td class="text-right" style="white-space: nowrap;">+${{ number_format($sale->delivery_fee, 0, ',', '.') }}</td>
+                </tr>
+            @endif
+            @if((float)($sale->packaging_fee ?? 0) > 0)
+                <tr>
+                    <td>Desechables / Empaque:</td>
+                    <td class="text-right" style="white-space: nowrap;">+${{ number_format($sale->packaging_fee, 0, ',', '.') }}</td>
                 </tr>
             @endif
             @if((float)$sale->tip > 0)

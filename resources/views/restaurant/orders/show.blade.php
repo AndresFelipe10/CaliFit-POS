@@ -133,9 +133,16 @@
                         <h4 class="fw-bold mb-0 text-dark">Comanda <span class="text-success">{{ $order->order_number }}</span></h4>
                         @if($order->table)
                             <span class="badge bg-dark rounded-pill px-3 py-1.5"><i class="bi bi-aspect-ratio me-1"></i> {{ $order->table->name }}</span>
-                            @if(in_array($order->status, ['open', 'in_kitchen']) && $order->order_type === 'table')
+                            @if(in_array($order->status, ['open', 'in_kitchen', 'billed']) && $order->order_type === 'table')
                                 <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#changeTableModal">
                                     <i class="bi bi-arrow-left-right me-1"></i> Cambiar Mesa
+                                </button>
+                            @endif
+                        @elseif($order->order_type === 'table')
+                            <span class="badge bg-primary rounded-pill px-3 py-1.5"><i class="bi bi-person-badge me-1"></i> En Restaurante (Por asignar mesa)</span>
+                            @if(in_array($order->status, ['open', 'in_kitchen', 'billed']))
+                                <button type="button" class="btn btn-sm btn-success fw-semibold" data-bs-toggle="modal" data-bs-target="#changeTableModal">
+                                    <i class="bi bi-grid-3x3-gap me-1"></i> Asignar Mesa
                                 </button>
                             @endif
                         @else
@@ -317,6 +324,15 @@
                                                             </span>
                                                         @endif
                                                     </div>
+                                                    @if($item->options && $item->options->count() > 0)
+                                                        <div class="d-flex flex-wrap gap-1 mt-1">
+                                                            @foreach($item->options as $opt)
+                                                                <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">
+                                                                    {{ $opt->option_name }}@if((float)$opt->extra_price > 0) +${{ number_format($opt->extra_price, 0, ',', '.') }}@endif
+                                                                </span>
+                                                            @endforeach
+                                                        </div>
+                                                    @endif
                                                     @if($item->notes)
                                                         <div class="text-muted fst-italic small"><i class="bi bi-chat-left-text me-1"></i>{{ $item->notes }}</div>
                                                     @endif
@@ -514,8 +530,8 @@
     </div>
 </div>
 
-{{-- MODAL CAMBIAR MESA --}}
-@if(in_array($order->status, ['open', 'in_kitchen']) && $order->order_type === 'table')
+{{-- MODAL ASIGNAR / CAMBIAR MESA --}}
+@if(in_array($order->status, ['open', 'in_kitchen', 'billed']) && $order->order_type === 'table')
 <div class="modal fade" id="changeTableModal" tabindex="-1" aria-labelledby="changeTableModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <form action="{{ route('restaurant.orders.change-table', $order) }}" method="POST">
@@ -525,9 +541,10 @@
                     <div>
                         <h6 class="modal-title fw-bold mb-0 d-flex align-items-center" id="changeTableModalLabel">
                             <i class="bi bi-arrow-left-right text-success me-2 fs-5"></i>
-                            Reasignar Mesa de la Comanda <span class="text-success ms-1">{{ $order->order_number }}</span>
+                            {{ $order->table ? 'Reasignar Mesa de la Comanda' : 'Asignar Mesa a la Comanda' }} <span class="text-success ms-1">{{ $order->order_number }}</span>
                         </h6>
                         <small class="text-muted d-block mt-0.5" style="color: #9CA3AF !important;">
+                            Cliente: <strong class="text-white">{{ $order->customer_name ?: 'Consumidor Final' }}</strong> &bull;
                             Mesa actual: <strong class="text-white">{{ $order->table->name ?? 'Sin Asignar' }}</strong>
                         </small>
                     </div>
@@ -537,7 +554,7 @@
                     @if(isset($availableTables) && $availableTables->isNotEmpty())
                         <div class="mb-3">
                             <label for="new_table_id" class="form-label fw-bold text-dark small">
-                                Seleccionar Nueva Mesa Disponible: <span class="text-danger">*</span>
+                                Seleccionar Mesa Disponible: <span class="text-danger">*</span>
                             </label>
                             <select name="table_id" id="new_table_id" class="form-select form-select-lg border-2 shadow-sm" required style="border-color: #10B981; font-size: 0.95rem;">
                                 <option value="" disabled selected>-- Seleccione una mesa libre --</option>
@@ -549,7 +566,7 @@
                             </select>
                             <div class="form-text text-muted mt-2 small">
                                 <i class="bi bi-info-circle text-success me-1"></i>
-                                Al confirmar, la mesa actual ({{ $order->table->name ?? 'Actual' }}) quedará libre y la nueva mesa pasará a estado ocupada.
+                                Al confirmar, {{ $order->table ? "la mesa actual ({$order->table->name}) quedará libre y " : '' }}la mesa seleccionada aparecerá en la factura y pasará a estado ocupada.
                             </div>
                         </div>
                     @else
@@ -810,6 +827,9 @@
                     </div>
                 </div>
 
+                {{-- Sección de Opciones Seleccionables (Proteína, Grano, Bebida) --}}
+                <div id="batchOptionsSection" class="border rounded p-2 mb-3 bg-white d-none"></div>
+
                 {{-- Sección de Adiciones para Platos --}}
                 <div id="batchAdditionsSection" class="border rounded p-2 mb-3 bg-light d-none">
                     <label class="form-label small fw-semibold text-success mb-2">Adiciones Permitidas para el Plato:</label>
@@ -1032,7 +1052,7 @@
                                         </div>
                                         <div class="input-group input-group-sm">
                                             <select id="settleCustomerSelect" class="form-select form-select-sm">
-                                                <option value="" data-name="Consumidor Final" data-doc="222222222222" data-phone="">Consumidor Final (222222222222)</option>
+                                                <option value="" data-name="{{ $order->customer_name ?: 'Consumidor Final' }}" data-doc="222222222222" data-phone="{{ $order->delivery_phone ?? '' }}">{{ $order->customer_name ? ($order->customer_name . ' (Comanda)') : 'Consumidor Final (222222222222)' }}</option>
                                                 @foreach($customers as $c)
                                                     @if($c->document !== '222222222222')
                                                         <option value="{{ $c->id }}" data-name="{{ $c->name }}" data-doc="{{ $c->document ?? '' }}" data-phone="{{ $c->phone ?? '' }}" {{ ($order->customer_id == $c->id) ? 'selected' : '' }}>
@@ -1046,6 +1066,24 @@
                                             </button>
                                         </div>
                                     </div>
+
+                                    @if($order->order_type === 'table')
+                                        <div class="mb-2">
+                                            <label for="settleTableSelect" class="form-label small fw-bold text-dark mb-1">
+                                                <i class="bi bi-grid-3x3-gap text-primary me-1"></i>Mesa (se imprime en la factura):
+                                            </label>
+                                            <select id="settleTableSelect" class="form-select form-select-sm">
+                                                @if($order->table)
+                                                    <option value="{{ $order->table->id }}" selected>{{ $order->table->name }} (Mesa actual)</option>
+                                                @else
+                                                    <option value="" selected>-- Seleccionar mesa (opcional) --</option>
+                                                @endif
+                                                @foreach($availableTables ?? [] as $avTbl)
+                                                    <option value="{{ $avTbl->id }}">{{ $avTbl->name }} (Libre)</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                    @endif
 
                                     {{-- Stepper Descuento (%) --}}
                                     <div class="mb-2">
@@ -1132,13 +1170,20 @@
                                 </div>
                             </div>
 
+                            <div class="form-check form-switch d-flex align-items-center justify-content-between p-2.5 mb-2 rounded-3 bg-white border">
+                                <label class="form-check-label small fw-bold text-dark mb-0 cursor-pointer" for="settlePrintReceiptSwitch">
+                                    <i class="bi bi-printer text-success me-1"></i>Imprimir factura / ticket
+                                </label>
+                                <input class="form-check-input ms-2" type="checkbox" id="settlePrintReceiptSwitch" checked style="width: 2.3em; height: 1.25em; cursor: pointer;">
+                            </div>
+
                             <div>
                                 <button type="button" class="btn btn-califit w-100 py-3 rounded-pill fw-bold shadow-sm d-flex justify-content-center align-items-center gap-2" style="min-height: 50px;" id="btnSubmitSettle" onclick="submitSettle()">
                                     <i class="bi bi-check2-circle fs-5"></i>
                                     <span class="fs-6">Registrar Venta y Liquidar</span>
                                 </button>
                                 <small class="text-muted text-center d-block mt-2" style="font-size: 0.72rem;">
-                                    <i class="bi bi-printer me-1"></i>Genera e imprime el ticket de 80 mm y libera la mesa.
+                                    <i class="bi bi-printer me-1"></i>Si está activo, envía la factura de 80 mm a cola y libera la mesa.
                                 </small>
                             </div>
                         </div>
@@ -1204,6 +1249,9 @@
                                         $unpaidCount = count($splitUnitRows ?? []);
                                     @endphp
                                     @forelse(($splitUnitRows ?? []) as $row)
+                                        @php
+                                            $rowOrderItem = $order->items->firstWhere('id', $row['item_id']);
+                                        @endphp
                                         <tr class="split-unit-row"
                                             data-split-row-key="{{ $row['row_key'] }}"
                                             tabindex="0"
@@ -1231,6 +1279,13 @@
                                                         </span>
                                                     @endif
                                                 </label>
+                                                @if($rowOrderItem && $rowOrderItem->options && $rowOrderItem->options->count() > 0)
+                                                    <div class="d-flex flex-wrap gap-1 mt-1">
+                                                        @foreach($rowOrderItem->options as $uOpt)
+                                                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">{{ $uOpt->option_name }}</span>
+                                                        @endforeach
+                                                    </div>
+                                                @endif
                                                 @if(!empty($row['additions']))
                                                     <div class="small text-muted ps-2 border-start border-2 border-success mt-1">
                                                         @foreach($row['additions'] as $uAdd)
@@ -1542,8 +1597,14 @@
                                 </div>
                             </div>
 
-                            {{-- 6. Botones de Acción --}}
+                            {{-- 6. Opción de impresión y Botones de Acción --}}
                             <div class="mt-3 pt-3 border-top">
+                                <div class="form-check form-switch d-flex align-items-center justify-content-between p-2 mb-2 rounded-3 bg-white border">
+                                    <label class="form-check-label small fw-bold text-dark mb-0 cursor-pointer" for="splitPrintReceiptSwitch">
+                                        <i class="bi bi-printer text-success me-1"></i>Imprimir factura de este cobro
+                                    </label>
+                                    <input class="form-check-input ms-2" type="checkbox" id="splitPrintReceiptSwitch" checked style="width: 2.3em; height: 1.25em; cursor: pointer;">
+                                </div>
                                 <div class="d-flex flex-column gap-2.5">
                                     <button type="button" class="btn btn-outline-secondary w-100 py-2.5 rounded-pill fw-bold split-touch-btn d-flex justify-content-center align-items-center gap-2" id="btnPartialPreBill" onclick="printPartialPreBill()">
                                         <i class="bi bi-printer"></i>
@@ -1551,7 +1612,7 @@
                                     </button>
                                     <button type="button" class="btn btn-success w-100 py-2.5 rounded-pill fw-bold shadow-sm split-touch-btn d-flex justify-content-center align-items-center gap-2" id="btnSubmitItemSplit" onclick="submitItemSplit()" style="background-color: #10B981; border-color: #10B981; min-height: 48px;">
                                         <i class="bi bi-cash-stack fs-5"></i>
-                                        <span>Cobrar Platos e Imprimir Factura</span>
+                                        <span>Cobrar Platos</span>
                                     </button>
                                 </div>
                                 <small class="text-muted text-center d-block mt-2" style="font-size: 0.72rem;">
@@ -1601,6 +1662,8 @@
         </form>
     </div>
 </div>
+
+@include('restaurant.partials.dish-options-helper', ['products' => $products ?? collect()])
 
 <script>
 const ORDER_BASE_TOTAL = {{ (float)($pendingTotal ?? $order->total) }};
@@ -1697,6 +1760,10 @@ function onBatchProductChange(syncInput = true) {
         // Reset adiciones
         document.querySelectorAll('.batch-add-qty').forEach(el => el.textContent = '0');
     }
+
+    if (typeof window.renderDishOptionGroupsUI === 'function') {
+        window.renderDishOptionGroupsUI('batchOptionsSection', opt ? opt.value : '', 'batch');
+    }
 }
 
 function adjustBatchAddQty(id, delta) {
@@ -1714,6 +1781,11 @@ function addStagedBatchItem() {
         califitNotify('Por favor selecciona un producto o plato para agregar.', 'warning', 'Plato Requerido');
         return;
     }
+
+    const optRes = typeof window.collectDishOptionGroupsSelection === 'function'
+        ? window.collectDishOptionGroupsSelection('batchOptionsSection')
+        : { ok: true, optionIds: [], labels: [] };
+    if (!optRes.ok) return;
 
     const opt = sel.options[sel.selectedIndex];
     const productName = opt.dataset.name || opt.text.split(' - ')[0].trim();
@@ -1737,7 +1809,9 @@ function addStagedBatchItem() {
         name: productName,
         quantity: qty,
         notes: notes || null,
-        additions: selectedAdds
+        additions: selectedAdds,
+        options: optRes.optionIds,
+        optionLabels: optRes.labels
     });
 
     // Resetear formulario
@@ -1746,6 +1820,9 @@ function addStagedBatchItem() {
     document.getElementById('batchProductNotes').value = '';
     document.querySelectorAll('.batch-add-qty').forEach(el => el.textContent = '0');
     document.getElementById('batchAdditionsSection').classList.add('d-none');
+    if (typeof window.clearDishOptionGroupsUI === 'function') {
+        window.clearDishOptionGroupsUI('batchOptionsSection');
+    }
 
     renderStagedBatchTable();
 }
@@ -1772,8 +1849,11 @@ function renderStagedBatchTable() {
     stagedBatchItems.forEach((item, index) => {
         const tr = document.createElement('tr');
         const addsStr = item.additions.map(a => `+ ${escapeHtml(a.name)} (x${escapeHtml(a.quantity)})`).join(', ') || '-';
+        const optsStr = item.optionLabels && item.optionLabels.length > 0
+            ? '<div class="d-flex flex-wrap gap-1 mt-1">' + item.optionLabels.map(o => `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">${escapeHtml(o)}</span>`).join('') + '</div>'
+            : '';
         tr.innerHTML = `
-            <td class="fw-semibold">${escapeHtml(item.name)}</td>
+            <td class="fw-semibold">${escapeHtml(item.name)}${optsStr}</td>
             <td class="text-center fw-bold">${escapeHtml(item.quantity)}</td>
             <td class="small text-muted">${addsStr}</td>
             <td class="small text-muted">${escapeHtml(item.notes || '-')}</td>
@@ -1804,7 +1884,8 @@ async function submitBatch() {
             additions: item.additions.map(a => ({
                 addition_id: a.addition_id,
                 quantity: a.quantity
-            }))
+            })),
+            options: item.options || []
         }))
     };
 
@@ -2477,16 +2558,23 @@ async function submitSettle() {
     const taxAmount = settleTaxActive ? Math.round(baseAfterDiscount * 0.08) : 0;
     const tipAmount = settleTipActive ? settleTipAmount : 0;
 
+    const settlePrintSwitch = document.getElementById('settlePrintReceiptSwitch');
+    const shouldPrintSettle = settlePrintSwitch ? settlePrintSwitch.checked : true;
     const custIdVal = custSel && custSel.value ? parseInt(custSel.value) : null;
+    const settleTableSel = document.getElementById('settleTableSelect');
+    const selectedTableId = settleTableSel && settleTableSel.value ? parseInt(settleTableSel.value) : null;
     let payload = {
         customer_id: custIdVal,
-        customer_name: custOpt ? custOpt.dataset.name : 'Consumidor Final',
+        customer_name: custOpt ? custOpt.dataset.name : (@json($order->customer_name) || 'Consumidor Final'),
         customer_document: custIdVal ? ((custOpt?.dataset.doc || '').trim() || null) : '222222222222',
+        table_id: selectedTableId,
         delivery_fee: ORDER_DELIVERY_FEE,
         discount_percentage: settleDiscountPercent,
         discount: discountAmount,
         tip: tipAmount,
         tax_inc: taxAmount,
+        print_receipt: shouldPrintSettle,
+        skip_print: !shouldPrintSettle,
         items: ORDER_ITEMS_DATA
     };
 
@@ -2546,7 +2634,9 @@ async function submitSettle() {
 
         const data = await res.json();
         if (res.ok && data.success) {
-            window.open(`/prints/sales/${data.sale_id}/receipt`, '_blank', 'width=340,height=620');
+            if (shouldPrintSettle) {
+                window.open(`/prints/sales/${data.sale_id}/receipt`, '_blank', 'width=340,height=620');
+            }
             window.location.href = "{{ route('restaurant.tables.index') }}";
         } else {
             califitNotify(data.message || 'Error al liquidar comanda', 'danger', 'Inventario o Validación');
@@ -3238,6 +3328,9 @@ async function submitItemSplit() {
         return;
     }
 
+    const splitPrintSwitch = document.getElementById('splitPrintReceiptSwitch');
+    const shouldPrintSplit = splitPrintSwitch ? splitPrintSwitch.checked : true;
+
     const payload = {
         split_type: 'items',
         items: selectionPayload,
@@ -3246,6 +3339,8 @@ async function submitItemSplit() {
         tip: splitTip,
         tax_inc: splitTax,
         notes: document.getElementById('splitItemNotes').value || null,
+        print_receipt: shouldPrintSplit,
+        skip_print: !shouldPrintSplit,
         is_credit: splitIsCredit
     };
 
@@ -3322,7 +3417,9 @@ async function submitItemSplit() {
 
         const data = await res.json();
         if (res.ok && data.success) {
-            window.open(`/prints/sales/${data.sale_id}/receipt`, '_blank', 'width=340,height=620');
+            if (shouldPrintSplit) {
+                window.open(`/prints/sales/${data.sale_id}/receipt`, '_blank', 'width=340,height=620');
+            }
             if (data.is_order_closed) {
                 califitNotify(
                     data.message || 'Todos los platos han sido liquidados. La mesa ha sido liberada exitosamente.',

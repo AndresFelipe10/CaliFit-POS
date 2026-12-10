@@ -210,6 +210,10 @@ class RestaurantOrderController extends Controller
                         }
                         $orderItem->save();
                     }
+
+                    if (! empty($itemData['options']) && is_array($itemData['options'])) {
+                        $this->orderService->attachOptionsToOrderItem($orderItem, $product, $itemData['options'], $quantity);
+                    }
                 }
 
                 $order->recalculateTotals();
@@ -258,6 +262,7 @@ class RestaurantOrderController extends Controller
             'customer',
             'items.product',
             'items.additions.addition',
+            'items.options',
             'splits.sale.customer',
             'splits.user',
             'splits.customer',
@@ -265,9 +270,14 @@ class RestaurantOrderController extends Controller
         $batches = $order->items->groupBy('batch_number');
 
         $products = Product::where('activo', true)
-            ->with(['adiciones' => function ($q) {
-                $q->where('activo', true);
-            }])
+            ->with([
+                'adiciones' => function ($q) {
+                    $q->where('activo', true);
+                },
+                'optionGroups.options' => function ($q) {
+                    $q->where('activo', true);
+                },
+            ])
             ->orderBy('nombre')
             ->get();
 
@@ -310,6 +320,7 @@ class RestaurantOrderController extends Controller
                             'quantity' => $pendingAddQty,
                         ];
                     })->filter()->values()->all(),
+                    'options' => $item->options->pluck('option_id')->filter()->values()->all(),
                 ];
             })->filter()->values()->all();
 
@@ -420,6 +431,10 @@ class RestaurantOrderController extends Controller
                         $orderItem->subtotal += $addSubtotal;
                     }
                     $orderItem->save();
+                }
+
+                if (! empty($itemData['options']) && is_array($itemData['options'])) {
+                    $this->orderService->attachOptionsToOrderItem($orderItem, $product, $itemData['options'], $quantity);
                 }
             }
 

@@ -22,6 +22,10 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\EnsurePasswordIsChanged::class,
         ]);
 
+        $middleware->appendToGroup('api', [
+            SecurityHeadersMiddleware::class,
+        ]);
+
         $middleware->prependToPriorityList(
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
             SetCurrentTenant::class
@@ -33,6 +37,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'must_change_password' => \App\Http\Middleware\EnsurePasswordIsChanged::class,
             'restaurant' => \App\Http\Middleware\EnsureBusinessIsRestaurant::class,
             'print.agent' => \App\Http\Middleware\PrintAgentToken::class,
+            'kova.integration' => \App\Http\Middleware\KovaIntegrationToken::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

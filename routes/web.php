@@ -39,13 +39,13 @@ Route::get('/', function () {
 // Rutas de invitados (no autenticados)
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
-    Route::post('/login', [LoginController::class, 'store']);
+    Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:20,1');
 
     Route::get('/forgot-password', [PasswordResetController::class, 'createForgot'])->name('password.request');
-    Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])->name('password.email');
+    Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])->middleware('throttle:10,1')->name('password.email');
 
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'createReset'])->name('password.reset');
-    Route::post('/reset-password', [PasswordResetController::class, 'updatePassword'])->name('password.update');
+    Route::post('/reset-password', [PasswordResetController::class, 'updatePassword'])->middleware('throttle:10,1')->name('password.update');
 });
 
 // Rutas protegidas por autenticación

@@ -7,10 +7,12 @@ use App\Models\Addition;
 use App\Models\Customer;
 use App\Models\InventoryMovement;
 use App\Models\Product;
+use App\Models\ProductOption;
 use App\Models\RestaurantOrder;
 use App\Models\Sale;
 use App\Models\SaleDetail;
 use App\Models\SaleDetailAddition;
+use App\Models\SaleDetailOption;
 use App\Models\SalePayment;
 use App\Models\User;
 use App\Services\Inventory\InventoryService;
@@ -66,6 +68,9 @@ class SaleService
                 /** @var Product $product */
                 $product = Product::lockForUpdate()->findOrFail($productId);
                 $unitPrice = round((float) $product->precio_venta, 2);
+                if (! empty($saleData['allow_external_price_fallback']) && $unitPrice <= 0 && (float) ($item['unit_price_override'] ?? 0) > 0) {
+                    $unitPrice = round((float) $item['unit_price_override'], 2);
+                }
                 $itemSubtotal = round($unitPrice * $quantity, 2);
                 $subtotal += $itemSubtotal;
 
@@ -88,12 +93,44 @@ class SaleService
                     ];
                 }
 
+                $resolvedOptions = [];
+                $rawOptions = $item['options'] ?? [];
+                foreach ($this->recipeService->normalizeOptionIdsInput(is_array($rawOptions) ? $rawOptions : []) as $optionId) {
+                    /** @var ProductOption $option */
+                    $option = ProductOption::with(['group', 'ingredients'])->findOrFail($optionId);
+
+                    if ($option->group && (int) $option->group->product_id !== (int) $product->id) {
+                        throw new InvalidArgumentException("La opción '{$option->nombre}' no pertenece al producto '{$product->nombre}'.");
+                    }
+
+                    $optExtraPrice = round((float) $option->precio_extra, 2);
+                    $optSubtotal = round($optExtraPrice * $quantity, 2);
+                    $subtotal += $optSubtotal;
+
+                    $ingredientsSnapshot = $option->ingredients->map(fn ($ing) => [
+                        'ingrediente_id' => (int) $ing->ingrediente_id,
+                        'cantidad_por_porcion' => round((float) $ing->cantidad_por_porcion, 3),
+                        'unidad' => $ing->unidad ?? 'GRAMO',
+                    ])->values()->all();
+
+                    $resolvedOptions[] = [
+                        'option_id' => $option->id,
+                        'group_name' => $option->group?->nombre ?? 'Opción',
+                        'option_name' => $option->nombre,
+                        'extra_price' => $optExtraPrice,
+                        'quantity' => $quantity,
+                        'subtotal' => $optSubtotal,
+                        'ingredients_snapshot_json' => $ingredientsSnapshot,
+                    ];
+                }
+
                 $resolvedDetails[] = [
                     'product_id' => $product->id,
                     'quantity' => $quantity,
                     'unit_price' => $unitPrice,
                     'subtotal' => $itemSubtotal,
                     'additions' => $resolvedAdditions,
+                    'options' => $resolvedOptions,
                 ];
             }
 
@@ -111,10 +148,11 @@ class SaleService
             $orderType = $saleData['order_type'] ?? 'retail';
             $deliveryFee = $orderType === 'takeout' ? 0.00 : round((float) ($saleData['delivery_fee'] ?? 0.0), 2);
             $serviceFee = round((float) ($saleData['service_fee'] ?? 0.0), 2);
+            $packagingFee = max(0.00, round((float) ($saleData['packaging_fee'] ?? 0.0), 2));
             $taxInc = round((float) ($saleData['tax_inc'] ?? 0.0), 2);
             $tip = max(0.00, round((float) ($saleData['tip'] ?? 0.0), 2));
 
-            $total = round($subtotal - $discount + $deliveryFee + $serviceFee + $taxInc + $tip, 2);
+            $total = round($subtotal - $discount + $deliveryFee + $serviceFee + $packagingFee + $taxInc + $tip, 2);
 
             if (isset($saleData['override_total'])) {
                 $total = round((float) $saleData['override_total'], 2);
@@ -123,6 +161,7 @@ class SaleService
                 $discountPct = 0.00;
                 $deliveryFee = 0.00;
                 $serviceFee = 0.00;
+                $packagingFee = 0.00;
                 $taxInc = 0.00;
 
                 // Ajustar subtotal de detalles proporcionalmente para que sumen exactamente $subtotal
@@ -185,8 +224,13 @@ class SaleService
 
                 // 6. Validar pagos mixtos y autoritativo de vueltos
                 $payments = $saleData['payments'] ?? [];
-                $processedPayments = $this->validateAndCalculatePayments($payments, $total);
-                $primaryPaymentMethod = $this->determinePaymentMethodSummary($processedPayments);
+                if (! empty($saleData['allow_zero_total_external_sale']) && round($total, 2) <= 0.0 && empty($payments)) {
+                    $processedPayments = [];
+                    $primaryPaymentMethod = 'other';
+                } else {
+                    $processedPayments = $this->validateAndCalculatePayments($payments, $total);
+                    $primaryPaymentMethod = $this->determinePaymentMethodSummary($processedPayments);
+                }
             }
 
             // 7. Crear encabezado de venta
@@ -204,11 +248,13 @@ class SaleService
                 'restaurant_order_id' => $saleData['restaurant_order_id'] ?? null,
                 'order_type' => $orderType,
                 'invoice_number' => $invoiceNumber,
+                'external_reference' => $saleData['external_reference'] ?? null,
                 'subtotal' => $subtotal,
                 'discount' => $discount,
                 'discount_percentage' => $discountPct,
                 'delivery_fee' => $deliveryFee,
                 'service_fee' => $serviceFee,
+                'packaging_fee' => $packagingFee,
                 'tax_inc' => $taxInc,
                 'tip' => $tip,
                 'total' => $total,
@@ -237,6 +283,19 @@ class SaleService
                         'quantity' => $add['quantity'],
                         'unit_price' => $add['unit_price'],
                         'subtotal' => $add['subtotal'],
+                    ]);
+                }
+
+                foreach ($detailData['options'] ?? [] as $opt) {
+                    SaleDetailOption::create([
+                        'sale_detail_id' => $saleDetail->id,
+                        'option_id' => $opt['option_id'],
+                        'group_name' => $opt['group_name'],
+                        'option_name' => $opt['option_name'],
+                        'extra_price' => $opt['extra_price'],
+                        'quantity' => $opt['quantity'],
+                        'subtotal' => $opt['subtotal'],
+                        'ingredients_snapshot_json' => $opt['ingredients_snapshot_json'],
                     ]);
                 }
             }
@@ -292,11 +351,16 @@ class SaleService
             return $sale->load(['details.additions.adicion', 'details.product', 'payments']);
         });
 
-        // Encolado automático de comprobante / factura de venta para impresión física en PC
-        try {
-            app(\App\Services\Printing\PrintQueueService::class)->enqueueSaleReceipt($sale);
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('No se pudo encolar la impresión física del comprobante: ' . $e->getMessage());
+        // Encolado automático de comprobante / factura de venta para impresión física en PC (solo si el usuario lo solicita)
+        $shouldSkipPrint = (bool) ($saleData['skip_print'] ?? false)
+            || (array_key_exists('print_receipt', $saleData) && ! filter_var($saleData['print_receipt'], FILTER_VALIDATE_BOOLEAN));
+
+        if (! $shouldSkipPrint) {
+            try {
+                app(\App\Services\Printing\PrintQueueService::class)->enqueueSaleReceipt($sale);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('No se pudo encolar la impresión física del comprobante: ' . $e->getMessage());
+            }
         }
 
         return $sale;
@@ -322,10 +386,11 @@ class SaleService
                 throw new DomainException("Solo se pueden anular ventas en estado completado. Estado actual: {$lockedSale->status}");
             }
 
-            // Cargar detalles y adiciones
+            // Cargar detalles, adiciones y opciones
             $lockedSale->loadMissing([
                 'details.product.receta.items',
                 'details.additions.adicion.items',
+                'details.options.option.ingredients',
             ]);
 
             // Revertir consumos de cada línea de venta
@@ -360,6 +425,43 @@ class SaleService
                                     quantity: $revertAddGramos,
                                     type: InventoryMovement::TYPE_DEVOLUCION_ANULACION,
                                     reason: "Anulación venta {$lockedSale->invoice_number} (Adición {$adicion->nombre}): {$reason}",
+                                    reference: $lockedSale,
+                                    user: $authorizer
+                                );
+                            }
+                        }
+                    }
+
+                    // 3. Revertir opciones seleccionadas de esta línea (usando snapshot inmutable)
+                    foreach ($detail->options as $detailOpt) {
+                        $snapshot = is_array($detailOpt->ingredients_snapshot_json)
+                            ? $detailOpt->ingredients_snapshot_json
+                            : [];
+
+                        if (! empty($snapshot)) {
+                            foreach ($snapshot as $snapIng) {
+                                $ingId = (int) ($snapIng['ingrediente_id'] ?? 0);
+                                $cantPorPorcion = (float) ($snapIng['cantidad_por_porcion'] ?? 0);
+                                if ($ingId > 0 && $cantPorPorcion > 0) {
+                                    $revertOptGramos = round($cantPorPorcion * (float) $detail->quantity, 3);
+                                    $this->inventoryService->registerMovement(
+                                        product: $ingId,
+                                        quantity: $revertOptGramos,
+                                        type: InventoryMovement::TYPE_DEVOLUCION_ANULACION,
+                                        reason: "Anulación venta {$lockedSale->invoice_number} (Opción {$detailOpt->option_name}): {$reason}",
+                                        reference: $lockedSale,
+                                        user: $authorizer
+                                    );
+                                }
+                            }
+                        } elseif ($detailOpt->option) {
+                            foreach ($detailOpt->option->ingredients as $optIng) {
+                                $revertOptGramos = round((float) $optIng->cantidad_por_porcion * (float) $detail->quantity, 3);
+                                $this->inventoryService->registerMovement(
+                                    product: $optIng->ingrediente_id,
+                                    quantity: $revertOptGramos,
+                                    type: InventoryMovement::TYPE_DEVOLUCION_ANULACION,
+                                    reason: "Anulación venta {$lockedSale->invoice_number} (Opción {$detailOpt->option_name}): {$reason}",
                                     reference: $lockedSale,
                                     user: $authorizer
                                 );

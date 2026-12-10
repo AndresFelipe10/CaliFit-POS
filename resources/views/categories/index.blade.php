@@ -6,7 +6,7 @@
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
     <div>
         <h3 class="fw-bold mb-1">Categorías de Productos</h3>
-        <p class="text-muted small mb-0">Organiza los productos de <strong>{{ $currentBusiness->name }}</strong> en categorías.</p>
+        <p class="text-muted small mb-0">Organiza los productos de <strong>SaborCaliFit</strong> en categorías.</p>
     </div>
     @can('create', App\Models\Category::class)
         <a href="{{ route('categories.create') }}" class="btn btn-primary rounded-pill px-4 fw-semibold">

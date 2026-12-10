@@ -23,7 +23,7 @@ class RestaurantDispatchController extends Controller
     {
         $orders = RestaurantOrder::whereIn('order_type', ['delivery', 'takeout'])
             ->whereIn('status', ['open', 'in_kitchen', 'dispatched', 'delivered'])
-            ->with(['items.product', 'items.additions.addition', 'user', 'customer'])
+            ->with(['items.product', 'items.additions.addition', 'items.options', 'user', 'customer'])
             ->orderByDesc('created_at')
             ->get();
 
@@ -32,9 +32,14 @@ class RestaurantDispatchController extends Controller
         $delivered = $orders->filter(fn ($o) => $o->status === 'delivered')->values();
 
         $products = Product::where('activo', true)
-            ->with(['adiciones' => function ($q) {
-                $q->where('activo', true);
-            }])
+            ->with([
+                'adiciones' => function ($q) {
+                    $q->where('activo', true);
+                },
+                'optionGroups.options' => function ($q) {
+                    $q->where('activo', true);
+                },
+            ])
             ->orderBy('nombre')
             ->get();
 
@@ -114,6 +119,11 @@ class RestaurantDispatchController extends Controller
                         $orderItem->subtotal += $addSubtotal;
                     }
                     $orderItem->save();
+                }
+
+                if (! empty($itemData['options']) && is_array($itemData['options'])) {
+                    app(\App\Services\Restaurant\RestaurantOrderService::class)
+                        ->attachOptionsToOrderItem($orderItem, $product, $itemData['options'], $quantity);
                 }
             }
 

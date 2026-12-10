@@ -16,22 +16,34 @@ class UpdateRecipeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'items' => ['required', 'array', 'min:1'],
+            'items' => ['nullable', 'array'],
             'items.*.ingrediente_id' => ['required', 'distinct', 'exists:products,id'],
             'items.*.cantidad_por_porcion' => ['required', 'numeric', 'min:0.01'],
+
+            'option_groups' => ['nullable', 'array'],
+            'option_groups.*.nombre' => ['required', 'string', 'max:100'],
+            'option_groups.*.requerido' => ['nullable', 'boolean'],
+            'option_groups.*.options' => ['required', 'array', 'min:1'],
+            'option_groups.*.options.*.nombre' => ['required', 'string', 'max:120'],
+            'option_groups.*.options.*.precio_extra' => ['nullable', 'numeric', 'min:0'],
+            'option_groups.*.options.*.ingredients' => ['nullable', 'array'],
+            'option_groups.*.options.*.ingredients.*.ingrediente_id' => ['required', 'exists:products,id'],
+            'option_groups.*.options.*.ingredients.*.cantidad_por_porcion' => ['required', 'numeric', 'min:0.001'],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'items.required' => 'Debe agregar al menos un ingrediente a la receta.',
-            'items.min' => 'La receta debe tener al menos un ingrediente configurado.',
             'items.*.ingrediente_id.required' => 'Debe seleccionar un insumo válido.',
-            'items.*.ingrediente_id.distinct' => 'No puede repetir el mismo ingrediente más de una vez en la receta.',
+            'items.*.ingrediente_id.distinct' => 'No puede repetir el mismo ingrediente más de una vez en la receta base.',
             'items.*.ingrediente_id.exists' => 'El insumo seleccionado no existe.',
             'items.*.cantidad_por_porcion.required' => 'Debe ingresar la cantidad por porción.',
             'items.*.cantidad_por_porcion.min' => 'La cantidad por porción debe ser al menos 0.01.',
+            'option_groups.*.nombre.required' => 'Cada grupo de opciones debe tener un nombre (ej. Proteína).',
+            'option_groups.*.options.min' => 'Cada grupo de opciones debe tener al menos una opción.',
+            'option_groups.*.options.*.nombre.required' => 'Cada opción debe tener un nombre (ej. Pollo, Lentejas).',
+            'option_groups.*.options.*.ingredients.*.cantidad_por_porcion.min' => 'La cantidad del insumo en la opción debe ser mayor a 0.',
         ];
     }
 
@@ -40,16 +52,30 @@ class UpdateRecipeRequest extends FormRequest
         return [
             function (Validator $validator) {
                 $rawItems = $this->input('items', []);
-                if (! is_array($rawItems) || empty($rawItems)) {
+                $rawGroups = $this->input('option_groups', []);
+                $rawItems = is_array($rawItems) ? $rawItems : [];
+                $rawGroups = is_array($rawGroups) ? $rawGroups : [];
+
+                if (empty($rawItems) && empty($rawGroups)) {
+                    $validator->errors()->add('items', 'Debe configurar al menos un ingrediente base o un grupo de opciones seleccionables.');
                     return;
                 }
 
-                $ingIds = array_filter(array_column($rawItems, 'ingrediente_id'));
-                if (empty($ingIds)) {
-                    return;
+                // Colectar todos los ingrediente_id para validarlos en una sola consulta
+                $allIngIds = array_column($rawItems, 'ingrediente_id');
+                foreach ($rawGroups as $group) {
+                    foreach (($group['options'] ?? []) as $opt) {
+                        foreach (($opt['ingredients'] ?? []) as $optIng) {
+                            if (! empty($optIng['ingrediente_id'])) {
+                                $allIngIds[] = $optIng['ingrediente_id'];
+                            }
+                        }
+                    }
                 }
-
-                $products = Product::whereIn('id', $ingIds)->get()->keyBy('id');
+                $allIngIds = array_values(array_unique(array_filter($allIngIds)));
+                $products = ! empty($allIngIds)
+                    ? Product::whereIn('id', $allIngIds)->get()->keyBy('id')
+                    : collect();
 
                 $hasFrijoles = false;
                 $hasLentejas = false;
@@ -92,7 +118,7 @@ class UpdateRecipeRequest extends FormRequest
 
                     if ($qty > 0) {
                         $nombreLower = mb_strtolower($product->nombre);
-                        if (str_contains($nombreLower, 'frijol')) {
+                        if (str_contains($nombreLower, 'frijol') || str_contains($nombreLower, 'fríjol')) {
                             $hasFrijoles = true;
                         }
                         if (str_contains($nombreLower, 'lenteja')) {
@@ -102,7 +128,26 @@ class UpdateRecipeRequest extends FormRequest
                 }
 
                 if ($hasFrijoles && $hasLentejas) {
-                    $validator->errors()->add('items', 'Una receta base no puede incluir frijoles y lentejas simultáneamente (regla de exclusión mutua de SaborCaliFit).');
+                    $validator->errors()->add('items', 'Una receta base no puede incluir frijoles y lentejas simultáneamente (usa un Grupo de Opciones para elegir entre ellos).');
+                }
+
+                foreach ($rawGroups as $gIdx => $group) {
+                    foreach (($group['options'] ?? []) as $oIdx => $opt) {
+                        $seenOptIngs = [];
+                        foreach (($opt['ingredients'] ?? []) as $iIdx => $optIng) {
+                            $prodId = $optIng['ingrediente_id'] ?? null;
+                            if (! $prodId || ! isset($products[$prodId])) {
+                                continue;
+                            }
+                            if (in_array((int) $prodId, $seenOptIngs, true)) {
+                                $validator->errors()->add("option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.ingrediente_id", "No repita el mismo insumo dentro de la misma opción '{$opt['nombre']}'.");
+                            }
+                            $seenOptIngs[] = (int) $prodId;
+                            if ($products[$prodId]->tipo_producto !== 'INSUMO') {
+                                $validator->errors()->add("option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.ingrediente_id", "El producto '{$products[$prodId]->nombre}' no es de tipo INSUMO.");
+                            }
+                        }
+                    }
                 }
             },
         ];

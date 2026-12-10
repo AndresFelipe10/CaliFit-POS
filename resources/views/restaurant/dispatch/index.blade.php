@@ -192,6 +192,9 @@
                     </div>
                 </div>
 
+                {{-- Opciones seleccionables del plato (Proteína, Grano, Bebida) --}}
+                <div id="dispatchOptionsSection" class="border rounded p-2 mb-3 bg-white d-none"></div>
+
                 {{-- Adiciones del plato --}}
                 <div id="dispatchAdditionsSection" class="border rounded p-2 mb-3 bg-light d-none">
                     <label class="form-label small fw-semibold text-success mb-2">Adiciones para este plato:</label>
@@ -242,6 +245,8 @@
         </div>
     </div>
 </div>
+
+@include('restaurant.partials.dish-options-helper', ['products' => $products ?? collect()])
 
 <script>
 let dispatchStagedItems = [];
@@ -369,6 +374,10 @@ function onDispatchProductChange(syncInput = true) {
         sec.classList.add('d-none');
         document.querySelectorAll('.dispatch-add-qty').forEach(el => el.textContent = '0');
     }
+
+    if (typeof window.renderDishOptionGroupsUI === 'function') {
+        window.renderDishOptionGroupsUI('dispatchOptionsSection', opt ? opt.value : '', 'dispatch');
+    }
 }
 
 function adjustDispatchAddQty(id, delta) {
@@ -415,6 +424,11 @@ function addDispatchStagedItem() {
         return;
     }
 
+    const optRes = typeof window.collectDishOptionGroupsSelection === 'function'
+        ? window.collectDishOptionGroupsSelection('dispatchOptionsSection')
+        : { ok: true, optionIds: [], labels: [] };
+    if (!optRes.ok) return;
+
     const opt = sel.options[sel.selectedIndex];
     const name = opt.text.split(' - ')[0];
     const qty = parseFloat(document.getElementById('dispatchProductQty').value) || 1;
@@ -435,13 +449,18 @@ function addDispatchStagedItem() {
         product_id: pid,
         name: name,
         quantity: qty,
-        additions: adds
+        additions: adds,
+        options: optRes.optionIds,
+        optionLabels: optRes.labels
     });
 
     clearDispatchProductSearch();
     document.getElementById('dispatchProductQty').value = 1;
     document.querySelectorAll('.dispatch-add-qty').forEach(el => el.textContent = '0');
     document.getElementById('dispatchAdditionsSection').classList.add('d-none');
+    if (typeof window.clearDishOptionGroupsUI === 'function') {
+        window.clearDishOptionGroupsUI('dispatchOptionsSection');
+    }
 
     renderDispatchStagedTable();
 }
@@ -468,8 +487,11 @@ function renderDispatchStagedTable() {
     dispatchStagedItems.forEach((item, index) => {
         const tr = document.createElement('tr');
         const addsStr = item.additions.map(a => `+ ${escapeHtml(a.name)} (x${escapeHtml(a.quantity)})`).join(', ') || '-';
+        const optsStr = item.optionLabels && item.optionLabels.length > 0
+            ? '<div class="d-flex flex-wrap gap-1 mt-1">' + item.optionLabels.map(o => `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">${escapeHtml(o)}</span>`).join('') + '</div>'
+            : '';
         tr.innerHTML = `
-            <td class="fw-semibold">${escapeHtml(item.name)}</td>
+            <td class="fw-semibold">${escapeHtml(item.name)}${optsStr}</td>
             <td class="text-center fw-bold">${escapeHtml(item.quantity)}</td>
             <td class="small text-muted">${addsStr}</td>
             <td class="text-end">
@@ -534,7 +556,8 @@ async function submitDispatchOrder() {
             additions: i.additions.map(a => ({
                 addition_id: a.addition_id,
                 quantity: a.quantity
-            }))
+            })),
+            options: i.options || []
         }))
     };
 

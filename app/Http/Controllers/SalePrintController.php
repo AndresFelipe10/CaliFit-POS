@@ -27,6 +27,7 @@ class SalePrintController extends Controller
 
         $sale->load([
             'details.product',
+            'details.options',
             'details.additions.addition',
             'payments',
             'user',

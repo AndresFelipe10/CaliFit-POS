@@ -182,6 +182,16 @@ class EscPosTicketBuilder
                 $printer->text("** COMANDA REIMPRESA **\n");
                 $printer->setTextSize(1, 1);
             }
+            $esPedidoKovaRestaurante = !empty($order->external_reference)
+                || stripos((string) ($order->waiter_name ?? ''), 'KOVA') !== false
+                || stripos((string) ($order->notes ?? ''), 'KOVA') !== false;
+            if ($esPedidoKovaRestaurante) {
+                $printer->feed(1);
+                $printer->setTextSize(1, 2);
+                $printer->text("* CLIENTE KOVA - RESTAURANTE *\n");
+                $printer->setTextSize(1, 1);
+                $printer->text("MESA ASIGNADA EN POS\n");
+            }
             $printer->setEmphasis(false);
             $printer->setJustification(Printer::JUSTIFY_LEFT);
             $printer->text($this->divider());
@@ -216,7 +226,12 @@ class EscPosTicketBuilder
             $printer->text("ORDEN:   {$orderNum}\n");
             $printer->text("HORA:    {$hora}\n");
             $printer->text("MESERO:  " . $this->sanitizeText($mesero) . "\n");
-            if (!empty($cliente)) {
+            if ($esPedidoKovaRestaurante) {
+                $clienteKovaTxt = (!empty($cliente) && stripos($cliente, 'KOVA') === false)
+                    ? "CLIENTE KOVA - {$cliente}"
+                    : (!empty($cliente) ? $cliente : 'CLIENTE KOVA');
+                $printer->text("CLIENTE: " . $this->sanitizeText($clienteKovaTxt) . "\n");
+            } elseif (!empty($cliente)) {
                 $printer->text("CLIENTE: " . $this->sanitizeText($cliente) . "\n");
             }
             $printer->text($this->divider());
@@ -359,6 +374,9 @@ class EscPosTicketBuilder
             } elseif ($effectiveOrderType === 'table' && $ro) {
                 $tName = $ro->table ? (str_starts_with(trim($ro->table->name), 'Mesa') ? $ro->table->name : 'Mesa ' . $ro->table->name) : 'Salon';
                 $printer->text("COMANDA:         " . $ro->order_number . " - " . $this->sanitizeText($tName) . "\n");
+                if ($ro->table) {
+                    $printer->text("MESA:            " . $this->sanitizeText($tName) . "\n");
+                }
             }
 
             if ($sale->is_credit) {
@@ -398,7 +416,7 @@ class EscPosTicketBuilder
             $printer->setEmphasis(false);
             $printer->text($this->divider('-'));
 
-            $sale->loadMissing(['details.product', 'details.additions.addition', 'payments']);
+            $sale->loadMissing(['details.product', 'details.options', 'details.additions.addition', 'payments']);
 
             foreach ($sale->details as $det) {
                 $qty = (float) $det->quantity;
@@ -412,6 +430,15 @@ class EscPosTicketBuilder
                     $printer->text(sprintf("%-26s %10s %10s\n", "", $unitPrice, $subtotal));
                 } else {
                     $printer->text(sprintf("%-5s %-20s %10s %10s\n", (string)$qty, $name, $unitPrice, $subtotal));
+                }
+
+                // Opciones elegidas del plato (Proteína, Grano, Bebida)
+                if ($det->options && $det->options->count() > 0) {
+                    foreach ($det->options as $opt) {
+                        $optLabel = "  * " . $this->sanitizeText(($opt->group_name ? "{$opt->group_name}: " : '') . $opt->option_name);
+                        $optExtra = (float) ($opt->extra_price ?? 0) > 0 ? "+" . $this->formatMoney($opt->subtotal) : "";
+                        $printer->text($this->twoColumns($optLabel, $optExtra));
+                    }
                 }
 
                 // Adiciones en FONT_A, negrita activa y sangría clara
@@ -439,6 +466,10 @@ class EscPosTicketBuilder
 
             if ((float)($sale->delivery_fee ?? 0) > 0) {
                 $printer->text($this->twoColumns("Flete Domicilio:", $this->formatMoney($sale->delivery_fee)));
+            }
+
+            if ((float)($sale->packaging_fee ?? 0) > 0) {
+                $printer->text($this->twoColumns("Desechables / Empaque:", $this->formatMoney($sale->packaging_fee)));
             }
 
             if ((float)($sale->tax_inc ?? 0) > 0) {

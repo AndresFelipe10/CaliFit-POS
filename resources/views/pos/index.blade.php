@@ -315,9 +315,14 @@
                     <span class="fw-bold fs-6 text-dark" id="modalDishName">-</span>
                     <span class="badge bg-success-subtle text-success fs-6" id="modalDishPrice">$0</span>
                 </div>
-                <div class="text-muted small mb-3">Selecciona las adiciones deseadas con sus porciones:</div>
 
-                <div id="modalAdditionsList" class="vstack gap-2" style="max-height: 280px; overflow-y: auto;">
+                <div id="modalOptionGroupsSection" class="mb-3 d-none">
+                    {{-- Grupos de opciones seleccionables (Proteína, Grano, Bebida) --}}
+                </div>
+
+                <div class="text-muted small mb-2 fw-semibold" id="modalAdditionsSubtitle">Selecciona las adiciones deseadas con sus porciones:</div>
+
+                <div id="modalAdditionsList" class="vstack gap-2" style="max-height: 240px; overflow-y: auto;">
                     {{-- Generado dinámicamente según las adiciones del plato --}}
                 </div>
             </div>
@@ -569,6 +574,18 @@
                                         <span class="fw-semibold font-monospace" id="payModalSubtotalDisplay">$0</span>
                                     </div>
 
+                                    {{-- Modalidad Para Llevar (cobra $2.000 de desechable por cada comida o batido; consumo en tienda = precio normal) --}}
+                                    <div class="form-check form-switch d-flex align-items-center justify-content-between p-2 mb-2 rounded-3 bg-white border">
+                                        <label class="form-check-label small fw-bold text-dark mb-0 cursor-pointer" for="posTakeoutPackagingSwitch">
+                                            <i class="bi bi-bag-check text-warning me-1"></i>Para llevar (+$2.000 desechable comida/batido)
+                                        </label>
+                                        <input class="form-check-input ms-2" type="checkbox" id="posTakeoutPackagingSwitch" onchange="onTogglePosTakeoutPackaging()" style="width: 2.3em; height: 1.25em; cursor: pointer;">
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center mb-2 d-none" id="payModalPackagingRow">
+                                        <span class="text-muted small">Desechables (<span id="payModalPackagingUnits">0</span> ud.)</span>
+                                        <span class="fw-semibold text-warning-emphasis font-monospace small" id="payModalPackagingDisplay">+$0</span>
+                                    </div>
+
                                     <div class="mb-2">
                                         <div class="d-flex justify-content-between align-items-center mb-1">
                                             <span class="form-label small text-muted mb-0">Descuento (%)</span>
@@ -604,6 +621,14 @@
                                 </div>
                             </div>
 
+                            {{-- Opción de impresión de factura (comandas de cocina siempre se imprimen en salón) --}}
+                            <div class="form-check form-switch d-flex align-items-center justify-content-between p-2.5 mb-2 rounded-3 bg-white border">
+                                <label class="form-check-label small fw-bold text-dark mb-0 cursor-pointer" for="posPrintReceiptSwitch">
+                                    <i class="bi bi-printer text-success me-1"></i>Imprimir factura / ticket
+                                </label>
+                                <input class="form-check-input ms-2" type="checkbox" id="posPrintReceiptSwitch" checked style="width: 2.3em; height: 1.25em; cursor: pointer;">
+                            </div>
+
                             {{-- Botón de Acción Principal (Idéntico a Imagen 1) --}}
                             <div>
                                 <button type="button" class="btn btn-califit w-100 py-3 rounded-pill fw-bold shadow-sm d-flex justify-content-center align-items-center gap-2" style="min-height: 50px;" id="btnSubmitSale" onclick="submitSale()">
@@ -611,7 +636,7 @@
                                     <span class="fs-6">Registrar Venta</span>
                                 </button>
                                 <small class="text-muted text-center d-block mt-2" style="font-size: 0.72rem;">
-                                    <i class="bi bi-printer me-1"></i>Genera e imprime el ticket de 80 mm automáticamente.
+                                    <i class="bi bi-printer me-1"></i>Si está activo, envía la factura de 80 mm a la cola de impresión.
                                 </small>
                             </div>
                         </div>
@@ -813,11 +838,68 @@ function handleProductClick(productId, isDish) {
     }
 }
 
-// Abrir modal de adiciones para un plato
+// Abrir modal de opciones y adiciones para un plato
 function openAdditionsModal(dish) {
     currentDishSelection = dish;
     document.getElementById('modalDishName').textContent = dish.nombre;
     document.getElementById('modalDishPrice').textContent = '$' + Number(dish.precio_venta).toLocaleString('es-CO');
+
+    const optionGroups = dish.option_groups || dish.optionGroups || [];
+    const optionsSection = document.getElementById('modalOptionGroupsSection');
+    const modalLabel = document.getElementById('additionsModalLabel');
+    optionsSection.innerHTML = '';
+
+    if (optionGroups.length > 0) {
+        modalLabel.textContent = 'Configurar Opciones y Adiciones';
+        optionsSection.classList.remove('d-none');
+
+        optionGroups.forEach(group => {
+            const activeOpts = (group.options || []).filter(o => o.activo !== false);
+            if (activeOpts.length === 0) return;
+
+            const grpDiv = document.createElement('div');
+            grpDiv.className = 'mb-3 p-2 rounded border bg-light bg-opacity-50 modal-option-group-box';
+            grpDiv.dataset.groupId = group.id;
+            grpDiv.dataset.groupName = group.nombre;
+            grpDiv.dataset.required = group.requerido ? '1' : '0';
+
+            const reqBadge = group.requerido
+                ? '<span class="badge bg-danger-subtle text-danger ms-1" style="font-size: 0.68rem;">Obligatorio</span>'
+                : '<span class="badge bg-secondary-subtle text-secondary ms-1" style="font-size: 0.68rem;">Opcional</span>';
+
+            let pillsHtml = `<div class="fw-bold small text-dark mb-2">${escapeHtml(group.nombre)} ${reqBadge}</div><div class="d-flex flex-wrap gap-2">`;
+
+            if (!group.requerido) {
+                const noneId = `opt_${group.id}_none`;
+                pillsHtml += `
+                    <input type="radio" class="btn-check modal-option-radio" name="dish_opt_group_${group.id}" id="${noneId}" value="" checked>
+                    <label class="btn btn-outline-secondary btn-sm rounded-pill px-3" for="${noneId}">Ninguna</label>
+                `;
+            }
+
+            activeOpts.forEach((opt, idx) => {
+                const optId = `opt_${group.id}_${opt.id}`;
+                const extra = parseFloat(opt.precio_extra || 0);
+                const extraTag = extra > 0 ? ` (+$${Number(extra).toLocaleString('es-CO')})` : '';
+                const checked = (group.requerido && activeOpts.length === 1 && idx === 0) ? 'checked' : '';
+                pillsHtml += `
+                    <input type="radio" class="btn-check modal-option-radio" name="dish_opt_group_${group.id}" id="${optId}"
+                        value="${opt.id}" data-group-name="${escapeHtml(group.nombre)}"
+                        data-option-name="${escapeHtml(opt.nombre)}" data-extra-price="${extra}" ${checked}>
+                    <label class="btn btn-outline-success btn-sm rounded-pill px-3 fw-semibold" for="${optId}">
+                        ${escapeHtml(opt.nombre)}${extraTag}
+                    </label>
+                `;
+            });
+
+            pillsHtml += '</div>';
+            grpDiv.innerHTML = pillsHtml;
+            optionsSection.appendChild(grpDiv);
+        });
+    } else {
+        modalLabel.textContent = 'Adiciones para el Plato';
+        optionsSection.classList.add('d-none');
+    }
 
     const container = document.getElementById('modalAdditionsList');
     container.innerHTML = '';
@@ -863,6 +945,35 @@ function adjustModalAddQty(addId, delta) {
 function confirmDishWithAdditions() {
     if (!currentDishSelection) return;
 
+    // Validar opciones obligatorias
+    const selectedOptions = [];
+    let missingGroup = null;
+    document.querySelectorAll('#modalOptionGroupsSection .modal-option-group-box').forEach(box => {
+        box.classList.remove('border-danger');
+        const required = box.dataset.required === '1';
+        const checked = box.querySelector('input[type="radio"]:checked');
+        if (required && (!checked || !checked.value)) {
+            if (!missingGroup) missingGroup = box.dataset.groupName;
+            box.classList.add('border-danger');
+        } else if (checked && checked.value) {
+            selectedOptions.push({
+                option_id: parseInt(checked.value),
+                group_name: checked.dataset.groupName || box.dataset.groupName,
+                option_name: checked.dataset.optionName,
+                extra_price: parseFloat(checked.dataset.extraPrice || 0)
+            });
+        }
+    });
+
+    if (missingGroup) {
+        if (typeof califitNotify === 'function') {
+            califitNotify(`Debes seleccionar una opción en: ${missingGroup}`, 'warning', 'Opción Obligatoria');
+        } else {
+            alert(`Debes seleccionar una opción en: ${missingGroup}`);
+        }
+        return;
+    }
+
     const selectedAdds = [];
     document.querySelectorAll('.modal-add-qty').forEach(el => {
         const qty = parseInt(el.textContent) || 0;
@@ -877,7 +988,7 @@ function confirmDishWithAdditions() {
         }
     });
 
-    addToCart(currentDishSelection, selectedAdds);
+    addToCart(currentDishSelection, selectedAdds, selectedOptions);
 
     const modalEl = document.getElementById('additionsModal');
     const modal = bootstrap.Modal.getInstance(modalEl);
@@ -886,7 +997,7 @@ function confirmDishWithAdditions() {
 }
 
 // Agregar al carrito
-function addToCart(product, additions = []) {
+function addToCart(product, additions = [], options = []) {
     // Normalizar adiciones asegurando qty_per_dish
     const normalizedAdds = additions.map(add => {
         const qpd = add.qty_per_dish || add.quantity || 1;
@@ -899,9 +1010,17 @@ function addToCart(product, additions = []) {
         };
     });
 
-    // Buscar si ya existe la misma combinación producto + adiciones por plato
+    const normalizedOpts = (options || []).map(opt => ({
+        option_id: parseInt(opt.option_id || opt.id),
+        group_name: opt.group_name || 'Opción',
+        option_name: opt.option_name || opt.nombre || '',
+        extra_price: parseFloat(opt.extra_price || opt.precio_extra || 0)
+    }));
+
+    // Buscar si ya existe la misma combinación producto + opciones + adiciones por plato
     const additionsKey = JSON.stringify(normalizedAdds.map(a => `${a.addition_id}:${a.qty_per_dish}`).sort());
-    const existing = cart.find(item => item.product_id === product.id && item.additionsKey === additionsKey);
+    const optionsKey = JSON.stringify(normalizedOpts.map(o => o.option_id).sort((a, b) => a - b));
+    const existing = cart.find(item => item.product_id === product.id && item.additionsKey === additionsKey && (item.optionsKey || '[]') === optionsKey);
 
     if (existing) {
         existing.quantity += 1;
@@ -921,9 +1040,12 @@ function addToCart(product, additions = []) {
             product_id: product.id,
             nombre: product.nombre || product.name,
             unit_price: parseFloat(product.precio_venta || product.unit_price || 0),
+            requires_disposable_packaging: Boolean(product.requires_disposable_packaging),
             quantity: itemQuantity,
             additions: finalAdditions,
-            additionsKey: additionsKey
+            additionsKey: additionsKey,
+            options: normalizedOpts,
+            optionsKey: optionsKey
         });
     }
 
@@ -984,6 +1106,19 @@ function renderCart() {
             const li = document.createElement('li');
             li.className = 'list-group-item px-2 py-2 border-bottom';
 
+            let optsHtml = '';
+            let extraPerUnit = 0;
+            if (item.options && item.options.length > 0) {
+                optsHtml = '<div class="d-flex flex-wrap gap-1 my-1">';
+                item.options.forEach(opt => {
+                    const extra = parseFloat(opt.extra_price || 0);
+                    extraPerUnit += extra;
+                    const extraText = extra > 0 ? ` +$${extra.toLocaleString('es-CO')}` : '';
+                    optsHtml += `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">${escapeHtml(opt.option_name)}${extraText}</span>`;
+                });
+                optsHtml += '</div>';
+            }
+
             let addsHtml = '';
             let additionsTotal = 0;
             if (item.additions && item.additions.length > 0) {
@@ -1000,13 +1135,14 @@ function renderCart() {
                 addsHtml += '</div>';
             }
 
-            const lineTotal = (item.unit_price * item.quantity) + additionsTotal;
+            const lineTotal = ((item.unit_price + extraPerUnit) * item.quantity) + additionsTotal;
 
             li.innerHTML = `
                 <div class="d-flex justify-content-between align-items-start">
                     <div class="flex-grow-1">
                         <div class="fw-bold text-dark small">${escapeHtml(item.nombre || item.name)}</div>
-                        <div class="text-muted small">$${item.unit_price.toLocaleString('es-CO')} c/u</div>
+                        <div class="text-muted small">$${(item.unit_price + extraPerUnit).toLocaleString('es-CO')} c/u</div>
+                        ${optsHtml}
                         ${addsHtml}
                     </div>
                     <div class="text-end ms-2">
@@ -1030,13 +1166,22 @@ function renderCart() {
 // Cálculo financiero del carrito y sincronización de paneles
 function calculateTotals() {
     let subtotal = 0;
+    let packagingUnits = 0;
     cart.forEach(item => {
-        let line = item.unit_price * item.quantity;
+        const extraPerUnit = (item.options || []).reduce((acc, o) => acc + parseFloat(o.extra_price || 0), 0);
+        let line = (item.unit_price + extraPerUnit) * item.quantity;
         if (item.additions) {
             item.additions.forEach(add => line += add.unit_price * add.quantity);
         }
         subtotal += line;
+        if (item.requires_disposable_packaging) {
+            packagingUnits += Number(item.quantity || 0);
+        }
     });
+
+    const takeoutSw = document.getElementById('posTakeoutPackagingSwitch');
+    const isTakeout = Boolean(takeoutSw && takeoutSw.checked);
+    const packagingFee = isTakeout ? Math.round(packagingUnits * 2000) : 0;
 
     const sidebarInp = document.getElementById('discountPercent');
     const modalInp = document.getElementById('payModalDiscountPercent');
@@ -1044,7 +1189,7 @@ function calculateTotals() {
     const discountVal = (subtotal * discPct) / 100;
     const delivery = 0;
 
-    const total = Math.max(0, subtotal - discountVal);
+    const total = Math.max(0, subtotal - discountVal + packagingFee);
 
     // Actualizar elementos del panel lateral
     const sumSub = document.getElementById('summarySubtotal');
@@ -1057,12 +1202,37 @@ function calculateTotals() {
     // Actualizar elementos del modal de cierre/cobro
     const paySub = document.getElementById('payModalSubtotalDisplay');
     if (paySub) paySub.textContent = '$' + subtotal.toLocaleString('es-CO');
+    const payPackRow = document.getElementById('payModalPackagingRow');
+    const payPackUnits = document.getElementById('payModalPackagingUnits');
+    const payPackDisp = document.getElementById('payModalPackagingDisplay');
+    if (payPackRow) {
+        if (isTakeout && packagingFee > 0) {
+            payPackRow.classList.remove('d-none');
+            if (payPackUnits) payPackUnits.textContent = String(packagingUnits);
+            if (payPackDisp) payPackDisp.textContent = '+$' + packagingFee.toLocaleString('es-CO');
+        } else {
+            payPackRow.classList.add('d-none');
+        }
+    }
     const payDisc = document.getElementById('payModalDiscountDisplay');
     if (payDisc) payDisc.textContent = '-$' + discountVal.toLocaleString('es-CO');
     const payTot = document.getElementById('payModalTotal');
     if (payTot) payTot.textContent = '$' + total.toLocaleString('es-CO');
 
-    return { subtotal, discountVal, discPct, delivery, total };
+    return { subtotal, discountVal, discPct, delivery, isTakeout, packagingUnits, packagingFee, total };
+}
+
+function onTogglePosTakeoutPackaging() {
+    const { total } = calculateTotals();
+    if (paymentLines.length === 1) {
+        paymentLines[0].amount = total;
+        if (paymentLines[0].method === 'cash') {
+            paymentLines[0].cash_received = total;
+        }
+        renderPaymentLines();
+    } else {
+        recalculatePaymentSummary();
+    }
 }
 
 // Stepper interactivo para ajustar descuento con flechas táctiles (mín 40x40px)
@@ -1454,7 +1624,11 @@ function openPaymentModal() {
         reference: ''
     }];
 
-    // Resetear estrictamente switch de crédito
+    // Resetear estrictamente switch de crédito y modalidad para llevar
+    const takeoutSw = document.getElementById('posTakeoutPackagingSwitch');
+    if (takeoutSw) {
+        takeoutSw.checked = false;
+    }
     const creditSw = document.getElementById('posCreditSwitch');
     if (creditSw) {
         creditSw.checked = false;
@@ -1791,7 +1965,7 @@ function togglePosCreditMode(isCredit) {
 // ENVIAR VENTA ASÍNCRONA AL BACKEND
 async function submitSale() {
     const isCredit = document.getElementById('posCreditSwitch').checked;
-    const { total, discPct, delivery } = calculateTotals();
+    const { total, discPct, delivery, isTakeout, packagingFee } = calculateTotals();
 
     if (isCredit) {
         if (!selectedCustomer.id || selectedCustomer.document === '222222222222') {
@@ -1828,19 +2002,28 @@ async function submitSale() {
                 quantity: a.quantity
             }));
         }
+        if (item.options && item.options.length > 0) {
+            data.options = item.options.map(o => o.option_id);
+        }
         return data;
     });
 
     const notesEl = document.getElementById('posSaleNotes');
     const notesVal = notesEl ? notesEl.value.trim() : null;
+    const printSwitch = document.getElementById('posPrintReceiptSwitch');
+    const shouldPrintReceipt = printSwitch ? printSwitch.checked : true;
 
     const payload = {
+        order_type: isTakeout ? 'takeout' : 'retail',
         customer_id: selectedCustomer.id,
         customer_name: selectedCustomer.name,
         customer_document: selectedCustomer.document,
         discount_percentage: discPct,
         delivery_fee: delivery,
+        packaging_fee: packagingFee,
         notes: notesVal || null,
+        print_receipt: shouldPrintReceipt,
+        skip_print: !shouldPrintReceipt,
         items: itemsPayload,
         is_credit: isCredit,
         credit_due_date: isCredit ? document.getElementById('posCreditDueDate').value : null,
@@ -1875,9 +2058,11 @@ async function submitSale() {
             const modal = bootstrap.Modal.getInstance(modalEl) || bootstrap.Modal.getOrCreateInstance(modalEl);
             if (modal) modal.hide();
 
-            // Abrir ventana de impresión térmica (80mm)
-            const printUrl = `/prints/sales/${data.sale_id}/receipt`;
-            window.open(printUrl, '_blank', 'width=450,height=680');
+            // Abrir ventana de impresión térmica (80mm) solo si el usuario eligió imprimir factura
+            if (shouldPrintReceipt) {
+                const printUrl = `/prints/sales/${data.sale_id}/receipt`;
+                window.open(printUrl, '_blank', 'width=450,height=680');
+            }
 
             // Resetear comanda y campos del formulario
             cart = [];

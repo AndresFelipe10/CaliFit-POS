@@ -49,4 +49,9 @@ class SaleDetail extends Model
     {
         return $this->additions();
     }
+
+    public function options(): HasMany
+    {
+        return $this->hasMany(SaleDetailOption::class, 'sale_detail_id');
+    }
 }

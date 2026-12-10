@@ -52,6 +52,8 @@ class StoreDeliveryOrderRequest extends FormRequest
             'items.*.additions' => 'nullable|array',
             'items.*.additions.*.addition_id' => 'required_with:items.*.additions|exists:adiciones,id',
             'items.*.additions.*.quantity' => 'required_with:items.*.additions|numeric|min:1|max:99',
+            'items.*.options' => 'nullable|array',
+            'items.*.options.*' => 'integer|exists:product_options,id',
         ];
     }
 

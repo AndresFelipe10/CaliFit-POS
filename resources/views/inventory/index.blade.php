@@ -464,5 +464,18 @@ function calculateAdjDiff() {
         textEl.className = 'mt-1 small text-danger fw-bold';
     }
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    try {
+        const params = new URLSearchParams(window.location.search);
+        const entryProdId = params.get('entry_product_id');
+        if (entryProdId) {
+            openEntryForProduct(entryProdId, '', '');
+        } else if (params.get('open_entry') === '1') {
+            const modalEl = document.getElementById('entryModal');
+            if (modalEl) new bootstrap.Modal(modalEl).show();
+        }
+    } catch (e) {}
+});
 </script>
 @endsection

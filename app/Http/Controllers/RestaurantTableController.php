@@ -20,7 +20,7 @@ class RestaurantTableController extends Controller
     {
         $tables = RestaurantTable::orderBy('name')
             ->with(['activeOrder' => function ($query) {
-                $query->with(['items.product', 'items.additions.addition', 'user']);
+                $query->with(['items.product', 'items.additions.addition', 'items.options', 'user']);
             }])
             ->get();
 
@@ -45,15 +45,27 @@ class RestaurantTableController extends Controller
         }
 
         $products = Product::where('activo', true)
-            ->with(['adiciones' => function ($q) {
-                $q->where('activo', true);
-            }])
+            ->with([
+                'adiciones' => function ($q) {
+                    $q->where('activo', true);
+                },
+                'optionGroups.options' => function ($q) {
+                    $q->where('activo', true);
+                },
+            ])
             ->orderBy('nombre')
             ->get();
 
         $adiciones = Addition::where('activo', true)->orderBy('nombre')->get();
 
-        return view('restaurant.tables.index', compact('tables', 'products', 'adiciones'));
+        $unassignedKovaOrders = RestaurantOrder::whereNull('table_id')
+            ->where('order_type', 'table')
+            ->whereIn('status', RestaurantOrder::ACTIVE_STATUSES)
+            ->with(['items.product'])
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        return view('restaurant.tables.index', compact('tables', 'products', 'adiciones', 'unassignedKovaOrders'));
     }
 
     /**

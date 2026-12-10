@@ -5,6 +5,8 @@ namespace Tests\Feature\Printing;
 use App\Models\Category;
 use App\Models\PrintJob;
 use App\Models\Product;
+use App\Models\Recipe;
+use App\Models\RecipeItem;
 use App\Models\RestaurantOrder;
 use App\Models\RestaurantOrderItem;
 use App\Models\RestaurantTable;
@@ -424,5 +426,162 @@ class PrintAgentQueueTest extends TestCase
 
         $this->assertStringContainsString('OBSERVACIONES GENERALES', $decoded);
         $this->assertStringContainsString('De principio frijoles', $decoded);
+    }
+
+    /**
+     * 10. Factura de venta es opcional en POS según elección del usuario (`print_receipt` / `skip_print`),
+     * mientras las comandas de cocina SIEMPRE se imprimen.
+     */
+    public function test_pos_sale_optional_invoice_print_toggle_controls_receipt_queue(): void
+    {
+        $this->actingAs($this->admin);
+
+        $category = Category::create([
+            'name' => 'Suplementos Print Toggle',
+            'is_active' => true,
+        ]);
+
+        $product = Product::create([
+            'sku' => 'SUP-OPT-001',
+            'category_id' => $category->id,
+            'nombre' => 'Bebida Proteica',
+            'tipo_producto' => 'SUPLEMENTO',
+            'unidad_base' => 'UNIDAD',
+            'precio_venta' => 12000,
+            'precio_compra' => 6000,
+            'stock' => 10,
+            'stock_minimo' => 1,
+            'activo' => true,
+        ]);
+
+        // Caso A: Usuario desmarca "Imprimir factura" (print_receipt = false) -> Venta y descuento OK, CERO PrintJob factura
+        $resNoPrint = $this->postJson('/pos/sale', [
+            'customer_name' => 'Cliente Sin Tirilla',
+            'print_receipt' => false,
+            'skip_print' => true,
+            'items' => [
+                ['product_id' => $product->id, 'quantity' => 1],
+            ],
+            'payments' => [
+                ['method' => 'cash', 'amount' => 12000, 'cash_received' => 12000],
+            ],
+        ]);
+        $resNoPrint->assertStatus(201);
+        $saleNoPrintId = $resNoPrint->json('sale_id');
+
+        $this->assertEquals(9, (float) $product->fresh()->stock);
+        $this->assertEquals(0, PrintJob::where('tipo', PrintJob::TIPO_FACTURA)->where('referencia_id', $saleNoPrintId)->count());
+
+        // Caso B: Usuario mantiene activa "Imprimir factura" (print_receipt = true) -> Venta + PrintJob factura encolado
+        $resWithPrint = $this->postJson('/pos/sale', [
+            'customer_name' => 'Cliente Con Factura',
+            'print_receipt' => true,
+            'skip_print' => false,
+            'items' => [
+                ['product_id' => $product->id, 'quantity' => 1],
+            ],
+            'payments' => [
+                ['method' => 'cash', 'amount' => 12000, 'cash_received' => 12000],
+            ],
+        ]);
+        $resWithPrint->assertStatus(201);
+        $saleWithPrintId = $resWithPrint->json('sale_id');
+
+        $this->assertEquals(8, (float) $product->fresh()->stock);
+        $this->assertEquals(1, PrintJob::where('tipo', PrintJob::TIPO_FACTURA)->where('referencia_id', $saleWithPrintId)->count());
+    }
+
+    /**
+     * 11. Restaurante: Comanda de cocina SIEMPRE se encola aunque al cobrar se elija no imprimir factura.
+     */
+    public function test_kitchen_tickets_always_enqueue_even_when_invoice_print_is_skipped(): void
+    {
+        $this->actingAs($this->admin);
+
+        $table = RestaurantTable::create([
+            'name' => 'Mesa Print Guard',
+            'capacity' => 4,
+            'status' => 'available',
+            'is_active' => true,
+        ]);
+
+        $category = Category::create([
+            'name' => 'Almuerzos Print Guard',
+            'is_active' => true,
+        ]);
+
+        $dish = Product::create([
+            'sku' => 'PLATO-OPT-99',
+            'category_id' => $category->id,
+            'nombre' => 'Bowl Pollo Print',
+            'tipo_producto' => 'PLATO',
+            'unidad_base' => 'UNIDAD',
+            'precio_venta' => 25000,
+            'precio_compra' => 12000,
+            'stock' => 0,
+            'stock_minimo' => 1,
+            'activo' => true,
+        ]);
+
+        $insumo = Product::create([
+            'sku' => 'INS-OPT-99',
+            'category_id' => $category->id,
+            'nombre' => 'Pechuga Print',
+            'tipo_producto' => 'INSUMO',
+            'unidad_base' => 'GRAMO',
+            'precio_venta' => 0,
+            'precio_compra' => 25,
+            'stock' => 2000,
+            'stock_minimo' => 100,
+            'activo' => true,
+        ]);
+
+        $recipe = Recipe::create([
+            'producto_plato_id' => $dish->id,
+            'nombre' => 'Receta Bowl Pollo Print',
+            'activa' => true,
+        ]);
+
+        RecipeItem::create([
+            'receta_id' => $recipe->id,
+            'ingrediente_id' => $insumo->id,
+            'cantidad_por_porcion' => 150,
+            'unidad' => 'GRAMO',
+        ]);
+
+        $openRes = $this->post(route('restaurant.orders.open', $table), [
+            'items' => [
+                ['product_id' => $dish->id, 'quantity' => 1],
+            ],
+        ]);
+        $openRes->assertRedirect();
+
+        $order = RestaurantOrder::where('table_id', $table->id)->latest('id')->firstOrFail();
+
+        // Comanda de cocina SIEMPRE obligatoria en cola
+        $this->assertEquals(
+            1,
+            PrintJob::where('tipo', PrintJob::TIPO_COMANDA)->where('referencia_id', $order->id)->count(),
+            'La comanda de cocina debe imprimirse siempre obligatoriamente'
+        );
+
+        // Al cobrar, el usuario decide NO imprimir factura
+        $settleRes = $this->postJson(route('restaurant.orders.settle', $order), [
+            'print_receipt' => false,
+            'skip_print' => true,
+            'items' => [
+                ['product_id' => $dish->id, 'quantity' => 1],
+            ],
+            'payments' => [
+                ['method' => 'cash', 'amount' => 25000, 'cash_received' => 25000],
+            ],
+        ]);
+        $settleRes->assertStatus(200);
+        $saleId = $settleRes->json('sale_id');
+
+        $this->assertNotNull($saleId);
+        $this->assertEquals(0, PrintJob::where('tipo', PrintJob::TIPO_FACTURA)->where('referencia_id', $saleId)->count());
+        // Comanda sigue encolada intacta
+        $this->assertEquals(1, PrintJob::where('tipo', PrintJob::TIPO_COMANDA)->where('referencia_id', $order->id)->count());
     }
 }
