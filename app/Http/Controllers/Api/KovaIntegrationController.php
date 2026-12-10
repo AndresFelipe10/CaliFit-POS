@@ -360,17 +360,22 @@ class KovaIntegrationController extends Controller
                 $resolvedAdditions,
                 $orderService
             ) {
-                $table = $this->resolveTargetRestaurantTable(
-                    isset($validated['table_id']) ? (int) $validated['table_id'] : null,
-                    $validated['table_name'] ?? null
-                );
+                $hasExplicitTable = ! empty($validated['table_id']) || trim((string) ($validated['table_name'] ?? '')) !== '';
+                $lockedTable = null;
 
-                if (! $table) {
-                    throw new \DomainException('No hay ninguna mesa activa configurada en el salón de CaliFit-POS.');
+                if ($hasExplicitTable) {
+                    $table = $this->resolveTargetRestaurantTable(
+                        isset($validated['table_id']) ? (int) $validated['table_id'] : null,
+                        $validated['table_name'] ?? null
+                    );
+
+                    if (! $table) {
+                        throw new \DomainException('La mesa solicitada no existe o no está activa en el salón de CaliFit-POS.');
+                    }
+
+                    /** @var RestaurantTable $lockedTable */
+                    $lockedTable = RestaurantTable::where('id', $table->id)->lockForUpdate()->firstOrFail();
                 }
-
-                /** @var RestaurantTable $lockedTable */
-                $lockedTable = RestaurantTable::where('id', $table->id)->lockForUpdate()->firstOrFail();
 
                 $rawNotes = trim((string) ($validated['notes'] ?? ''));
                 $kovaTag = "PEDIDO DESDE KOVA PARA RESTAURANTE (SINCRONIZADO) | Ref: {$externalRef}";
@@ -379,11 +384,13 @@ class KovaIntegrationController extends Controller
                     $notesCombined = mb_substr($notesCombined, 0, 500);
                 }
 
-                $activeOrder = RestaurantOrder::where('table_id', $lockedTable->id)
-                    ->whereIn('status', ['open', 'in_kitchen', 'dispatched', 'delivered', 'billed'])
-                    ->latest('id')
-                    ->lockForUpdate()
-                    ->first();
+                $activeOrder = $lockedTable
+                    ? RestaurantOrder::where('table_id', $lockedTable->id)
+                        ->whereIn('status', ['open', 'in_kitchen', 'dispatched', 'delivered', 'billed'])
+                        ->latest('id')
+                        ->lockForUpdate()
+                        ->first()
+                    : null;
 
                 if ($activeOrder) {
                     $order = $activeOrder;
@@ -395,9 +402,11 @@ class KovaIntegrationController extends Controller
                         'notes'  => mb_substr($appendedNotes, 0, 500),
                     ]);
                 } else {
-                    $lockedTable->update(['status' => 'occupied']);
+                    if ($lockedTable) {
+                        $lockedTable->update(['status' => 'occupied']);
+                    }
                     $order = RestaurantOrder::create([
-                        'table_id'           => $lockedTable->id,
+                        'table_id'           => $lockedTable?->id,
                         'user_id'            => $seller->id,
                         'order_number'       => $this->generateRestaurantOrderNumber(),
                         'external_reference' => $externalRef,
@@ -491,7 +500,7 @@ class KovaIntegrationController extends Controller
 
                 return [
                     'order'       => $order->fresh(['table', 'user']),
-                    'table'       => $lockedTable->fresh(),
+                    'table'       => $lockedTable?->fresh(),
                     'batchNumber' => $batchNumber,
                 ];
             });
@@ -515,7 +524,7 @@ class KovaIntegrationController extends Controller
 
         /** @var RestaurantOrder $order */
         $order = $res['order'];
-        /** @var RestaurantTable $table */
+        /** @var RestaurantTable|null $table */
         $table = $res['table'];
         $batchNumber = (int) $res['batchNumber'];
 
@@ -526,8 +535,8 @@ class KovaIntegrationController extends Controller
             'mode'                 => 'table',
             'restaurant_order_id'  => $order->id,
             'order_number'         => $order->order_number,
-            'table_id'             => $table->id,
-            'table_name'           => $table->name,
+            'table_id'             => $table?->id,
+            'table_name'           => $table?->name ?? 'Por asignar en POS',
             'batch_number'         => $batchNumber,
             'external_reference'   => $externalRef,
             'kitchen_print_job_id' => $printJob?->id,

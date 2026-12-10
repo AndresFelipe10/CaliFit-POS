@@ -133,9 +133,16 @@
                         <h4 class="fw-bold mb-0 text-dark">Comanda <span class="text-success">{{ $order->order_number }}</span></h4>
                         @if($order->table)
                             <span class="badge bg-dark rounded-pill px-3 py-1.5"><i class="bi bi-aspect-ratio me-1"></i> {{ $order->table->name }}</span>
-                            @if(in_array($order->status, ['open', 'in_kitchen']) && $order->order_type === 'table')
+                            @if(in_array($order->status, ['open', 'in_kitchen', 'billed']) && $order->order_type === 'table')
                                 <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#changeTableModal">
                                     <i class="bi bi-arrow-left-right me-1"></i> Cambiar Mesa
+                                </button>
+                            @endif
+                        @elseif($order->order_type === 'table')
+                            <span class="badge bg-primary rounded-pill px-3 py-1.5"><i class="bi bi-person-badge me-1"></i> En Restaurante (Por asignar mesa)</span>
+                            @if(in_array($order->status, ['open', 'in_kitchen', 'billed']))
+                                <button type="button" class="btn btn-sm btn-success fw-semibold" data-bs-toggle="modal" data-bs-target="#changeTableModal">
+                                    <i class="bi bi-grid-3x3-gap me-1"></i> Asignar Mesa
                                 </button>
                             @endif
                         @else
@@ -523,8 +530,8 @@
     </div>
 </div>
 
-{{-- MODAL CAMBIAR MESA --}}
-@if(in_array($order->status, ['open', 'in_kitchen']) && $order->order_type === 'table')
+{{-- MODAL ASIGNAR / CAMBIAR MESA --}}
+@if(in_array($order->status, ['open', 'in_kitchen', 'billed']) && $order->order_type === 'table')
 <div class="modal fade" id="changeTableModal" tabindex="-1" aria-labelledby="changeTableModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <form action="{{ route('restaurant.orders.change-table', $order) }}" method="POST">
@@ -534,9 +541,10 @@
                     <div>
                         <h6 class="modal-title fw-bold mb-0 d-flex align-items-center" id="changeTableModalLabel">
                             <i class="bi bi-arrow-left-right text-success me-2 fs-5"></i>
-                            Reasignar Mesa de la Comanda <span class="text-success ms-1">{{ $order->order_number }}</span>
+                            {{ $order->table ? 'Reasignar Mesa de la Comanda' : 'Asignar Mesa a la Comanda' }} <span class="text-success ms-1">{{ $order->order_number }}</span>
                         </h6>
                         <small class="text-muted d-block mt-0.5" style="color: #9CA3AF !important;">
+                            Cliente: <strong class="text-white">{{ $order->customer_name ?: 'Consumidor Final' }}</strong> &bull;
                             Mesa actual: <strong class="text-white">{{ $order->table->name ?? 'Sin Asignar' }}</strong>
                         </small>
                     </div>
@@ -546,7 +554,7 @@
                     @if(isset($availableTables) && $availableTables->isNotEmpty())
                         <div class="mb-3">
                             <label for="new_table_id" class="form-label fw-bold text-dark small">
-                                Seleccionar Nueva Mesa Disponible: <span class="text-danger">*</span>
+                                Seleccionar Mesa Disponible: <span class="text-danger">*</span>
                             </label>
                             <select name="table_id" id="new_table_id" class="form-select form-select-lg border-2 shadow-sm" required style="border-color: #10B981; font-size: 0.95rem;">
                                 <option value="" disabled selected>-- Seleccione una mesa libre --</option>
@@ -558,7 +566,7 @@
                             </select>
                             <div class="form-text text-muted mt-2 small">
                                 <i class="bi bi-info-circle text-success me-1"></i>
-                                Al confirmar, la mesa actual ({{ $order->table->name ?? 'Actual' }}) quedará libre y la nueva mesa pasará a estado ocupada.
+                                Al confirmar, {{ $order->table ? "la mesa actual ({$order->table->name}) quedará libre y " : '' }}la mesa seleccionada aparecerá en la factura y pasará a estado ocupada.
                             </div>
                         </div>
                     @else
@@ -1044,7 +1052,7 @@
                                         </div>
                                         <div class="input-group input-group-sm">
                                             <select id="settleCustomerSelect" class="form-select form-select-sm">
-                                                <option value="" data-name="Consumidor Final" data-doc="222222222222" data-phone="">Consumidor Final (222222222222)</option>
+                                                <option value="" data-name="{{ $order->customer_name ?: 'Consumidor Final' }}" data-doc="222222222222" data-phone="{{ $order->delivery_phone ?? '' }}">{{ $order->customer_name ? ($order->customer_name . ' (Comanda)') : 'Consumidor Final (222222222222)' }}</option>
                                                 @foreach($customers as $c)
                                                     @if($c->document !== '222222222222')
                                                         <option value="{{ $c->id }}" data-name="{{ $c->name }}" data-doc="{{ $c->document ?? '' }}" data-phone="{{ $c->phone ?? '' }}" {{ ($order->customer_id == $c->id) ? 'selected' : '' }}>
@@ -1058,6 +1066,24 @@
                                             </button>
                                         </div>
                                     </div>
+
+                                    @if($order->order_type === 'table')
+                                        <div class="mb-2">
+                                            <label for="settleTableSelect" class="form-label small fw-bold text-dark mb-1">
+                                                <i class="bi bi-grid-3x3-gap text-primary me-1"></i>Mesa (se imprime en la factura):
+                                            </label>
+                                            <select id="settleTableSelect" class="form-select form-select-sm">
+                                                @if($order->table)
+                                                    <option value="{{ $order->table->id }}" selected>{{ $order->table->name }} (Mesa actual)</option>
+                                                @else
+                                                    <option value="" selected>-- Seleccionar mesa (opcional) --</option>
+                                                @endif
+                                                @foreach($availableTables ?? [] as $avTbl)
+                                                    <option value="{{ $avTbl->id }}">{{ $avTbl->name }} (Libre)</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                    @endif
 
                                     {{-- Stepper Descuento (%) --}}
                                     <div class="mb-2">
@@ -2535,10 +2561,13 @@ async function submitSettle() {
     const settlePrintSwitch = document.getElementById('settlePrintReceiptSwitch');
     const shouldPrintSettle = settlePrintSwitch ? settlePrintSwitch.checked : true;
     const custIdVal = custSel && custSel.value ? parseInt(custSel.value) : null;
+    const settleTableSel = document.getElementById('settleTableSelect');
+    const selectedTableId = settleTableSel && settleTableSel.value ? parseInt(settleTableSel.value) : null;
     let payload = {
         customer_id: custIdVal,
-        customer_name: custOpt ? custOpt.dataset.name : 'Consumidor Final',
+        customer_name: custOpt ? custOpt.dataset.name : (@json($order->customer_name) || 'Consumidor Final'),
         customer_document: custIdVal ? ((custOpt?.dataset.doc || '').trim() || null) : '222222222222',
+        table_id: selectedTableId,
         delivery_fee: ORDER_DELIVERY_FEE,
         discount_percentage: settleDiscountPercent,
         discount: discountAmount,

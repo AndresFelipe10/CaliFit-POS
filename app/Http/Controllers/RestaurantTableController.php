@@ -58,7 +58,14 @@ class RestaurantTableController extends Controller
 
         $adiciones = Addition::where('activo', true)->orderBy('nombre')->get();
 
-        return view('restaurant.tables.index', compact('tables', 'products', 'adiciones'));
+        $unassignedKovaOrders = RestaurantOrder::whereNull('table_id')
+            ->where('order_type', 'table')
+            ->whereIn('status', RestaurantOrder::ACTIVE_STATUSES)
+            ->with(['items.product'])
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        return view('restaurant.tables.index', compact('tables', 'products', 'adiciones', 'unassignedKovaOrders'));
     }
 
     /**

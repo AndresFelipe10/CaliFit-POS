@@ -42,9 +42,9 @@ class RestaurantOrderService
             ]);
         }
 
-        if (! in_array($order->status, ['open', 'in_kitchen'], true)) {
+        if (! in_array($order->status, ['open', 'in_kitchen', 'dispatched', 'delivered', 'billed'], true)) {
             throw ValidationException::withMessages([
-                'order' => 'Solo se pueden cambiar de mesa comandas activas (en estado abierta o en cocina).',
+                'order' => 'Solo se pueden asignar o cambiar de mesa comandas activas.',
             ]);
         }
 
@@ -62,7 +62,7 @@ class RestaurantOrderService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($lockedOrder->order_type !== 'table' || ! in_array($lockedOrder->status, ['open', 'in_kitchen'], true)) {
+            if ($lockedOrder->order_type !== 'table' || ! in_array($lockedOrder->status, ['open', 'in_kitchen', 'dispatched', 'delivered', 'billed'], true)) {
                 throw ValidationException::withMessages([
                     'order' => 'La comanda ya no se encuentra en un estado activo para ser transferida.',
                 ]);
@@ -1368,6 +1368,24 @@ class RestaurantOrderService
 
             if ($lockedOrder->status === 'cancelled') {
                 throw new InvalidArgumentException("No se puede liquidar la comanda {$lockedOrder->order_number} porque se encuentra cancelada.");
+            }
+
+            // Si el cajero indicó o reasignó la mesa al momento de facturar (p. ej. pedidos KOVA por nombre), asociarla antes de emitir la factura
+            if (! empty($saleData['table_id']) && $lockedOrder->order_type === 'table') {
+                $assignTable = RestaurantTable::where('id', (int) $saleData['table_id'])->lockForUpdate()->first();
+                if ($assignTable && (int) $lockedOrder->table_id !== (int) $assignTable->id) {
+                    if ($lockedOrder->table_id) {
+                        $oldTbl = RestaurantTable::where('id', $lockedOrder->table_id)->lockForUpdate()->first();
+                        $otherActive = $oldTbl
+                            ? RestaurantOrder::where('table_id', $oldTbl->id)->where('id', '!=', $lockedOrder->id)->whereIn('status', RestaurantOrder::ACTIVE_STATUSES)->exists()
+                            : false;
+                        if ($oldTbl && ! $otherActive) {
+                            $oldTbl->update(['status' => 'available']);
+                        }
+                    }
+                    $lockedOrder->update(['table_id' => $assignTable->id]);
+                    $lockedOrder = RestaurantOrder::where('id', $lockedOrder->id)->lockForUpdate()->firstOrFail();
+                }
             }
 
             // Obtener exclusivamente los ítems pendientes de pago si la comanda tiene ítems registrados

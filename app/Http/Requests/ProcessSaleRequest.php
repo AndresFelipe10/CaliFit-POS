@@ -77,6 +77,7 @@ class ProcessSaleRequest extends FormRequest
             'service_fee' => 'nullable|numeric|min:0',
             'packaging_fee' => 'nullable|numeric|min:0',
             'order_type' => 'nullable|in:retail,table,takeout,delivery',
+            'table_id' => 'nullable|integer|exists:restaurant_tables,id',
             'tax_inc' => 'nullable|numeric|min:0',
             'tip' => 'nullable|numeric|min:0',
             'delivery_fee' => 'nullable|numeric|min:0',

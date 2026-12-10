@@ -190,7 +190,7 @@ class EscPosTicketBuilder
                 $printer->setTextSize(1, 2);
                 $printer->text("* PEDIDO DESDE KOVA - RESTAURANTE *\n");
                 $printer->setTextSize(1, 1);
-                $printer->text("SINCRONIZADO EN MESA POS\n");
+                $printer->text($order->table ? "SINCRONIZADO EN MESA POS\n" : "SINCRONIZADO EN POS - ASIGNAR MESA\n");
             }
             $printer->setEmphasis(false);
             $printer->setJustification(Printer::JUSTIFY_LEFT);
@@ -204,7 +204,7 @@ class EscPosTicketBuilder
             $locationLabel = match ($order->order_type) {
                 'delivery' => 'DOMICILIO',
                 'takeout'  => 'PARA LLEVAR',
-                default    => $order->table ? strtoupper($order->table->name) : 'SALON',
+                default    => $order->table ? strtoupper($order->table->name) : 'CONSUMO EN TIENDA',
             };
 
             $printer->text($this->sanitizeText($locationLabel) . "\n");
@@ -369,6 +369,9 @@ class EscPosTicketBuilder
             } elseif ($effectiveOrderType === 'table' && $ro) {
                 $tName = $ro->table ? (str_starts_with(trim($ro->table->name), 'Mesa') ? $ro->table->name : 'Mesa ' . $ro->table->name) : 'Salon';
                 $printer->text("COMANDA:         " . $ro->order_number . " - " . $this->sanitizeText($tName) . "\n");
+                if ($ro->table) {
+                    $printer->text("MESA:            " . $this->sanitizeText($tName) . "\n");
+                }
             }
 
             if ($sale->is_credit) {
