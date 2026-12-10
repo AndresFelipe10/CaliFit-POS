@@ -394,4 +394,28 @@ class KovaIntegrationTest extends TestCase
         $this->assertEquals(2000.0, (float) $sale->packaging_fee);
         $this->assertEquals(26000.0, (float) $sale->total);
     }
+
+    public function test_endpoints_enforce_kova_allowed_empresa_id_for_multitenant_isolation(): void
+    {
+        Config::set('services.kova.empresa_id', '16');
+
+        $this->getJson('/api/integrations/kova/catalog', [
+            'X-Kova-Token' => $this->validToken,
+            'X-Kova-Empresa-Id' => '99',
+        ])->assertStatus(403)->assertJsonPath('ok', false);
+
+        $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'DOM-ISO-99',
+            'order_type' => 'delivery',
+            'items' => [['sku' => 'PLATO-FIT-01', 'nombre' => 'Plato Fit Pollo', 'cantidad' => 1]],
+        ], [
+            'X-Kova-Token' => $this->validToken,
+            'X-Kova-Empresa-Id' => '99',
+        ])->assertStatus(403)->assertJsonPath('ok', false);
+
+        $this->getJson('/api/integrations/kova/catalog', [
+            'X-Kova-Token' => $this->validToken,
+            'X-Kova-Empresa-Id' => '16',
+        ])->assertStatus(200)->assertJsonPath('ok', true);
+    }
 }

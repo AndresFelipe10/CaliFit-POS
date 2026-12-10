@@ -43,6 +43,7 @@ return [
     'kova' => [
         'enabled'           => env('KOVA_INTEGRATION_ENABLED', true),
         'token'             => env('KOVA_WEBHOOK_TOKEN'),
+        'empresa_id'        => env('KOVA_ALLOWED_EMPRESA_ID'),
         'system_user_email' => env('KOVA_SYSTEM_USER_EMAIL'),
     ],
 
