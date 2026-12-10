@@ -188,9 +188,9 @@ class EscPosTicketBuilder
             if ($esPedidoKovaRestaurante) {
                 $printer->feed(1);
                 $printer->setTextSize(1, 2);
-                $printer->text("* PEDIDO DESDE KOVA - RESTAURANTE *\n");
+                $printer->text("* CLIENTE KOVA - RESTAURANTE *\n");
                 $printer->setTextSize(1, 1);
-                $printer->text($order->table ? "SINCRONIZADO EN MESA POS\n" : "SINCRONIZADO EN POS - ASIGNAR MESA\n");
+                $printer->text("MESA ASIGNADA EN POS\n");
             }
             $printer->setEmphasis(false);
             $printer->setJustification(Printer::JUSTIFY_LEFT);
@@ -204,7 +204,7 @@ class EscPosTicketBuilder
             $locationLabel = match ($order->order_type) {
                 'delivery' => 'DOMICILIO',
                 'takeout'  => 'PARA LLEVAR',
-                default    => $order->table ? strtoupper($order->table->name) : 'CONSUMO EN TIENDA',
+                default    => $order->table ? strtoupper($order->table->name) : 'SALON',
             };
 
             $printer->text($this->sanitizeText($locationLabel) . "\n");
@@ -226,7 +226,12 @@ class EscPosTicketBuilder
             $printer->text("ORDEN:   {$orderNum}\n");
             $printer->text("HORA:    {$hora}\n");
             $printer->text("MESERO:  " . $this->sanitizeText($mesero) . "\n");
-            if (!empty($cliente)) {
+            if ($esPedidoKovaRestaurante) {
+                $clienteKovaTxt = (!empty($cliente) && stripos($cliente, 'KOVA') === false)
+                    ? "CLIENTE KOVA - {$cliente}"
+                    : (!empty($cliente) ? $cliente : 'CLIENTE KOVA');
+                $printer->text("CLIENTE: " . $this->sanitizeText($clienteKovaTxt) . "\n");
+            } elseif (!empty($cliente)) {
                 $printer->text("CLIENTE: " . $this->sanitizeText($cliente) . "\n");
             }
             $printer->text($this->divider());

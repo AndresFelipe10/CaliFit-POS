@@ -375,6 +375,18 @@ class KovaIntegrationController extends Controller
 
                     /** @var RestaurantTable $lockedTable */
                     $lockedTable = RestaurantTable::where('id', $table->id)->lockForUpdate()->firstOrFail();
+                } else {
+                    // Auto-asignar la primera mesa activa y libre disponible en el salón
+                    /** @var RestaurantTable|null $lockedTable */
+                    $lockedTable = RestaurantTable::where('is_active', true)
+                        ->where('status', 'available')
+                        ->orderBy('id')
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $lockedTable) {
+                        throw new \DomainException('No hay mesas disponibles en este momento en el salón del restaurante.');
+                    }
                 }
 
                 $rawNotes = trim((string) ($validated['notes'] ?? ''));
@@ -384,13 +396,11 @@ class KovaIntegrationController extends Controller
                     $notesCombined = mb_substr($notesCombined, 0, 500);
                 }
 
-                $activeOrder = $lockedTable
-                    ? RestaurantOrder::where('table_id', $lockedTable->id)
-                        ->whereIn('status', ['open', 'in_kitchen', 'dispatched', 'delivered', 'billed'])
-                        ->latest('id')
-                        ->lockForUpdate()
-                        ->first()
-                    : null;
+                $activeOrder = RestaurantOrder::where('table_id', $lockedTable->id)
+                    ->whereIn('status', ['open', 'in_kitchen', 'dispatched', 'delivered', 'billed'])
+                    ->latest('id')
+                    ->lockForUpdate()
+                    ->first();
 
                 if ($activeOrder) {
                     $order = $activeOrder;
@@ -402,18 +412,16 @@ class KovaIntegrationController extends Controller
                         'notes'  => mb_substr($appendedNotes, 0, 500),
                     ]);
                 } else {
-                    if ($lockedTable) {
-                        $lockedTable->update(['status' => 'occupied']);
-                    }
+                    $lockedTable->update(['status' => 'occupied']);
                     $order = RestaurantOrder::create([
-                        'table_id'           => $lockedTable?->id,
+                        'table_id'           => $lockedTable->id,
                         'user_id'            => $seller->id,
                         'order_number'       => $this->generateRestaurantOrderNumber(),
                         'external_reference' => $externalRef,
                         'order_type'         => 'table',
                         'status'             => 'in_kitchen',
                         'guest_count'        => 1,
-                        'customer_name'      => $validated['customer_name'] ?? 'Cliente Restaurante KOVA',
+                        'customer_name'      => $validated['customer_name'] ?? 'Cliente KOVA',
                         'delivery_phone'     => $validated['customer_phone'] ?? null,
                         'waiter_name'        => 'KOVA Restaurante',
                         'delivery_fee'       => 0.00,
