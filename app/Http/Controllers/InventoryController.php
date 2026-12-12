@@ -108,6 +108,21 @@ class InventoryController extends Controller
     }
 
     /**
+     * Redirige al panel unificado de inventario preseleccionando el modal de entrada.
+     */
+    public function create(Request $request): RedirectResponse
+    {
+        $params = [];
+        if ($productId = $request->query('product_id')) {
+            $params['entry_product_id'] = (int) $productId;
+        } else {
+            $params['open_entry'] = 1;
+        }
+
+        return redirect()->route('inventory.index', $params);
+    }
+
+    /**
      * Registra una entrada por compra con conversión automática oficial.
      */
     public function storeEntry(StoreInventoryEntryRequest $request): RedirectResponse

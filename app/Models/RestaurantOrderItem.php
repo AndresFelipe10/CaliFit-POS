@@ -101,4 +101,9 @@ class RestaurantOrderItem extends Model
     {
         return $this->hasMany(RestaurantOrderItemAddition::class, 'order_item_id');
     }
+
+    public function options(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(RestaurantOrderItemOption::class, 'order_item_id');
+    }
 }

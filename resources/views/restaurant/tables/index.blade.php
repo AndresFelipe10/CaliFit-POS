@@ -60,6 +60,57 @@
         </div>
     </div>
 
+    {{-- Pedidos KOVA recibidos en Salón sin mesa asignada todavía --}}
+    @if(isset($unassignedKovaOrders) && $unassignedKovaOrders->isNotEmpty())
+        @php $mesasLibresKova = $tables->where('status', 'available')->where('is_active', true); @endphp
+        <div class="card border-0 shadow-sm rounded-4 mb-3 border-start border-4 border-primary" style="background: #F5F3FF;">
+            <div class="card-body p-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-primary rounded-pill px-3 py-1.5"><i class="bi bi-qr-code-scan me-1"></i> Pedidos KOVA en Tienda</span>
+                        <span class="small fw-semibold text-dark">Identificados por nombre — asigna la mesa antes o al facturar</span>
+                    </div>
+                    <a href="{{ route('restaurant.orders.index') }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">Ver todas las Comandas</a>
+                </div>
+                <div class="row g-2">
+                    @foreach($unassignedKovaOrders as $ko)
+                        <div class="col-12 col-md-6 col-xl-4">
+                            <div class="bg-white rounded-3 border p-2.5 h-100 d-flex flex-column justify-content-between gap-2 shadow-xs">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span class="fw-bold text-primary font-monospace small">{{ $ko->order_number }}</span>
+                                        <span class="fw-black text-success">${{ number_format($ko->total, 0, ',', '.') }}</span>
+                                    </div>
+                                    <div class="fw-bold text-dark mt-0.5"><i class="bi bi-person-fill text-primary me-1"></i>{{ $ko->customer_name ?: 'Cliente KOVA' }}</div>
+                                    <div class="small text-muted text-truncate" title="{{ $ko->items->pluck('product.nombre')->filter()->join(', ') }}">
+                                        {{ $ko->items->sum('quantity') }} ítem(s): {{ $ko->items->map(fn ($it) => (int)$it->quantity . 'x ' . ($it->product->nombre ?? 'Plato'))->join(', ') }}
+                                    </div>
+                                </div>
+                                <div class="d-flex gap-1.5 align-items-center pt-1 border-top">
+                                    @if($mesasLibresKova->isNotEmpty())
+                                        <form action="{{ route('restaurant.orders.change-table', $ko) }}" method="POST" class="d-flex gap-1 flex-grow-1 m-0">
+                                            @csrf
+                                            <select name="table_id" class="form-select form-select-sm" required>
+                                                <option value="" disabled selected>Asignar mesa...</option>
+                                                @foreach($mesasLibresKova as $ml)
+                                                    <option value="{{ $ml->id }}">{{ $ml->name }}</option>
+                                                @endforeach
+                                            </select>
+                                            <button type="submit" class="btn btn-sm btn-success fw-semibold px-2.5 text-nowrap">Asignar</button>
+                                        </form>
+                                    @endif
+                                    <a href="{{ route('restaurant.orders.show', $ko) }}" class="btn btn-sm btn-outline-dark fw-semibold px-2.5 text-nowrap">
+                                        Abrir / Cobrar
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+    @endif
+
     {{-- Cuadrícula Compacta de Alta Densidad Táctil --}}
     <div class="row row-cols-2 row-cols-md-4 row-cols-xl-6 g-3">
         @forelse($tables as $table)
@@ -235,6 +286,9 @@
                         </div>
                     </div>
 
+                    {{-- Opciones seleccionables del plato (Proteína, Grano, Bebida) --}}
+                    <div id="openTableOptionsSection" class="border rounded-3 p-2 mb-3 bg-white d-none"></div>
+
                     {{-- Adiciones del plato seleccionado --}}
                     @if(isset($adiciones) && $adiciones->count() > 0)
                         <div id="openTableAdditionsSection" class="border rounded-3 p-2 mb-3 bg-light d-none">
@@ -360,6 +414,8 @@
 </div>
 @endif
 
+@include('restaurant.partials.dish-options-helper', ['products' => $products ?? collect()])
+
 <script>
 let openTableStagedItems = [];
 let allOpenTableOptions = [];
@@ -483,6 +539,10 @@ function onOpenTableProductChange(syncInput = true) {
             document.querySelectorAll('.open-table-add-qty').forEach(el => el.textContent = '0');
         }
     }
+
+    if (typeof window.renderDishOptionGroupsUI === 'function') {
+        window.renderDishOptionGroupsUI('openTableOptionsSection', opt ? opt.value : '', 'openTable');
+    }
 }
 
 function adjustOpenTableAddQty(id, delta) {
@@ -500,6 +560,11 @@ function addOpenTableStagedItem() {
         califitNotify('Selecciona un producto o plato para añadir a la comanda inicial.', 'warning', 'Producto Requerido');
         return;
     }
+
+    const optRes = typeof window.collectDishOptionGroupsSelection === 'function'
+        ? window.collectDishOptionGroupsSelection('openTableOptionsSection')
+        : { ok: true, optionIds: [], labels: [] };
+    if (!optRes.ok) return;
 
     const opt = sel.options[sel.selectedIndex];
     const name = opt.dataset.name || opt.text.split(' - ')[0].trim();
@@ -523,7 +588,9 @@ function addOpenTableStagedItem() {
         name: name,
         quantity: qty,
         notes: notes || null,
-        additions: adds
+        additions: adds,
+        options: optRes.optionIds,
+        optionLabels: optRes.labels
     });
 
     // Resetear formulario
@@ -533,6 +600,9 @@ function addOpenTableStagedItem() {
     document.querySelectorAll('.open-table-add-qty').forEach(el => el.textContent = '0');
     const sec = document.getElementById('openTableAdditionsSection');
     if (sec) sec.classList.add('d-none');
+    if (typeof window.clearDishOptionGroupsUI === 'function') {
+        window.clearDishOptionGroupsUI('openTableOptionsSection');
+    }
 
     renderOpenTableStagedTable();
 }
@@ -568,8 +638,12 @@ function renderOpenTableStagedTable() {
             ? item.additions.map(a => `<span class="badge bg-light text-dark border">+${escapeHtml(a.name)} (x${escapeHtml(a.quantity)})</span>`).join(' ') 
             : '<span class="text-muted small">Ninguna</span>';
         
+        const optsText = item.optionLabels && item.optionLabels.length > 0
+            ? '<div class="d-flex flex-wrap gap-1 mt-1">' + item.optionLabels.map(o => `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">${escapeHtml(o)}</span>`).join('') + '</div>'
+            : '';
+
         tr.innerHTML = `
-            <td><strong class="text-dark small">${escapeHtml(item.name)}</strong></td>
+            <td><strong class="text-dark small">${escapeHtml(item.name)}</strong>${optsText}</td>
             <td class="text-center"><span class="badge bg-dark-subtle text-dark">${escapeHtml(item.quantity)}</span></td>
             <td><small>${addsText}</small></td>
             <td><small class="text-muted">${escapeHtml(item.notes || '-')}</small></td>

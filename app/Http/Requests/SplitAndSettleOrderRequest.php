@@ -106,6 +106,8 @@ class SplitAndSettleOrderRequest extends FormRequest
             'tax_inc' => ['nullable', 'numeric', 'min:0'],
             'tip' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:255'],
+            'print_receipt' => ['nullable', 'boolean'],
+            'skip_print' => ['nullable', 'boolean'],
         ];
 
         if ($isCredit) {

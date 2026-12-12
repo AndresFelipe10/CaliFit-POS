@@ -27,6 +27,9 @@ class ProcessSaleRequest extends FormRequest
         if ($this->has('service_fee')) {
             $merge['service_fee'] = $this->normalizeCurrency($this->input('service_fee'));
         }
+        if ($this->has('packaging_fee')) {
+            $merge['packaging_fee'] = $this->normalizeCurrency($this->input('packaging_fee'));
+        }
         if ($this->has('tip')) {
             $merge['tip'] = $this->normalizeCurrency($this->input('tip'));
         }
@@ -72,10 +75,15 @@ class ProcessSaleRequest extends FormRequest
             'discount_percentage' => 'nullable|numeric|min:0|max:100',
             'discount' => 'nullable|numeric|min:0',
             'service_fee' => 'nullable|numeric|min:0',
+            'packaging_fee' => 'nullable|numeric|min:0',
+            'order_type' => 'nullable|in:retail,table,takeout,delivery',
+            'table_id' => 'nullable|integer|exists:restaurant_tables,id',
             'tax_inc' => 'nullable|numeric|min:0',
             'tip' => 'nullable|numeric|min:0',
             'delivery_fee' => 'nullable|numeric|min:0',
             'notes' => 'nullable|string|max:500',
+            'print_receipt' => 'nullable|boolean',
+            'skip_print' => 'nullable|boolean',
 
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
@@ -83,6 +91,8 @@ class ProcessSaleRequest extends FormRequest
             'items.*.additions' => 'nullable|array',
             'items.*.additions.*.addition_id' => 'required_with:items.*.additions|exists:adiciones,id',
             'items.*.additions.*.quantity' => 'required_with:items.*.additions|numeric|min:1|max:99',
+            'items.*.options' => 'nullable|array',
+            'items.*.options.*' => 'integer|exists:product_options,id',
         ];
 
         if ($isCredit) {

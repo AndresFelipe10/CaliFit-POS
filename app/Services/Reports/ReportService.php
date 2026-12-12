@@ -93,6 +93,8 @@ class ReportService
         $salesCount = (int) (clone $query)->count();
         $averageTicket = $salesCount > 0 ? round($totalRevenue / $salesCount, 2) : 0.0;
         $totalDiscounts = (float) (clone $query)->sum('discount');
+        $totalDeliveryFees = (float) (clone $query)->sum('delivery_fee');
+        $totalPackagingFees = (float) (clone $query)->sum('packaging_fee');
 
         $sales = $paginate
             ? (clone $query)->orderByDesc('created_at')->paginate(15)->withQueryString()
@@ -107,6 +109,8 @@ class ReportService
             'sales_count' => $salesCount,
             'average_ticket' => $averageTicket,
             'total_discounts' => $totalDiscounts,
+            'total_delivery_fees' => $totalDeliveryFees,
+            'total_packaging_fees' => $totalPackagingFees,
             'date_from' => $dateFrom->format('Y-m-d'),
             'date_to' => $dateTo->format('Y-m-d'),
             'start_date' => $dateFrom->format('Y-m-d'),
@@ -146,6 +150,8 @@ class ReportService
                 'Método de Pago',
                 'Subtotal',
                 'Descuento',
+                'Domicilio',
+                'Desechables',
                 'Total Facturado',
             ]);
 
@@ -159,11 +165,13 @@ class ReportService
                 $row = [
                     $sale->invoice_number,
                     $sale->created_at->format('Y-m-d H:i:s'),
-                    $sale->customer_name ?: ($sale->customer ? $sale->customer->name : 'CONSUMIDOR FINAL'),
+                    $sale->customer ? $sale->customer->name : ($sale->customer_name ?: 'CONSUMIDOR FINAL'),
                     $sale->user ? $sale->user->name : ($sale->waiter_name ?: 'N/A'),
                     $paymentMethod,
                     number_format((float) $sale->subtotal, 2, '.', ''),
                     number_format((float) $sale->discount, 2, '.', ''),
+                    number_format((float) ($sale->delivery_fee ?? 0), 2, '.', ''),
+                    number_format((float) ($sale->packaging_fee ?? 0), 2, '.', ''),
                     number_format((float) $sale->total, 2, '.', ''),
                 ];
 

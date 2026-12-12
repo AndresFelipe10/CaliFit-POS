@@ -22,9 +22,15 @@ class PosController extends Controller
     public function index(): View
     {
         $products = Product::where('activo', true)
-            ->with(['adiciones' => function ($q) {
-                $q->where('activo', true);
-            }])
+            ->with([
+                'category:id,name',
+                'adiciones' => function ($q) {
+                    $q->where('activo', true);
+                },
+                'optionGroups.options' => function ($q) {
+                    $q->where('activo', true);
+                },
+            ])
             ->orderBy('nombre')
             ->get();
 

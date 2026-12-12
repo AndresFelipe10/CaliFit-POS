@@ -57,6 +57,8 @@ class StoreSaleRequest extends FormRequest
             'delivery_fee' => ['nullable', 'numeric', 'min:0'],
             'service_fee' => ['nullable', 'numeric', 'min:0'],
             'tax_inc' => ['nullable', 'numeric', 'min:0'],
+            'print_receipt' => ['nullable', 'boolean'],
+            'skip_print' => ['nullable', 'boolean'],
         ];
     }
 

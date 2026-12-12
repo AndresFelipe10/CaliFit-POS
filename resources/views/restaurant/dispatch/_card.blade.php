@@ -22,7 +22,12 @@
     <div class="my-1 py-1 border-top border-bottom" style="font-size: 0.78rem;">
         @foreach($order->items->take(3) as $item)
             <div class="d-flex justify-content-between text-muted text-truncate">
-                <span>{{ (float)$item->quantity }}x {{ $item->product->nombre }}</span>
+                <span>
+                    {{ (float)$item->quantity }}x {{ $item->product->nombre }}
+                    @if($item->options && $item->options->count() > 0)
+                        <span class="text-dark fw-semibold">({{ $item->options->pluck('option_name')->implode(', ') }})</span>
+                    @endif
+                </span>
                 @if($item->additions && $item->additions->count() > 0)
                     <span class="text-success small">(+{{ $item->additions->count() }} adic.)</span>
                 @endif

@@ -4,23 +4,26 @@ namespace App\Services\Kitchen;
 
 use App\Models\Addition;
 use App\Models\Product;
+use App\Models\ProductOption;
 use RuntimeException;
 
 class RecipeService
 {
     /**
      * Calcula los insumos consumidos por un ítem de venta, considerando
-     * su receta base y cualquier adición con precio seleccionada.
+     * su receta base, opciones seleccionables y adiciones con precio.
      *
      * @param  Product  $product
      * @param  float    $quantity
      * @param  array    $selectedAdditionIdsWithQuantities Mapa de [adicionId => cantidad] o lista de adiciones
+     * @param  array    $selectedOptionIds Lista de IDs de opciones seleccionadas (product_options.id)
      * @return array{consolidated_ingredients: array<int, float>, breakdown: array<int, array<string, mixed>>}
      */
     public function calculateItemConsumption(
         Product $product,
         float $quantity,
-        array $selectedAdditionIdsWithQuantities = []
+        array $selectedAdditionIdsWithQuantities = [],
+        array $selectedOptionIds = []
     ): array {
         $quantity = round((float) $quantity, 3);
         $consolidated = [];
@@ -43,27 +46,70 @@ class RecipeService
             ];
         }
 
-        // 2. Platos o Preparaciones compuestas con receta
+        // 2. Platos o Preparaciones compuestas con receta y/o grupos de opciones
         $recipe = $product->activeRecipe()->with('items.ingrediente')->first()
             ?? $product->receta()->with('items.ingrediente')->first();
 
-        if ($recipe === null) {
+        $normalizedOptionIds = $this->normalizeOptionIdsInput($selectedOptionIds);
+        $hasOptionGroups = $product->optionGroups()->exists();
+
+        if ($recipe === null && ! $hasOptionGroups && empty($normalizedOptionIds)) {
             throw new RuntimeException("El plato o preparación '{$product->nombre}' (ID #{$product->id}) no tiene una receta activa configurada.");
         }
 
-        // 2.1 Calcular consumo de la receta base
-        foreach ($recipe->items as $item) {
-            $consumoBase = round((float) $item->cantidad_por_porcion * $quantity, 3);
-            $ingredienteId = (int) $item->ingrediente_id;
+        // 2.1 Calcular consumo de la receta base (si tiene ingredientes base fijos)
+        if ($recipe !== null) {
+            foreach ($recipe->items as $item) {
+                $consumoBase = round((float) $item->cantidad_por_porcion * $quantity, 3);
+                $ingredienteId = (int) $item->ingrediente_id;
 
-            $consolidated[$ingredienteId] = round(($consolidated[$ingredienteId] ?? 0.0) + $consumoBase, 3);
-            $breakdown[] = [
-                'product_id' => $ingredienteId,
-                'name' => $item->ingrediente?->nombre ?? "Insumo #{$ingredienteId}",
-                'quantity' => $consumoBase,
-                'unit' => $item->unidad ?? 'GRAMO',
-                'source' => 'RECIPE_BASE',
-            ];
+                $consolidated[$ingredienteId] = round(($consolidated[$ingredienteId] ?? 0.0) + $consumoBase, 3);
+                $breakdown[] = [
+                    'product_id' => $ingredienteId,
+                    'name' => $item->ingrediente?->nombre ?? "Insumo #{$ingredienteId}",
+                    'quantity' => $consumoBase,
+                    'unit' => $item->unidad ?? 'GRAMO',
+                    'source' => 'RECIPE_BASE',
+                ];
+            }
+        }
+
+        // 2.1b Calcular consumo de opciones seleccionadas (proteína, grano, bebida, etc.)
+        if (! empty($normalizedOptionIds)) {
+            $options = ProductOption::whereIn('id', $normalizedOptionIds)
+                ->with(['group', 'ingredients.ingrediente'])
+                ->get()
+                ->keyBy('id');
+
+            foreach ($normalizedOptionIds as $optionId) {
+                /** @var ProductOption|null $option */
+                $option = $options->get($optionId);
+
+                if ($option === null) {
+                    throw new RuntimeException("La opción con ID #{$optionId} no existe en el catálogo.");
+                }
+
+                if ($option->group && (int) $option->group->product_id !== (int) $product->id) {
+                    throw new RuntimeException("La opción '{$option->nombre}' no pertenece al producto '{$product->nombre}'.");
+                }
+
+                foreach ($option->ingredients as $optionIngredient) {
+                    $consumoOption = round((float) $optionIngredient->cantidad_por_porcion * $quantity, 3);
+                    $ingredienteId = (int) $optionIngredient->ingrediente_id;
+
+                    $consolidated[$ingredienteId] = round(($consolidated[$ingredienteId] ?? 0.0) + $consumoOption, 3);
+                    $breakdown[] = [
+                        'product_id' => $ingredienteId,
+                        'name' => $optionIngredient->ingrediente?->nombre ?? "Insumo #{$ingredienteId}",
+                        'quantity' => $consumoOption,
+                        'unit' => $optionIngredient->unidad ?? 'GRAMO',
+                        'source' => 'OPTION',
+                        'option_id' => $option->id,
+                        'option_name' => $option->nombre,
+                        'group_name' => $option->group?->nombre,
+                    ];
+                }
+            }
         }
 
         // 2.2 Normalizar y procesar adiciones seleccionadas
@@ -122,9 +168,10 @@ class RecipeService
             $productId = (int) $item['product_id'];
             $quantity = (float) $item['quantity'];
             $additions = $item['additions'] ?? [];
+            $options = $item['options'] ?? [];
 
             $product = Product::findOrFail($productId);
-            $consumption = $this->calculateItemConsumption($product, $quantity, $additions);
+            $consumption = $this->calculateItemConsumption($product, $quantity, $additions, $options);
 
             foreach ($consumption['consolidated_ingredients'] as $ingredienteId => $neededQty) {
                 $totalConsolidated[$ingredienteId] = round(
@@ -183,5 +230,32 @@ class RecipeService
         }
 
         return $normalized;
+    }
+
+    /**
+     * Normaliza IDs de opciones seleccionadas ([1, 2] o [['option_id' => 1]]).
+     *
+     * @param  array  $input
+     * @return array<int, int>
+     */
+    public function normalizeOptionIdsInput(array $input): array
+    {
+        $ids = [];
+
+        foreach ($input as $val) {
+            if (is_array($val)) {
+                $id = (int) ($val['option_id'] ?? $val['id'] ?? 0);
+                if ($id > 0) {
+                    $ids[] = $id;
+                }
+            } elseif (is_numeric($val)) {
+                $id = (int) $val;
+                if ($id > 0) {
+                    $ids[] = $id;
+                }
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 }

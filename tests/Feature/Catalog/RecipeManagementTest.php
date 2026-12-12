@@ -261,6 +261,57 @@ class RecipeManagementTest extends TestCase
         $this->assertDatabaseHas('recetas', ['producto_plato_id' => $newDish->id]);
     }
 
+    public function test_admin_can_configure_and_render_recipe_option_groups_and_pos(): void
+    {
+        $response = $this->actingAs($this->admin)->put(route('recipes.update', $this->dish), [
+            'items' => [
+                [
+                    'ingrediente_id' => $this->arroz->id,
+                    'cantidad_por_porcion' => 150,
+                ],
+            ],
+            'option_groups' => [
+                [
+                    'nombre' => 'Grano',
+                    'requerido' => '1',
+                    'options' => [
+                        [
+                            'nombre' => 'Frijoles',
+                            'precio_extra' => 0,
+                            'ingredients' => [
+                                ['ingrediente_id' => $this->frijoles->id, 'cantidad_por_porcion' => 120],
+                            ],
+                        ],
+                        [
+                            'nombre' => 'Lentejas',
+                            'precio_extra' => 1500,
+                            'ingredients' => [
+                                ['ingrediente_id' => $this->lentejas->id, 'cantidad_por_porcion' => 120],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+
+        $response->assertRedirect(route('recipes.index'));
+        $this->assertDatabaseHas('product_option_groups', [
+            'product_id' => $this->dish->id,
+            'nombre' => 'Grano',
+        ]);
+
+        $editResponse = $this->actingAs($this->admin)->get(route('recipes.edit', $this->dish));
+        $editResponse->assertOk();
+        $editResponse->assertSee('Opciones Seleccionables del Plato');
+        $editResponse->assertSee('Frijoles');
+        $editResponse->assertSee('Lentejas');
+
+        $posResponse = $this->actingAs($this->admin)->get(route('pos.index'));
+        $posResponse->assertOk();
+        $posResponse->assertSee('Almuerzo Fitness Estándar');
+        $posResponse->assertSee('Lentejas');
+    }
+
     /**
      * 1. Crear receta con ingrediente en UNIDAD + insumos en GRAMO.
      */

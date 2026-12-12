@@ -388,5 +388,27 @@ class OwaspHardeningAuditTest extends TestCase
             ],
         ], $this->admin);
     }
+
+    /**
+     * 10. Cabeceras HTTP de seguridad en web y API (incluye Permissions-Policy y no-store en API).
+     */
+    public function test_security_headers_are_present_on_web_and_api_responses(): void
+    {
+        $webRes = $this->actingAs($this->admin)->get('/dashboard');
+        $webRes->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+        $webRes->assertHeader('X-Content-Type-Options', 'nosniff');
+        $webRes->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $webRes->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+        $webRes->assertHeader('X-Permitted-Cross-Domain-Policies', 'none');
+
+        \Illuminate\Support\Facades\Config::set('services.kova.token', 'audit_kova_token_123');
+        $apiRes = $this->getJson('/api/integrations/kova/catalog', [
+            'X-Kova-Token' => 'audit_kova_token_123',
+        ]);
+        $apiRes->assertStatus(200);
+        $apiRes->assertHeader('X-Content-Type-Options', 'nosniff');
+        $apiRes->assertHeader('X-Permitted-Cross-Domain-Policies', 'none');
+        $this->assertStringContainsString('no-store', (string) $apiRes->headers->get('Cache-Control'));
+    }
 }
 

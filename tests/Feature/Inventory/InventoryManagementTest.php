@@ -240,4 +240,46 @@ class InventoryManagementTest extends TestCase
         $this->assertEquals('normal', $normal->status_stock);
         $this->assertEquals(0, $normal->sugerido_reposicion); // max(0, (500 * 1.5) - 2000) = 0
     }
+
+    public function test_inventory_movements_view_displays_outbound_in_red_with_minus_sign(): void
+    {
+        $insumo = Product::create([
+            'sku' => 'INS-SIGN-01',
+            'nombre' => 'Pechuga Signo',
+            'category_id' => $this->category->id,
+            'tipo_producto' => 'INSUMO',
+            'unidad_base' => 'GRAMO',
+            'precio_compra' => 20,
+            'precio_venta' => 0,
+            'stock' => 1000,
+            'stock_minimo' => 100,
+            'activo' => true,
+        ]);
+
+        $service = app(\App\Services\Inventory\InventoryService::class);
+        $service->registerMovement($insumo, 250, InventoryMovement::TYPE_SALIDA_VENTA, 'Venta prueba', null, $this->admin);
+        $service->registerMovement($insumo, 50, InventoryMovement::TYPE_MERMA, 'Merma prueba', null, $this->admin);
+        $service->registerMovement($insumo, -100, InventoryMovement::TYPE_AJUSTE, 'Ajuste faltante', null, $this->admin);
+        $service->registerMovement($insumo, 400, InventoryMovement::TYPE_ENTRADA_COMPRA, 'Compra prueba', null, $this->admin);
+
+        $response = $this->actingAs($this->admin)->get(route('inventory.movements'));
+        $response->assertOk();
+
+        $html = $response->getContent();
+        $this->assertStringContainsString('-250,00', $html);
+        $this->assertStringContainsString('-50,00', $html);
+        $this->assertStringContainsString('-100,00', $html);
+        $this->assertStringContainsString('+400,00', $html);
+        $this->assertStringNotContainsString('+250,00', $html);
+        $this->assertStringNotContainsString('+50,00', $html);
+        $this->assertStringContainsString('text-danger', $html);
+        $this->assertStringContainsString('text-success', $html);
+    }
+
+    public function test_inventory_create_route_redirects_cleanly_to_inventory_index(): void
+    {
+        $this->actingAs($this->admin)
+            ->get(route('inventory.create', ['product_id' => 5]))
+            ->assertRedirect(route('inventory.index', ['entry_product_id' => 5]));
+    }
 }

@@ -4,12 +4,15 @@ namespace App\Services\Restaurant;
 
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\ProductOption;
 use App\Models\RestaurantOrder;
 use App\Models\RestaurantOrderItem;
+use App\Models\RestaurantOrderItemOption;
 use App\Models\RestaurantOrderSplit;
 use App\Models\RestaurantTable;
 use App\Models\Sale;
 use App\Models\User;
+use App\Services\Kitchen\RecipeService;
 use App\Services\Sales\SaleService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Collection as SupportCollection;
@@ -39,9 +42,9 @@ class RestaurantOrderService
             ]);
         }
 
-        if (! in_array($order->status, ['open', 'in_kitchen'], true)) {
+        if (! in_array($order->status, ['open', 'in_kitchen', 'dispatched', 'delivered', 'billed'], true)) {
             throw ValidationException::withMessages([
-                'order' => 'Solo se pueden cambiar de mesa comandas activas (en estado abierta o en cocina).',
+                'order' => 'Solo se pueden asignar o cambiar de mesa comandas activas.',
             ]);
         }
 
@@ -59,7 +62,7 @@ class RestaurantOrderService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($lockedOrder->order_type !== 'table' || ! in_array($lockedOrder->status, ['open', 'in_kitchen'], true)) {
+            if ($lockedOrder->order_type !== 'table' || ! in_array($lockedOrder->status, ['open', 'in_kitchen', 'dispatched', 'delivered', 'billed'], true)) {
                 throw ValidationException::withMessages([
                     'order' => 'La comanda ya no se encuentra en un estado activo para ser transferida.',
                 ]);
@@ -225,6 +228,8 @@ class RestaurantOrderService
                     'batch_number' => $batchNumber,
                 ]);
 
+                $this->attachOptionsToOrderItem($orderItem, $product, $itemData['options'] ?? [], $quantity);
+
                 $createdItems->push($orderItem);
             }
 
@@ -232,6 +237,67 @@ class RestaurantOrderService
 
             return $createdItems;
         });
+    }
+
+    /**
+     * Adjunta opciones seleccionables con precio extra a una línea de comanda
+     * y actualiza su subtotal y notas descriptivas para cocina.
+     */
+    public function attachOptionsToOrderItem(
+        RestaurantOrderItem $orderItem,
+        Product $product,
+        array $rawOptions,
+        float $quantity
+    ): void {
+        $optionIds = app(RecipeService::class)->normalizeOptionIdsInput($rawOptions);
+        if (empty($optionIds)) {
+            return;
+        }
+
+        $options = ProductOption::whereIn('id', $optionIds)
+            ->with('group')
+            ->get()
+            ->keyBy('id');
+
+        $labels = [];
+        $extraSubtotalSum = 0.0;
+
+        foreach ($optionIds as $optionId) {
+            /** @var ProductOption|null $option */
+            $option = $options->get($optionId);
+            if (! $option) {
+                continue;
+            }
+            if ($option->group && (int) $option->group->product_id !== (int) $product->id) {
+                throw new InvalidArgumentException("La opción '{$option->nombre}' no pertenece al producto '{$product->nombre}'.");
+            }
+
+            $extraPrice = round((float) $option->precio_extra, 2);
+            $optSubtotal = round($extraPrice * $quantity, 2);
+            $extraSubtotalSum += $optSubtotal;
+
+            RestaurantOrderItemOption::create([
+                'order_item_id' => $orderItem->id,
+                'option_id' => $option->id,
+                'group_name' => $option->group?->nombre ?? 'Opción',
+                'option_name' => $option->nombre,
+                'extra_price' => $extraPrice,
+                'quantity' => $quantity,
+                'subtotal' => $optSubtotal,
+            ]);
+
+            $labels[] = $option->nombre;
+        }
+
+        if (! empty($labels) || $extraSubtotalSum > 0) {
+            $orderItem->subtotal = round((float) $orderItem->subtotal + $extraSubtotalSum, 2);
+            $summary = implode(' · ', $labels);
+            if ($summary !== '') {
+                $existingNotes = trim((string) ($orderItem->notes ?? ''));
+                $orderItem->notes = $existingNotes !== '' ? "{$summary} | {$existingNotes}" : $summary;
+            }
+            $orderItem->save();
+        }
     }
 
     /**
@@ -608,7 +674,7 @@ class RestaurantOrderService
 
             $activeItems = $lockedOrder->items()
                 ->where('status', '!=', 'cancelled')
-                ->with(['additions', 'product'])
+                ->with(['additions', 'options', 'product'])
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
@@ -643,6 +709,7 @@ class RestaurantOrderService
                     'product_id' => $item->product_id,
                     'quantity' => $qty,
                     'additions' => $resolvedAdditions,
+                    'options' => $item->options->pluck('option_id')->filter()->values()->all(),
                     'notes' => "Fracción parte {$shareNumber}/{$totalShares}" . ($item->notes ? ": {$item->notes}" : ''),
                 ];
             }
@@ -681,6 +748,8 @@ class RestaurantOrderService
                 'override_total' => $split->amount,
                 'payments' => $payments,
                 'close_restaurant_order' => $isLastShare,
+                'print_receipt' => $paymentData['print_receipt'] ?? true,
+                'skip_print' => (bool) ($paymentData['skip_print'] ?? (array_key_exists('print_receipt', $paymentData) && ! filter_var($paymentData['print_receipt'], FILTER_VALIDATE_BOOLEAN))),
             ];
 
             $sale = $this->saleService->processSale($salePayload, $seller);
@@ -1030,7 +1099,7 @@ class RestaurantOrderService
                 ->whereIn('id', $requestedItemIds)
                 ->where('status', '!=', 'cancelled')
                 ->where('is_paid', false)
-                ->with(['additions.addition', 'product'])
+                ->with(['additions.addition', 'options', 'product'])
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get()
@@ -1116,6 +1185,7 @@ class RestaurantOrderService
                     'product_id' => $item->product_id,
                     'quantity' => $qtyToPay,
                     'additions' => $addsPayload,
+                    'options' => $item->options->pluck('option_id')->filter()->values()->all(),
                     'notes' => $item->notes,
                 ];
 
@@ -1184,6 +1254,8 @@ class RestaurantOrderService
                 'credit_due_date' => $paymentData['credit_due_date'] ?? null,
                 'payments' => $isCredit ? [] : ($paymentData['payments'] ?? []),
                 'close_restaurant_order' => $isLastPayment,
+                'print_receipt' => $paymentData['print_receipt'] ?? true,
+                'skip_print' => (bool) ($paymentData['skip_print'] ?? (array_key_exists('print_receipt', $paymentData) && ! filter_var($paymentData['print_receipt'], FILTER_VALIDATE_BOOLEAN))),
             ];
 
             // 1. Procesar venta atómica (descuenta inventario bajo lockForUpdate)
@@ -1298,6 +1370,24 @@ class RestaurantOrderService
                 throw new InvalidArgumentException("No se puede liquidar la comanda {$lockedOrder->order_number} porque se encuentra cancelada.");
             }
 
+            // Si el cajero indicó o reasignó la mesa al momento de facturar (p. ej. pedidos KOVA por nombre), asociarla antes de emitir la factura
+            if (! empty($saleData['table_id']) && $lockedOrder->order_type === 'table') {
+                $assignTable = RestaurantTable::where('id', (int) $saleData['table_id'])->lockForUpdate()->first();
+                if ($assignTable && (int) $lockedOrder->table_id !== (int) $assignTable->id) {
+                    if ($lockedOrder->table_id) {
+                        $oldTbl = RestaurantTable::where('id', $lockedOrder->table_id)->lockForUpdate()->first();
+                        $otherActive = $oldTbl
+                            ? RestaurantOrder::where('table_id', $oldTbl->id)->where('id', '!=', $lockedOrder->id)->whereIn('status', RestaurantOrder::ACTIVE_STATUSES)->exists()
+                            : false;
+                        if ($oldTbl && ! $otherActive) {
+                            $oldTbl->update(['status' => 'available']);
+                        }
+                    }
+                    $lockedOrder->update(['table_id' => $assignTable->id]);
+                    $lockedOrder = RestaurantOrder::where('id', $lockedOrder->id)->lockForUpdate()->firstOrFail();
+                }
+            }
+
             // Obtener exclusivamente los ítems pendientes de pago si la comanda tiene ítems registrados
             $hasOrderItems = $lockedOrder->items()->count() > 0;
             $unpaidItems = collect();
@@ -1306,7 +1396,7 @@ class RestaurantOrderService
                 $unpaidItems = $lockedOrder->items()
                     ->where('is_paid', false)
                     ->where('status', '!=', 'cancelled')
-                    ->with(['additions', 'product'])
+                    ->with(['additions', 'options', 'product'])
                     ->orderBy('id')
                     ->lockForUpdate()
                     ->get();
@@ -1344,6 +1434,7 @@ class RestaurantOrderService
                         'product_id' => $item->product_id,
                         'quantity' => $pendingQty,
                         'additions' => $adds,
+                        'options' => $item->options->pluck('option_id')->filter()->values()->all(),
                         'notes' => $item->notes,
                     ];
                 }
@@ -1376,6 +1467,8 @@ class RestaurantOrderService
                 'credit_due_date' => $saleData['credit_due_date'] ?? null,
                 'payments' => $saleData['payments'] ?? [],
                 'close_restaurant_order' => true,
+                'print_receipt' => $saleData['print_receipt'] ?? true,
+                'skip_print' => (bool) ($saleData['skip_print'] ?? (array_key_exists('print_receipt', $saleData) && ! filter_var($saleData['print_receipt'], FILTER_VALIDATE_BOOLEAN))),
             ];
 
             // Procesar la venta atómica con deducción de stock exclusiva para los ítems no pagados

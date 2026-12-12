@@ -236,6 +236,14 @@
                                   placeholder="Notas u observaciones adicionales...">{{ old('notes') }}</textarea>
                     </div>
 
+                    <div class="form-check form-switch d-flex align-items-center justify-content-between p-2.5 mb-3 rounded-3 bg-white border">
+                        <label class="form-check-label small fw-bold text-dark mb-0 cursor-pointer" for="salesCreatePrintSwitch">
+                            <i class="bi bi-printer text-success me-1"></i>Imprimir factura / ticket
+                        </label>
+                        <input type="hidden" name="print_receipt" value="0">
+                        <input class="form-check-input ms-2" type="checkbox" name="print_receipt" value="1" id="salesCreatePrintSwitch" checked style="width: 2.3em; height: 1.25em; cursor: pointer;">
+                    </div>
+
                     <button type="submit" class="btn btn-califit w-100 rounded-pill py-3 fw-bold shadow-sm d-flex justify-content-center align-items-center gap-2" style="min-height: 50px;" id="btnSubmitSale" disabled>
                         <i class="bi bi-check2-circle fs-5"></i>
                         <span class="fs-6">Registrar Venta</span>

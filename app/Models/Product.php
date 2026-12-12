@@ -8,12 +8,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
 
 class Product extends Model
 {
     use HasFactory;
 
     protected $table = 'products';
+
+    protected $appends = [
+        'requires_disposable_packaging',
+    ];
 
     protected $fillable = [
         'sku',
@@ -27,6 +32,7 @@ class Product extends Model
         'precio_compra',
         'precio_venta',
         'activo',
+        'requiere_desechable',
     ];
 
     protected function casts(): array
@@ -37,7 +43,41 @@ class Product extends Model
             'precio_compra' => 'decimal:2',
             'precio_venta' => 'decimal:2',
             'activo' => 'boolean',
+            'requiere_desechable' => 'boolean',
         ];
+    }
+
+    /**
+     * Determina si el producto cobra empaque desechable ($2.000) cuando es para llevar/domicilio.
+     * Comida (PLATO/PREPARACION) y bebidas en categoría Batidos sí cobran; aguas y suplementos sellados no.
+     */
+    public function requiresDisposablePackaging(): bool
+    {
+        if ($this->requiere_desechable !== null) {
+            return (bool) $this->requiere_desechable;
+        }
+
+        $cat = Str::lower(Str::ascii((string) ($this->relationLoaded('category') ? $this->category?->name : ($this->category()->value('name') ?? ''))));
+        $nom = Str::lower(Str::ascii((string) ($this->nombre ?? '')));
+
+        if (preg_match('/\b(agua|aguas)\b/', $cat . ' ' . $nom)) {
+            return false;
+        }
+
+        if ($this->tipo_producto === 'INSUMO') {
+            return false;
+        }
+
+        if ($this->tipo_producto === 'SUPLEMENTO') {
+            return str_contains($cat, 'batido') || str_contains($nom, 'batido');
+        }
+
+        return in_array($this->tipo_producto, ['PLATO', 'PREPARACION'], true) || str_contains($cat, 'batido');
+    }
+
+    public function getRequiresDisposablePackagingAttribute(): bool
+    {
+        return $this->requiresDisposablePackaging();
     }
 
     public function isDish(): bool
@@ -136,6 +176,13 @@ class Product extends Model
     public function activeRecipe(): HasOne
     {
         return $this->hasOne(Recipe::class, 'producto_plato_id')->where('activa', true);
+    }
+
+    public function optionGroups(): HasMany
+    {
+        return $this->hasMany(ProductOptionGroup::class, 'product_id')
+            ->orderBy('orden')
+            ->orderBy('id');
     }
 
     public function adiciones(): BelongsToMany

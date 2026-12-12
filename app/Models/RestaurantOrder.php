@@ -26,6 +26,7 @@ class RestaurantOrder extends Model
         'table_id',
         'user_id',
         'order_number',
+        'external_reference',
         'order_type',
         'status',
         'guest_count',
@@ -35,6 +36,7 @@ class RestaurantOrder extends Model
         'delivery_address',
         'waiter_name',
         'delivery_fee',
+        'packaging_fee',
         'subtotal',
         'tip',
         'total',
@@ -53,6 +55,7 @@ class RestaurantOrder extends Model
         return [
             'guest_count' => 'integer',
             'delivery_fee' => 'decimal:2',
+            'packaging_fee' => 'decimal:2',
             'subtotal' => 'decimal:2',
             'tip' => 'decimal:2',
             'total' => 'decimal:2',
