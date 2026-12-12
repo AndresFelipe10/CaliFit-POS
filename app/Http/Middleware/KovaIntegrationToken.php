@@ -14,7 +14,7 @@ class KovaIntegrationToken
             return response()->json([
                 'ok'      => false,
                 'message' => 'La integración KOVA está desactivada en este servidor.',
-            ], 503);
+            ], 403);
         }
 
         $configuredToken = (string) config('services.kova.token');

@@ -418,4 +418,69 @@ class KovaIntegrationTest extends TestCase
             'X-Kova-Empresa-Id' => '16',
         ])->assertStatus(200)->assertJsonPath('ok', true);
     }
+
+    public function test_endpoints_return_403_json_when_kova_integration_is_disabled(): void
+    {
+        Config::set('services.kova.enabled', false);
+
+        $this->getJson('/api/integrations/kova/catalog', [
+            'X-Kova-Token' => $this->validToken,
+        ])->assertStatus(403)->assertJsonPath('ok', false);
+    }
+
+    public function test_missing_system_user_email_logs_warning_and_falls_back_cleanly(): void
+    {
+        Config::set('services.kova.system_user_email', 'inexistente@califit.local');
+        \Illuminate\Support\Facades\Log::spy();
+
+        $res = $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'DOM-FALLBACK-USER',
+            'order_type' => 'delivery',
+            'items' => [
+                ['sku' => 'PLATO-FIT-01', 'nombre' => 'Plato Fit Pollo', 'cantidad' => 1],
+            ],
+        ], ['X-Kova-Token' => $this->validToken]);
+
+        $res->assertStatus(201)->assertJsonPath('ok', true);
+        \Illuminate\Support\Facades\Log::shouldHaveReceived('warning')
+            ->withArgs(fn (string $msg) => str_contains($msg, 'KOVA_SYSTEM_USER_EMAIL'))
+            ->atLeast()->once();
+    }
+
+    public function test_kova_table_order_prints_kitchen_comanda_without_deducting_stock_until_pos_settle(): void
+    {
+        $mesa = \App\Models\RestaurantTable::create([
+            'name' => 'Mesa 1',
+            'number' => 1,
+            'capacity' => 4,
+            'status' => 'available',
+            'is_active' => true,
+        ]);
+
+        $headers = ['X-Kova-Token' => $this->validToken];
+        $res = $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'MESA-KOVA-01',
+            'order_type' => 'table',
+            'table_id' => $mesa->id,
+            'customer_name' => 'Juan Kova',
+            'items' => [
+                ['sku' => 'PLATO-FIT-01', 'nombre' => 'Plato Fit Pollo', 'cantidad' => 1],
+            ],
+        ], $headers);
+
+        $res->assertStatus(201)
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('mode', 'table')
+            ->assertJsonPath('inventory_deducted', false);
+
+        // Stock NO se descuenta todavía (sigue en 1000g)
+        $this->assertEquals(1000.0, (float) $this->pollo->fresh()->stock);
+        // Comanda de cocina encolada en print_jobs
+        $this->assertEquals(1, PrintJob::where('tipo', 'comanda')->count());
+        // Estado consultable vía endpoint /status
+        $this->getJson('/api/integrations/kova/orders/MESA-KOVA-01/status', $headers)
+            ->assertStatus(200)
+            ->assertJsonPath('mode', 'table')
+            ->assertJsonPath('table_id', $mesa->id);
+    }
 }

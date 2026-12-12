@@ -30,10 +30,15 @@ Este sistema NO utiliza multi-tenancy. No existe columna `business_id` ni tabla 
 | `expenses` | Facturas de compra y gastos operativos |
 | `inventory_movements` | Trazabilidad de movimientos de stock con tipos de operación |
 | `restaurant_tables` | Catálogo y estado de mesas de salón |
-| `restaurant_orders` | Comandas y pedidos (salón/domicilio/para llevar) |
+| `restaurant_orders` | Comandas y pedidos (salón/domicilio/para llevar/KOVA) |
 | `restaurant_order_items` | Platos y productos por tanda de comanda (con tracking `paid_quantity`) |
 | `restaurant_order_item_additions` | Adiciones vinculadas a ítems de comanda (con tracking `paid_quantity`) |
+| `restaurant_order_item_options` | Opciones armables seleccionadas por ítem de comanda |
 | `restaurant_order_splits` | Trazabilidad de divisiones de cuenta y despachos parciales a crédito |
+| `product_option_groups` | Grupos de opciones armables por plato (Proteína, Grano, Bebida) |
+| `product_options` | Opciones individuales dentro de cada grupo con `precio_extra` |
+| `product_option_ingredients` | Sub-recetas de insumos/ingredientes descontados por cada opción |
+| `sale_detail_options` | Snapshot inmutable de opciones e ingredientes cobrados en cada venta |
 
 ---
 
@@ -158,10 +163,12 @@ Este sistema NO utiliza multi-tenancy. No existe columna `business_id` ni tabla 
 | `customer_name` | VARCHAR(150) | Snapshot inmutable del comprador |
 | `customer_document` | VARCHAR(30) NULLABLE | Snapshot inmutable del documento (opcional cuando el cliente registrado no tiene documento) |
 | `invoice_number` | VARCHAR(30) UNIQUE | Consecutivo (`FAC-000001`) |
+| `external_reference` | VARCHAR(80) UNIQUE NULLABLE | Referencia externa idempotente (integración KOVA) |
 | `restaurant_order_id` | FK restaurant_orders NULLABLE | Comanda asociada |
 | `order_type` | ENUM('retail', 'table', 'delivery', 'takeout') NULLABLE | Canal de venta |
 | `delivery_fee` | DECIMAL(12,2) DEFAULT 0.00 | Flete de envío (CHECK ≥ 0) |
 | `service_fee` | DECIMAL(12,2) DEFAULT 0.00 | Propina voluntaria (CHECK ≥ 0) |
+| `packaging_fee` | DECIMAL(12,2) DEFAULT 0.00 | Cargo por desechables / empaque |
 | `tax_inc` | DECIMAL(12,2) DEFAULT 0.00 | INC 8% (CHECK ≥ 0) |
 | `subtotal` | DECIMAL(12,2) | Suma de líneas |
 | `discount` | DECIMAL(12,2) DEFAULT 0.00 | Descuento en pesos |
@@ -249,11 +256,13 @@ Este sistema NO utiliza multi-tenancy. No existe columna `business_id` ni tabla 
 | `user_id` | FK users | Mesero/cajero |
 | `sale_id` | FK sales NULLABLE | Venta tras liquidación |
 | `order_number` | VARCHAR(30) UNIQUE | Consecutivo (`ORD-XXXX`) |
+| `external_reference` | VARCHAR(80) UNIQUE NULLABLE | Referencia externa idempotente de pedidos KOVA en mesa |
 | `order_type` | ENUM('table', 'delivery', 'takeout') DEFAULT 'table' | Tipo de pedido |
 | `status` | ENUM('open', 'in_kitchen', 'dispatched', 'delivered', 'billed', 'closed', 'cancelled') DEFAULT 'open' | Estado |
 | `customer_id` | FK customers NULLABLE | Cliente asociado |
 | `customer_name` | VARCHAR(150) NULLABLE | Nombre del cliente |
 | `delivery_fee` | DECIMAL(12,2) DEFAULT 0.00 | Flete (CHECK ≥ 0) |
+| `packaging_fee` | DECIMAL(12,2) DEFAULT 0.00 | Cargo por desechables / empaque |
 | `guest_count` | INT UNSIGNED NULLABLE | Comensales (CHECK 1-99) |
 | `subtotal` | DECIMAL(12,2) | Subtotal |
 | `total` | DECIMAL(12,2) | Total |

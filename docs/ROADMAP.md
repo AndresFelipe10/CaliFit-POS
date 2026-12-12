@@ -170,7 +170,7 @@ Fases en orden de desarrollo. Ninguna fase comienza sin que la anterior tenga su
   - **Módulo de Asistente IA Financiero y Operativo:** Integración opcional con Gemini 2.5 Flash / Flash Lite, memoria contextual en base de datos (`ai_messages`), 100% en español colombiano, consultas parametrizadas de solo lectura, protección anti prompt-injection y fallback offline resiliente sin interrupción operativa.
   - **Normalización Monetaria y Regional:** Valores monetarios en formato oficial colombiano `$ COP` con separador de miles por punto (`.`) y sin decimales. Zona horaria canónica `America/Bogota` (UTC-5).
   - **Documentación Maestra Consolidada:** Manuales operativos y técnicos sellados en `README.md`, `docs/PLAN_PROYECTO.md`, `docs/ARQUITECTURA.md`, `docs/BASE_DATOS.md`, `docs/SEGURIDAD.md`, `docs/MODULO_IA.md`, `docs/DECISIONES_TECNICAS.md` y `docs/MANUAL_USUARIO.md`.
-  - **Certificación Automatizada de Cold Start:** Puesta en marcha en frío verificada (`migrate:fresh --seed`, `optimize:clear`) y suite completa de pruebas ejecutada con 169 tests y 1.340 aserciones pasando al 100% en verde con cero fallos y cero regresiones.
+  - **Certificación Automatizada de Cold Start e Integración KOVA:** Puesta en marcha en frío verificada (`migrate:fresh --seed`, `optimize:clear`), integración de KOVA Domicilios (`/api/integrations/kova/*`) con grupos de opciones armables y desglose de `packaging_fee`/`delivery_fee`, y suite completa ejecutada con 224 tests y 1.815 aserciones pasando al 100% en verde con cero fallos y cero regresiones.
 - **Tests que certifican:**
   - Suite integral del sistema: 169 tests unitarios y de integración (1.340 assertions).
   - `Tests\Feature\Http\SalePrintControllerTest` (15 tests, 137 assertions).

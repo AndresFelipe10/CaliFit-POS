@@ -470,9 +470,28 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const select = tr.querySelector('.opt-ing-select');
         const badge = tr.querySelector('.opt-unit-badge');
+        const qtyInput = tr.querySelector('.opt-ing-qty');
         const syncUnit = () => {
             const opt = select.options[select.selectedIndex];
-            badge.textContent = (opt && opt.dataset.unit) ? opt.dataset.unit : 'GRAMO';
+            const unit = (opt && opt.dataset.unit) ? opt.dataset.unit : 'GRAMO';
+            badge.textContent = unit;
+            if (qtyInput) {
+                if (unit === 'UNIDAD') {
+                    qtyInput.min = '1';
+                    qtyInput.step = '1';
+                    qtyInput.placeholder = '1';
+                    if (qtyInput.value !== '') {
+                        const parsed = parseFloat(qtyInput.value);
+                        if (!Number.isNaN(parsed)) {
+                            qtyInput.value = String(Math.max(1, Math.round(parsed)));
+                        }
+                    }
+                } else {
+                    qtyInput.min = '0.01';
+                    qtyInput.step = '0.01';
+                    qtyInput.placeholder = '0.00';
+                }
+            }
         };
         select.addEventListener('change', syncUnit);
         syncUnit();

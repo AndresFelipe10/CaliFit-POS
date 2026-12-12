@@ -136,15 +136,41 @@ class UpdateRecipeRequest extends FormRequest
                         $seenOptIngs = [];
                         foreach (($opt['ingredients'] ?? []) as $iIdx => $optIng) {
                             $prodId = $optIng['ingrediente_id'] ?? null;
+                            $rawQty = $optIng['cantidad_por_porcion'] ?? null;
+                            $qty = (float) $rawQty;
+
                             if (! $prodId || ! isset($products[$prodId])) {
                                 continue;
                             }
+
+                            $product = $products[$prodId];
+
                             if (in_array((int) $prodId, $seenOptIngs, true)) {
                                 $validator->errors()->add("option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.ingrediente_id", "No repita el mismo insumo dentro de la misma opción '{$opt['nombre']}'.");
                             }
                             $seenOptIngs[] = (int) $prodId;
-                            if ($products[$prodId]->tipo_producto !== 'INSUMO') {
-                                $validator->errors()->add("option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.ingrediente_id", "El producto '{$products[$prodId]->nombre}' no es de tipo INSUMO.");
+
+                            if ($product->tipo_producto === 'PLATO') {
+                                $validator->errors()->add(
+                                    "option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.ingrediente_id",
+                                    "El producto '{$product->nombre}' es un plato de carta y no puede ser utilizado como ingrediente de una opción."
+                                );
+                            }
+
+                            if ($product->unidad_base === 'UNIDAD') {
+                                if (! is_numeric($rawQty) || $qty < 1 || floor($qty) != $qty) {
+                                    $validator->errors()->add(
+                                        "option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.cantidad_por_porcion",
+                                        "El ingrediente '{$product->nombre}' se maneja por UNIDAD y requiere una cantidad entera mínima de 1."
+                                    );
+                                }
+                            } elseif (in_array($product->unidad_base, ['GRAMO', 'MILILITRO'], true)) {
+                                if (! is_numeric($rawQty) || $qty < 0.01) {
+                                    $validator->errors()->add(
+                                        "option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.cantidad_por_porcion",
+                                        "El ingrediente '{$product->nombre}' requiere una cantidad mínima de 0.01 {$product->unidad_base}."
+                                    );
+                                }
                             }
                         }
                     }

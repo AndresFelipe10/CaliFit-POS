@@ -536,7 +536,17 @@ class KovaIntegrationController extends Controller
         $table = $res['table'];
         $batchNumber = (int) $res['batchNumber'];
 
-        $printJob = $printQueueService->enqueueKitchenTicket($order, $batchNumber, false);
+        $printJob = null;
+        try {
+            $printJob = $printQueueService->enqueueKitchenTicket($order, $batchNumber, false);
+        } catch (\Throwable $e) {
+            Log::warning('[KovaIntegration] No se pudo encolar comanda de cocina para pedido en mesa (orden registrada sin bloqueo)', [
+                'external_reference'  => $externalRef,
+                'restaurant_order_id' => $order->id,
+                'exception'           => get_class($e),
+                'message'             => $e->getMessage(),
+            ]);
+        }
 
         return response()->json([
             'ok'                   => true,
@@ -739,6 +749,10 @@ class KovaIntegrationController extends Controller
             if ($u) {
                 return $u;
             }
+
+            Log::warning('[KovaIntegration] KOVA_SYSTEM_USER_EMAIL no encontrado o inactivo en users; aplicando fallback a usuario administrador activo.', [
+                'configured_email' => $configuredEmail,
+            ]);
         }
 
         $adminRoleId = Role::where('slug', Role::ROLE_ADMIN)->value('id');
@@ -749,7 +763,14 @@ class KovaIntegrationController extends Controller
             }
         }
 
-        return User::where('is_active', true)->orderBy('id')->first();
+        $fallbackUser = User::where('is_active', true)->orderBy('id')->first();
+        if (! $fallbackUser) {
+            Log::error('[KovaIntegration] No existe ningún usuario activo en users para ejecutar operaciones de integración KOVA.', [
+                'configured_email' => $configuredEmail !== '' ? $configuredEmail : null,
+            ]);
+        }
+
+        return $fallbackUser;
     }
 
     protected function findProductMatch($products, string $sku, string $nombre): ?Product
