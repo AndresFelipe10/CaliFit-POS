@@ -50,10 +50,11 @@ class KovaIntegrationController extends Controller
                 'stock'               => (float) $p->stock,
                 'precio_venta'        => (float) $p->precio_venta,
                 'option_groups'       => $p->optionGroups->map(fn ($g) => [
-                    'id'        => $g->id,
-                    'nombre'    => $g->nombre,
-                    'requerido' => (bool) $g->requerido,
-                    'options'   => $g->options->map(fn ($o) => [
+                    'id'                => $g->id,
+                    'nombre'            => $g->nombre,
+                    'requerido'         => (bool) $g->requerido,
+                    'replaces_group_id' => $g->replaces_group_id ? (int) $g->replaces_group_id : null,
+                    'options'           => $g->options->map(fn ($o) => [
                         'id'           => $o->id,
                         'nombre'       => $o->nombre,
                         'precio_extra' => (float) $o->precio_extra,

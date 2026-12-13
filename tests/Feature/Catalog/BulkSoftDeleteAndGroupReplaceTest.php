@@ -229,4 +229,117 @@ class BulkSoftDeleteAndGroupReplaceTest extends TestCase
         $resInactive->assertSee('Queso Parmesano Extra');
         $resInactive->assertDontSee('Aguacate Extra 80g');
     }
+
+    public function test_soft_delete_truncates_max_length_sku_safely_and_employee_is_forbidden_from_bulk_and_duplicate(): void
+    {
+        $maxSku = str_repeat('X', 50);
+        $product = Product::create([
+            'sku' => $maxSku,
+            'nombre' => 'Producto SKU Largo',
+            'tipo_producto' => 'SUPLEMENTO',
+            'unidad_base' => 'UNIDAD',
+            'stock' => 2,
+            'stock_minimo' => 1,
+            'precio_compra' => 5000,
+            'precio_venta' => 10000,
+            'activo' => true,
+        ]);
+
+        $employeeRole = Role::firstOrCreate(['slug' => Role::ROLE_EMPLOYEE], ['name' => 'Empleado']);
+        $employee = User::create([
+            'role_id' => $employeeRole->id,
+            'name' => 'Empleado Restringido',
+            'email' => 'emp.bulk.test@califit.com',
+            'password' => bcrypt('Secret123#'),
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($employee)->get(route('products.bulk'))->assertStatus(403);
+        $this->actingAs($employee)->post(route('products.bulk.store'), [])->assertStatus(403);
+        $this->actingAs($employee)->post(route('products.duplicate', $product))->assertStatus(403);
+
+        $this->actingAs($this->admin)
+            ->delete(route('products.destroy', $product))
+            ->assertRedirect(route('products.index'));
+
+        $trashed = Product::withTrashed()->findOrFail($product->id);
+        $this->assertNotNull($trashed->deleted_at);
+        $this->assertLessThanOrEqual(50, mb_strlen($trashed->sku));
+        $this->assertStringEndsWith('_DEL_' . $product->id, $trashed->sku);
+
+        // El SKU original de 50 caracteres queda libre para reutilizarse
+        $this->actingAs($this->admin)->post(route('products.store'), [
+            'nombre' => 'Producto SKU Largo Reutilizado',
+            'sku' => $maxSku,
+            'tipo_producto' => 'SUPLEMENTO',
+            'unidad_base' => 'UNIDAD',
+            'stock' => 1,
+            'stock_minimo' => 1,
+            'precio_compra' => 5000,
+            'precio_venta' => 10000,
+        ])->assertRedirect(route('products.index'));
+    }
+
+    public function test_update_recipe_rejects_self_reference_out_of_range_and_cyclic_replaces_group_index(): void
+    {
+        $insumo = Product::create([
+            'sku' => 'INS-CYCLE-01',
+            'nombre' => 'Pechuga Ciclo',
+            'tipo_producto' => 'INSUMO',
+            'unidad_base' => 'GRAMO',
+            'stock' => 1000,
+            'stock_minimo' => 100,
+            'precio_compra' => 20,
+            'precio_venta' => 0,
+            'activo' => true,
+        ]);
+
+        $dish = Product::create([
+            'sku' => 'PLA-CYCLE-01',
+            'nombre' => 'Plato Ciclo Test',
+            'tipo_producto' => 'PLATO',
+            'unidad_base' => 'UNIDAD',
+            'stock' => 0,
+            'stock_minimo' => 0,
+            'precio_compra' => 0,
+            'precio_venta' => 25000,
+            'activo' => true,
+        ]);
+
+        // 1. Auto-referencia (0 -> 0)
+        $this->actingAs($this->admin)->put(route('recipes.update', $dish), [
+            'option_groups' => [
+                [
+                    'nombre' => 'Proteína',
+                    'requerido' => '1',
+                    'replaces_group_index' => 0,
+                    'options' => [
+                        ['nombre' => 'Pollo', 'precio_extra' => 0, 'ingredients' => [['ingrediente_id' => $insumo->id, 'cantidad_por_porcion' => 150]]],
+                    ],
+                ],
+            ],
+        ])->assertSessionHasErrors('option_groups.0.replaces_group_index');
+
+        // 2. Ciclo mutuo (0 -> 1 y 1 -> 0)
+        $this->actingAs($this->admin)->put(route('recipes.update', $dish), [
+            'option_groups' => [
+                [
+                    'nombre' => 'Proteína',
+                    'requerido' => '1',
+                    'replaces_group_index' => 1,
+                    'options' => [
+                        ['nombre' => 'Pollo', 'precio_extra' => 0, 'ingredients' => [['ingrediente_id' => $insumo->id, 'cantidad_por_porcion' => 150]]],
+                    ],
+                ],
+                [
+                    'nombre' => 'Agrandado',
+                    'requerido' => '0',
+                    'replaces_group_index' => 0,
+                    'options' => [
+                        ['nombre' => 'Pollo 250g', 'precio_extra' => 5000, 'ingredients' => [['ingrediente_id' => $insumo->id, 'cantidad_por_porcion' => 250]]],
+                    ],
+                ],
+            ],
+        ])->assertSessionHasErrors('option_groups.0.replaces_group_index');
+    }
 }

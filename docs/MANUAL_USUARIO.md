@@ -118,9 +118,9 @@ Si tu negocio tiene habilitado el perfil de **Restaurante**, dispondrás de mód
    - **Descuentos**: Ingresa el porcentaje de descuento si aplica.
    - **Flete de Domicilio**: Se adiciona automáticamente al total en órdenes de tipo delivery.
    - **Pasarela de Pagos Mixtos**: Puedes dividir la cuenta entre 1 y 5 líneas de pago (Efectivo, Nequi/Transferencia, Tarjeta o Datafono). Para el efectivo dispones de atajos rápidos ($20.000, $50.000, $100.000, Exacto) y cálculo automático del cambio/vuelto.
-3. Al hacer clic en **"Confirmar Pago y Generar Factura"**:
-   - Se crea la factura legal consecutiva inmutable (`VTA-YYYYMM-XXXX`).
-   - Se descuentan automáticamente los insumos e ingredientes del inventario de acuerdo con las recetas de cada plato.
+3. Al momento de finalizar la venta dispones de dos botones claros: **"Imprimir Factura"** (genera y envía la tirilla térmica de 80 mm) o **"Cerrar Venta (Sin Factura)"** (cierra la transacción sin emitir comprobante físico; las comandas de cocina siempre se imprimen). En ambos casos:
+   - Se crea la factura legal consecutiva inmutable (`VTA-YYYYMM-XXXX` / `FAC-XXXXXX`).
+   - Se descuentan automáticamente los insumos e ingredientes del inventario según la receta base, opciones seleccionadas (respetando grupos reemplazables como *Agrandado*) y adiciones.
    - La comanda se cierra (`closed`) y la mesa se libera automáticamente a **LIBRE (`available`)**.
 4. **División de Cuenta por Platos (Unitaria y con Venta a Crédito / Fiado)**:
    - Si en una mesa se pidieron varias unidades de un mismo plato (ej. 3 ejecutivos), el modal **"División de Cuenta por Platos"** desagrega automáticamente cada unidad (`Unidad 1 de 3`, `Unidad 2 de 3`, `Unidad 3 de 3`). Basta con **tocar cualquier parte de la fila/tarjeta** (en móvil o escritorio) para seleccionarla y cobrar o emitir **Pre-cuenta Parcial**.
