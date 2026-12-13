@@ -23,6 +23,7 @@ class UpdateRecipeRequest extends FormRequest
             'option_groups' => ['nullable', 'array'],
             'option_groups.*.nombre' => ['required', 'string', 'max:100'],
             'option_groups.*.requerido' => ['nullable', 'boolean'],
+            'option_groups.*.replaces_group_index' => ['nullable', 'integer', 'min:0'],
             'option_groups.*.options' => ['required', 'array', 'min:1'],
             'option_groups.*.options.*.nombre' => ['required', 'string', 'max:120'],
             'option_groups.*.options.*.precio_extra' => ['nullable', 'numeric', 'min:0'],
@@ -90,12 +91,18 @@ class UpdateRecipeRequest extends FormRequest
                     }
 
                     $product = $products[$prodId];
+                    $targetDish = $this->route('product');
 
-                    // 1. Rechazo estricto de PLATO como ingrediente
+                    // 1. Rechazo estricto de PLATO como ingrediente o autoreferencia circular
                     if ($product->tipo_producto === 'PLATO') {
                         $validator->errors()->add(
                             "items.{$index}.ingrediente_id",
                             "El producto '{$product->nombre}' es un plato de carta y no puede ser utilizado como ingrediente de una receta."
+                        );
+                    } elseif ($targetDish && (int) $product->id === (int) $targetDish->id) {
+                        $validator->errors()->add(
+                            "items.{$index}.ingrediente_id",
+                            "El producto '{$product->nombre}' no puede utilizarse a sí mismo como ingrediente."
                         );
                     }
 
@@ -150,10 +157,11 @@ class UpdateRecipeRequest extends FormRequest
                             }
                             $seenOptIngs[] = (int) $prodId;
 
-                            if ($product->tipo_producto === 'PLATO') {
+                            $targetDish = $this->route('product');
+                            if ($product->tipo_producto === 'PLATO' || ($targetDish && (int) $product->id === (int) $targetDish->id)) {
                                 $validator->errors()->add(
                                     "option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.ingrediente_id",
-                                    "El producto '{$product->nombre}' es un plato de carta y no puede ser utilizado como ingrediente de una opción."
+                                    "El producto '{$product->nombre}' no puede ser utilizado como ingrediente de una opción."
                                 );
                             }
 

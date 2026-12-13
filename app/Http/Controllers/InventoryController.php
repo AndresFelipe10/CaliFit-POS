@@ -25,7 +25,7 @@ class InventoryController extends Controller
      */
     public function index(Request $request): View
     {
-        $products = Product::where('activo', true)
+        $products = Product::inventoryTracked()
             ->with('category')
             ->orderBy('tipo_producto')
             ->orderBy('nombre')

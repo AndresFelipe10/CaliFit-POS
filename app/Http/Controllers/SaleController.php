@@ -42,7 +42,7 @@ class SaleController extends Controller
             $selectedCustomer = Customer::find(old('customer_id'));
         }
 
-        $products = Product::where('activo', true)
+        $products = Product::sellable()
             ->orderBy('nombre')
             ->get();
 

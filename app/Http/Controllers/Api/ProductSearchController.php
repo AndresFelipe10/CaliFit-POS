@@ -17,7 +17,7 @@ class ProductSearchController extends Controller
     {
         $rawSearch = trim((string) $request->input('q', ''));
 
-        $query = Product::where('activo', true);
+        $query = Product::sellable();
 
         if ($rawSearch !== '') {
             $escaped = addcslashes($rawSearch, '%_\\');

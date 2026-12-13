@@ -12,6 +12,7 @@ use App\Models\ProductOptionIngredient;
 use App\Models\Recipe;
 use App\Models\RecipeItem;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -21,14 +22,39 @@ class RecipeController extends Controller
     /**
      * Display a listing of dishes and their recipe configuration status.
      */
-    public function index(): View
+    public function index(Request $request): View
     {
-        $dishes = Product::where('tipo_producto', 'PLATO')
-            ->with(['receta.items.ingredient', 'optionGroups.options'])
-            ->orderBy('nombre')
-            ->paginate(15);
+        $query = Product::recipeBacked()
+            ->with(['category', 'receta.items.ingredient', 'optionGroups.options']);
 
-        return view('recipes.index', compact('dishes'));
+        if ($search = trim((string) $request->input('search', ''))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('nombre', 'like', "%{$search}%")
+                  ->orWhere('sku', 'like', "%{$search}%")
+                  ->orWhere('descripcion', 'like', "%{$search}%");
+            });
+        }
+
+        if ($categoryId = $request->input('category_id')) {
+            $query->where('category_id', $categoryId);
+        }
+
+        if ($status = $request->input('status')) {
+            if ($status === 'configured') {
+                $query->where(function ($q) {
+                    $q->whereHas('receta.items')
+                      ->orWhereHas('optionGroups');
+                });
+            } elseif ($status === 'pending') {
+                $query->whereDoesntHave('receta.items')
+                      ->whereDoesntHave('optionGroups');
+            }
+        }
+
+        $dishes = $query->orderBy('nombre')->paginate(15)->withQueryString();
+        $categories = Category::where('is_active', true)->orderBy('name')->get();
+
+        return view('recipes.index', compact('dishes', 'categories'));
     }
 
     /**
@@ -36,7 +62,8 @@ class RecipeController extends Controller
      */
     public function create(): View
     {
-        $dishes = Product::where('tipo_producto', 'PLATO')
+        $dishes = Product::recipeBacked()
+            ->orderBy('tipo_producto')
             ->orderBy('nombre')
             ->get();
 
@@ -59,15 +86,18 @@ class RecipeController extends Controller
             if ($request->input('dish_mode') === 'existing') {
                 $product = Product::findOrFail($request->input('product_id'));
             } else {
+                $tipoProducto = in_array($request->input('tipo_producto'), Product::RECIPE_TYPES, true)
+                    ? $request->input('tipo_producto')
+                    : 'PLATO';
                 $sku = $request->filled('sku')
                     ? strtoupper(trim($request->sku))
-                    : 'PLATO-' . strtoupper(Str::random(6));
+                    : Product::generateUniqueSku($tipoProducto);
 
                 $product = Product::create([
                     'sku' => $sku,
                     'nombre' => trim($request->nombre),
                     'descripcion' => $request->descripcion,
-                    'tipo_producto' => 'PLATO',
+                    'tipo_producto' => $tipoProducto,
                     'unidad_base' => 'UNIDAD',
                     'category_id' => $request->category_id,
                     'stock' => 0.000,
@@ -102,6 +132,11 @@ class RecipeController extends Controller
             return $product;
         });
 
+        if ($request->boolean('go_to_edit')) {
+            return redirect()->route('recipes.edit', $product)
+                ->with('success', "Fórmula base creada para '{$product->nombre}'. Ahora puedes agregar o copiar sus grupos de opciones.");
+        }
+
         return redirect()->route('recipes.index')
             ->with('success', "Fórmula de receta creada exitosamente para '{$product->nombre}'.");
     }
@@ -111,8 +146,8 @@ class RecipeController extends Controller
      */
     public function edit(Product $product): View
     {
-        if ($product->tipo_producto !== 'PLATO') {
-            abort(404, 'Solo los productos de tipo PLATO poseen fórmulas de recetas.');
+        if (! $product->usesRecipe()) {
+            abort(404, 'Solo los productos con receta (Platos y Preparaciones/Batidos) poseen fórmulas.');
         }
 
         $recipe = Recipe::firstOrCreate(
@@ -127,11 +162,54 @@ class RecipeController extends Controller
         $product->load('optionGroups.options.ingredients.ingrediente');
 
         $insumos = Product::where('tipo_producto', '!=', 'PLATO')
+            ->where('id', '!=', $product->id)
             ->where('activo', true)
             ->orderBy('nombre')
             ->get();
 
-        return view('recipes.edit', compact('product', 'recipe', 'insumos'));
+        $templateDishes = Product::recipeBacked()
+            ->where('id', '!=', $product->id)
+            ->where(function ($q) {
+                $q->whereHas('receta.items')
+                  ->orWhereHas('optionGroups');
+            })
+            ->with(['receta.items', 'optionGroups.options.ingredients'])
+            ->orderBy('nombre')
+            ->get()
+            ->map(function (Product $dish) {
+                $groupIndexById = [];
+                $groups = $dish->optionGroups->values();
+                foreach ($groups as $idx => $grp) {
+                    $groupIndexById[$grp->id] = $idx;
+                }
+
+                return [
+                    'id' => $dish->id,
+                    'nombre' => $dish->nombre,
+                    'sku' => $dish->sku,
+                    'items' => ($dish->receta?->items ?? collect())->map(fn ($it) => [
+                        'ingrediente_id' => $it->ingrediente_id,
+                        'cantidad_por_porcion' => (float) $it->cantidad_por_porcion,
+                    ])->values()->all(),
+                    'option_groups' => $groups->map(fn ($grp) => [
+                        'nombre' => $grp->nombre,
+                        'requerido' => (bool) $grp->requerido,
+                        'replaces_group_index' => ($grp->replaces_group_id && isset($groupIndexById[$grp->replaces_group_id]))
+                            ? $groupIndexById[$grp->replaces_group_id]
+                            : null,
+                        'options' => $grp->options->map(fn ($opt) => [
+                            'nombre' => $opt->nombre,
+                            'precio_extra' => (float) $opt->precio_extra,
+                            'ingredients' => $opt->ingredients->map(fn ($ing) => [
+                                'ingrediente_id' => $ing->ingrediente_id,
+                                'cantidad_por_porcion' => (float) $ing->cantidad_por_porcion,
+                            ])->values()->all(),
+                        ])->values()->all(),
+                    ])->values()->all(),
+                ];
+            })->values()->all();
+
+        return view('recipes.edit', compact('product', 'recipe', 'insumos', 'templateDishes'));
     }
 
     /**
@@ -139,8 +217,8 @@ class RecipeController extends Controller
      */
     public function update(UpdateRecipeRequest $request, Product $product): RedirectResponse
     {
-        if ($product->tipo_producto !== 'PLATO') {
-            abort(404, 'Solo los productos de tipo PLATO poseen fórmulas de recetas.');
+        if (! $product->usesRecipe()) {
+            abort(404, 'Solo los productos con receta (Platos y Preparaciones/Batidos) poseen fórmulas.');
         }
 
         DB::transaction(function () use ($request, $product) {
@@ -169,13 +247,16 @@ class RecipeController extends Controller
                 ]);
             }
 
-            // 2. Reemplazar grupos de opciones seleccionables (Proteína, Grano, Bebida, etc.)
+            // 2. Reemplazar grupos de opciones seleccionables (Proteína, Grano, Bebida, Agrandados, etc.)
             $product->optionGroups()->delete();
 
             $optionGroups = $request->input('option_groups', []);
             if (is_array($optionGroups)) {
                 $groupOrder = 0;
-                foreach ($optionGroups as $groupData) {
+                $createdGroupsByFormIndex = [];
+                $pendingReplacesLinks = [];
+
+                foreach ($optionGroups as $formIdx => $groupData) {
                     $groupName = trim((string) ($groupData['nombre'] ?? ''));
                     if ($groupName === '') {
                         continue;
@@ -187,6 +268,11 @@ class RecipeController extends Controller
                         'requerido' => isset($groupData['requerido']) ? (bool) $groupData['requerido'] : false,
                         'orden' => $groupOrder++,
                     ]);
+                    $createdGroupsByFormIndex[(string) $formIdx] = $group->id;
+
+                    if (isset($groupData['replaces_group_index']) && $groupData['replaces_group_index'] !== '' && $groupData['replaces_group_index'] !== null) {
+                        $pendingReplacesLinks[$group->id] = (string) $groupData['replaces_group_index'];
+                    }
 
                     $optOrder = 0;
                     foreach (($groupData['options'] ?? []) as $optData) {
@@ -218,10 +304,26 @@ class RecipeController extends Controller
                         }
                     }
                 }
+
+                foreach ($pendingReplacesLinks as $newGroupId => $targetFormIdx) {
+                    if (isset($createdGroupsByFormIndex[$targetFormIdx]) && $createdGroupsByFormIndex[$targetFormIdx] !== $newGroupId) {
+                        ProductOptionGroup::where('id', $newGroupId)->update([
+                            'replaces_group_id' => $createdGroupsByFormIndex[$targetFormIdx],
+                        ]);
+                    }
+                }
             }
         });
 
         return redirect()->route('recipes.index')
             ->with('success', "Fórmula y opciones actualizadas para {$product->nombre}.");
+    }
+
+    /**
+     * Duplica un plato con su receta base y grupos de opciones completos para ahorrar carga manual.
+     */
+    public function duplicate(Product $product): RedirectResponse
+    {
+        return app(ProductController::class)->duplicate($product);
     }
 }

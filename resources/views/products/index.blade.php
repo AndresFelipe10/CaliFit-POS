@@ -12,9 +12,12 @@
             Administración unificada de platos saludables, suplementos deportivos, insumos y recetas de SaborCaliFit.
         </p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex gap-2 flex-wrap">
         <a href="{{ route('recipes.index') }}" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold">
             <i class="bi bi-journal-text me-1 text-success"></i> Gestor de Recetas
+        </a>
+        <a href="{{ route('products.bulk') }}" class="btn btn-outline-primary rounded-pill px-3 fw-semibold">
+            <i class="bi bi-lightning-charge-fill me-1"></i> Carga Masiva / CSV
         </a>
         <a href="{{ route('products.create') }}" class="btn text-white rounded-pill px-4 fw-semibold shadow-sm" style="background-color: #10B981;">
             <i class="bi bi-plus-circle-fill me-1"></i> Nuevo Producto
@@ -44,7 +47,7 @@
             <div class="card border-0 shadow-sm rounded-4 p-3 h-100 transition-hover {{ request('tipo') === 'PLATO' ? 'border-start border-4 border-success bg-light' : 'bg-white' }}" style="{{ request('tipo') === 'PLATO' ? 'border-left-color: #10B981 !important;' : '' }}">
                 <div class="d-flex align-items-center justify-content-between">
                     <div>
-                        <span class="text-muted small fw-semibold text-uppercase">Platos Carta</span>
+                        <span class="text-muted small fw-semibold text-uppercase">Platos (Receta)</span>
                         <h4 class="fw-bold mb-0 text-success">{{ $platosCount }}</h4>
                     </div>
                     <div class="rounded-circle p-2 bg-success bg-opacity-10 text-success">
@@ -74,7 +77,7 @@
             <div class="card border-0 shadow-sm rounded-4 p-3 h-100 transition-hover {{ request('tipo') === 'INSUMO' ? 'border-start border-4 border-warning bg-light' : 'bg-white' }}">
                 <div class="d-flex align-items-center justify-content-between">
                     <div>
-                        <span class="text-muted small fw-semibold text-uppercase">Insumos (g/ml)</span>
+                        <span class="text-muted small fw-semibold text-uppercase">Insumos (g/ml/und)</span>
                         <h4 class="fw-bold mb-0 text-warning">{{ $insumosCount }}</h4>
                     </div>
                     <div class="rounded-circle p-2 bg-warning bg-opacity-10 text-warning">
@@ -89,7 +92,7 @@
             <div class="card border-0 shadow-sm rounded-4 p-3 h-100 transition-hover {{ request('tipo') === 'PREPARACION' ? 'border-start border-4 border-info bg-light' : 'bg-white' }}">
                 <div class="d-flex align-items-center justify-content-between">
                     <div>
-                        <span class="text-muted small fw-semibold text-uppercase">Preparaciones</span>
+                        <span class="text-muted small fw-semibold text-uppercase">Batidos / Prep.</span>
                         <h4 class="fw-bold mb-0 text-info">{{ $prepCount }}</h4>
                     </div>
                     <div class="rounded-circle p-2 bg-info bg-opacity-10 text-info">
@@ -200,7 +203,7 @@
                                     @break
                                 @case('PREPARACION')
                                     <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
-                                        <i class="bi bi-cup-hot me-1"></i> Preparación
+                                        <i class="bi bi-cup-hot me-1"></i> Batido / Prep.
                                     </span>
                                     @break
                             @endswitch
@@ -211,8 +214,8 @@
                             </span>
                         </td>
                         <td>
-                            @if($prod->tipo_producto === 'PLATO')
-                                <span class="text-muted small" title="El stock se descuenta por ingredientes en recetas">
+                            @if($prod->usesRecipe())
+                                <span class="text-muted small" title="No maneja stock propio: se descuenta por ingredientes en Recetas">
                                     <i class="bi bi-diagram-3 me-1"></i> Por Receta
                                 </span>
                             @else
@@ -246,15 +249,38 @@
                             </form>
                         </td>
                         <td class="text-end pe-4">
-                            <div class="btn-group">
-                                @if($prod->tipo_producto === 'PLATO')
-                                    <a href="{{ route('recipes.edit', $prod) }}" class="btn btn-sm btn-outline-success rounded-pill px-3 me-1 fw-semibold" title="Configurar porciones e insumos de la receta">
+                            <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-end">
+                                @if($prod->usesRecipe())
+                                    <a href="{{ route('recipes.edit', $prod) }}" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold" title="Configurar porciones e insumos de la receta">
                                         <i class="bi bi-journal-text me-1"></i> Receta
                                     </a>
                                 @endif
-                                <a href="{{ route('products.edit', $prod) }}" class="btn btn-sm btn-light border rounded-pill px-3" title="Editar producto">
+                                <a href="{{ route('products.edit', $prod) }}" class="btn btn-sm btn-light border rounded-pill px-2.5" title="Editar producto">
                                     <i class="bi bi-pencil-square text-secondary"></i>
                                 </a>
+                                <form action="{{ route('products.duplicate', $prod) }}" method="POST" class="d-inline"
+                                      data-confirm="¿Duplicar '{{ $prod->nombre }}' con su configuración{{ $prod->usesRecipe() ? ' y receta' : '' }}?"
+                                      data-confirm-title="Duplicar Producto"
+                                      data-confirm-btn="Sí, Duplicar"
+                                      data-confirm-btn-class="btn-primary"
+                                      data-confirm-icon="bi-copy">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-light border rounded-pill px-2.5" title="Duplicar producto{{ $prod->usesRecipe() ? ' y receta' : '' }}">
+                                        <i class="bi bi-copy text-primary"></i>
+                                    </button>
+                                </form>
+                                <form action="{{ route('products.destroy', $prod) }}" method="POST" class="d-inline"
+                                      data-confirm="¿Eliminar '{{ $prod->nombre }}' del catálogo? Todas las ventas anteriores y reportes históricos permanecerán intactos."
+                                      data-confirm-title="Eliminar Producto"
+                                      data-confirm-btn="Sí, Eliminar"
+                                      data-confirm-btn-class="btn-danger"
+                                      data-confirm-icon="bi-trash3">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2.5" title="Eliminar producto sin afectar ventas anteriores">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
                             </div>
                         </td>
                     </tr>

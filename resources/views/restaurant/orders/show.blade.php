@@ -800,30 +800,23 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body p-3">
-                <div class="row g-2 mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Seleccionar Producto o Plato:</label>
-                        <div class="input-group input-group-sm mb-1">
-                            <span class="input-group-text bg-light text-muted"><i class="bi bi-search"></i></span>
-                            <input type="text" id="batchProductSearch" class="form-control" placeholder="Buscar por nombre..." oninput="filterBatchProducts()" autocomplete="off">
-                            <button type="button" class="btn btn-outline-secondary" onclick="clearBatchProductSearch()" title="Limpiar"><i class="bi bi-x"></i></button>
-                        </div>
-                        <select id="batchProductSelect" class="form-select form-select-sm" onchange="onBatchProductChange()">
-                            <option value="">-- Seleccionar de la lista --</option>
-                            @foreach($products as $p)
-                                <option value="{{ $p->id }}" data-name="{{ $p->nombre }}" data-price="{{ $p->precio_venta }}" data-is-dish="{{ ($p->isDish() || $p->tipo_producto === 'PLATO') ? '1' : '0' }}">
-                                    {{ $p->nombre }} - ${{ number_format($p->precio_venta, 0, ',', '.') }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
+                <div class="mb-2">
+                    @include('restaurant.partials.product-picker', [
+                        'prefix' => 'batch',
+                        'products' => $products ?? collect(),
+                        'categories' => $categories ?? collect(),
+                        'onChangeFn' => 'onBatchProductChange',
+                        'placeholder' => 'Buscar plato, batido, suplemento o categoría...',
+                    ])
+                </div>
+                <div class="row g-2 mb-3 align-items-end">
                     <div class="col-md-3">
                         <label class="form-label small fw-semibold">Cantidad:</label>
-                        <input type="number" id="batchProductQty" class="form-control form-control-sm" value="1" min="1" step="1">
+                        <input type="number" id="batchProductQty" class="form-control form-control-sm text-center fw-bold no-spinners" value="1" min="1" step="1">
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-9">
                         <label class="form-label small fw-semibold">Notas / Preparación:</label>
-                        <input type="text" id="batchProductNotes" class="form-control form-control-sm" placeholder="Ej: Término 3/4">
+                        <input type="text" id="batchProductNotes" class="form-control form-control-sm" placeholder="Ej: Término 3/4, sin salsa, etc.">
                     </div>
                 </div>
 
@@ -1093,10 +1086,10 @@
                                             </label>
                                             <span class="small text-muted font-monospace" id="settleDiscountAmountLabel">$0</span>
                                         </div>
-                                        <div class="input-group input-group-sm">
-                                            <button type="button" class="btn btn-outline-secondary px-2" onclick="changeSettleDiscount(-5)">-</button>
-                                            <input type="number" id="settleDiscountPercent" class="form-control text-center fw-bold" min="0" max="100" step="5" value="0" oninput="onSettleDiscountInput()">
-                                            <button type="button" class="btn btn-outline-secondary px-2" onclick="changeSettleDiscount(5)">+</button>
+                                        <div class="input-group">
+                                            <button type="button" class="btn btn-outline-secondary px-2.5" onclick="changeSettleDiscount(-5)">-</button>
+                                            <input type="number" id="settleDiscountPercent" class="form-control text-center fw-bold font-monospace no-spinners" style="min-width: 64px;" min="0" max="100" step="5" value="0" oninput="onSettleDiscountInput()">
+                                            <button type="button" class="btn btn-outline-secondary px-2.5" onclick="changeSettleDiscount(5)">+</button>
                                         </div>
                                     </div>
 
@@ -1170,20 +1163,17 @@
                                 </div>
                             </div>
 
-                            <div class="form-check form-switch d-flex align-items-center justify-content-between p-2.5 mb-2 rounded-3 bg-white border">
-                                <label class="form-check-label small fw-bold text-dark mb-0 cursor-pointer" for="settlePrintReceiptSwitch">
-                                    <i class="bi bi-printer text-success me-1"></i>Imprimir factura / ticket
-                                </label>
-                                <input class="form-check-input ms-2" type="checkbox" id="settlePrintReceiptSwitch" checked style="width: 2.3em; height: 1.25em; cursor: pointer;">
-                            </div>
-
-                            <div>
-                                <button type="button" class="btn btn-califit w-100 py-3 rounded-pill fw-bold shadow-sm d-flex justify-content-center align-items-center gap-2" style="min-height: 50px;" id="btnSubmitSettle" onclick="submitSettle()">
-                                    <i class="bi bi-check2-circle fs-5"></i>
-                                    <span class="fs-6">Registrar Venta y Liquidar</span>
+                            <div class="d-flex flex-column gap-2 mt-2">
+                                <button type="button" class="btn btn-califit w-100 py-2.5 rounded-pill fw-bold shadow-sm d-flex justify-content-center align-items-center gap-2" style="min-height: 48px;" id="btnSubmitSettlePrint" onclick="submitSettle(true)">
+                                    <i class="bi bi-printer-fill fs-5"></i>
+                                    <span class="fs-6">Imprimir Factura</span>
                                 </button>
-                                <small class="text-muted text-center d-block mt-2" style="font-size: 0.72rem;">
-                                    <i class="bi bi-printer me-1"></i>Si está activo, envía la factura de 80 mm a cola y libera la mesa.
+                                <button type="button" class="btn btn-outline-dark w-100 py-2.5 rounded-pill fw-bold d-flex justify-content-center align-items-center gap-2" style="min-height: 46px;" id="btnSubmitSettleClose" onclick="submitSettle(false)">
+                                    <i class="bi bi-check2-circle fs-5"></i>
+                                    <span class="fs-6">Cerrar Venta (Sin Factura)</span>
+                                </button>
+                                <small class="text-muted text-center d-block mt-1" style="font-size: 0.72rem;">
+                                    Libera la mesa al instante; elige si deseas emitir la factura de 80 mm o cerrar sin imprimir.
                                 </small>
                             </div>
                         </div>
@@ -1474,9 +1464,9 @@
                                             <label class="form-label small fw-bold text-dark mb-0 flex-shrink-0">
                                                 <i class="bi bi-tag text-danger me-1"></i>Descuento (%):
                                             </label>
-                                            <div class="input-group input-group-sm" style="max-width: 148px;">
+                                            <div class="input-group" style="max-width: 175px;">
                                                 <button type="button" class="btn btn-outline-secondary px-2.5 fw-bold" style="min-height: 36px;" onclick="changeSplitDiscount(-5)">-</button>
-                                                <input type="number" id="splitItemDiscountPercent" class="form-control text-center fw-bold" min="0" max="100" step="5" value="0" oninput="onSplitDiscountInput()">
+                                                <input type="number" id="splitItemDiscountPercent" class="form-control text-center fw-bold font-monospace no-spinners" style="min-width: 64px;" min="0" max="100" step="5" value="0" oninput="onSplitDiscountInput()">
                                                 <button type="button" class="btn btn-outline-secondary px-2.5 fw-bold" style="min-height: 36px;" onclick="changeSplitDiscount(5)">+</button>
                                             </div>
                                         </div>
@@ -1597,22 +1587,20 @@
                                 </div>
                             </div>
 
-                            {{-- 6. Opción de impresión y Botones de Acción --}}
+                            {{-- 6. Botones de Acción (Imprimir Factura vs Cerrar Venta) --}}
                             <div class="mt-3 pt-3 border-top">
-                                <div class="form-check form-switch d-flex align-items-center justify-content-between p-2 mb-2 rounded-3 bg-white border">
-                                    <label class="form-check-label small fw-bold text-dark mb-0 cursor-pointer" for="splitPrintReceiptSwitch">
-                                        <i class="bi bi-printer text-success me-1"></i>Imprimir factura de este cobro
-                                    </label>
-                                    <input class="form-check-input ms-2" type="checkbox" id="splitPrintReceiptSwitch" checked style="width: 2.3em; height: 1.25em; cursor: pointer;">
-                                </div>
-                                <div class="d-flex flex-column gap-2.5">
-                                    <button type="button" class="btn btn-outline-secondary w-100 py-2.5 rounded-pill fw-bold split-touch-btn d-flex justify-content-center align-items-center gap-2" id="btnPartialPreBill" onclick="printPartialPreBill()">
+                                <div class="d-flex flex-column gap-2">
+                                    <button type="button" class="btn btn-outline-secondary w-100 py-2 rounded-pill fw-bold split-touch-btn d-flex justify-content-center align-items-center gap-2" id="btnPartialPreBill" onclick="printPartialPreBill()">
                                         <i class="bi bi-printer"></i>
                                         <span>Imprimir Pre-cuenta (Platos Seleccionados)</span>
                                     </button>
-                                    <button type="button" class="btn btn-success w-100 py-2.5 rounded-pill fw-bold shadow-sm split-touch-btn d-flex justify-content-center align-items-center gap-2" id="btnSubmitItemSplit" onclick="submitItemSplit()" style="background-color: #10B981; border-color: #10B981; min-height: 48px;">
-                                        <i class="bi bi-cash-stack fs-5"></i>
-                                        <span>Cobrar Platos</span>
+                                    <button type="button" class="btn btn-success w-100 py-2.5 rounded-pill fw-bold shadow-sm split-touch-btn d-flex justify-content-center align-items-center gap-2" id="btnSubmitItemSplitPrint" onclick="submitItemSplit(true)" style="background-color: #10B981; border-color: #10B981; min-height: 46px;">
+                                        <i class="bi bi-printer-fill fs-5"></i>
+                                        <span>Imprimir Factura</span>
+                                    </button>
+                                    <button type="button" class="btn btn-outline-dark w-100 py-2.5 rounded-pill fw-bold split-touch-btn d-flex justify-content-center align-items-center gap-2" id="btnSubmitItemSplitClose" onclick="submitItemSplit(false)" style="min-height: 46px;">
+                                        <i class="bi bi-check2-circle fs-5"></i>
+                                        <span>Cerrar Venta (Sin Factura)</span>
                                     </button>
                                 </div>
                                 <small class="text-muted text-center d-block mt-2" style="font-size: 0.72rem;">
@@ -1692,46 +1680,14 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function filterBatchProducts() {
-    const searchInput = document.getElementById('batchProductSearch');
-    const query = (searchInput ? searchInput.value : '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-    const sel = document.getElementById('batchProductSelect');
-    if (!sel || !allBatchOptions.length) return;
-
-    sel.innerHTML = '';
-    const defaultOpt = document.createElement('option');
-    defaultOpt.value = '';
-    defaultOpt.textContent = '-- Seleccionar de la lista --';
-    sel.appendChild(defaultOpt);
-
-    let matchCount = 0;
-    let singleMatchValue = '';
-
-    allBatchOptions.forEach(item => {
-        if (!item.value) return;
-        const normName = item.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-        if (normName.includes(query)) {
-            const opt = document.createElement('option');
-            opt.value = item.value;
-            opt.textContent = item.text;
-            opt.dataset.name = item.name;
-            opt.dataset.price = item.price;
-            opt.dataset.isDish = item.isDish;
-            sel.appendChild(opt);
-            matchCount++;
-            singleMatchValue = item.value;
-        }
-    });
-
-    if (query !== '' && matchCount === 1) {
-        sel.value = singleMatchValue;
-        onBatchProductChange(false);
-    }
+    if (window.CALIFIT_PICKER) window.CALIFIT_PICKER.filter('batch');
 }
 
 function clearBatchProductSearch() {
-    const searchInput = document.getElementById('batchProductSearch');
-    if (searchInput) searchInput.value = '';
-    filterBatchProducts();
+    if (window.CALIFIT_PICKER) {
+        window.CALIFIT_PICKER.clear('batch');
+        return;
+    }
     const sel = document.getElementById('batchProductSelect');
     if (sel) {
         sel.value = '';
@@ -2243,9 +2199,10 @@ function renderSettlePaymentLines() {
                 <label class="form-label d-block text-muted mb-1 text-truncate" style="font-size: 0.7rem; font-weight: 600;" title="Dinero en efectivo entregado por el cliente">
                     CLIENTE ENTREGA
                 </label>
-                <div class="input-group input-group-sm">
+                <div class="input-group">
                     <span class="input-group-text bg-light text-muted fw-semibold">$</span>
-                    <input type="number" class="form-control text-end fw-bold text-dark" 
+                    <input type="number" class="form-control text-end fw-bold text-dark font-monospace no-spinners" 
+                           style="min-width: 90px;"
                            placeholder="Entregado" 
                            value="${line.cash_received !== null && line.cash_received !== undefined ? line.cash_received : ''}" 
                            oninput="updateSettleCashReceived(${idx}, this.value)" 
@@ -2288,36 +2245,38 @@ function renderSettlePaymentLines() {
         }
 
         div.innerHTML = `
-            <div class="row g-2 align-items-center">
-                <div class="col-4">
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-sm-4">
                     <label class="form-label d-block text-muted mb-1" style="font-size: 0.7rem; font-weight: 600;">MÉTODO DE PAGO</label>
-                    <select class="form-select form-select-sm fw-semibold" onchange="updateSettleMethod(${idx}, this.value)">
+                    <select class="form-select fw-semibold" onchange="updateSettleMethod(${idx}, this.value)">
                         <option value="cash" ${line.method === 'cash' ? 'selected' : ''}>💵 Efectivo</option>
                         <option value="transfer" ${line.method === 'transfer' ? 'selected' : ''}>📲 Transferencia / Nequi</option>
                         <option value="card" ${line.method === 'card' ? 'selected' : ''}>💳 Tarjeta / Datáfono</option>
                         <option value="other" ${line.method === 'other' ? 'selected' : ''}>📄 Otro Medio</option>
                     </select>
                 </div>
-                <div class="col-4">
+                <div class="col-6 col-sm-4">
                     <label class="form-label d-block text-muted mb-1" style="font-size: 0.7rem; font-weight: 600;">MONTO A COBRAR</label>
-                    <div class="input-group input-group-sm">
+                    <div class="input-group">
                         <span class="input-group-text bg-light fw-bold text-success">$</span>
-                        <input type="number" class="form-control text-end fw-bold text-dark settle-amount-input" 
+                        <input type="number" class="form-control text-end fw-bold text-dark font-monospace no-spinners settle-amount-input" 
+                               style="min-width: 90px;"
                                data-idx="${idx}"
                                value="${line.amount}" step="0.01" min="0" placeholder="0" 
                                oninput="updateSettleAmount(${idx}, this.value)" 
                                title="Monto a cobrar con este método">
                     </div>
                 </div>
-                <div class="col-3">
+                <div class="col-6 col-sm-4">
+                    <div class="d-flex justify-content-between align-items-center mb-1 gap-1">
+                        <span class="flex-grow-1"></span>
+                        ${settlePaymentLines.length > 1 ? `
+                            <button type="button" class="btn btn-outline-danger btn-sm p-0 rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 24px; height: 24px;" onclick="removeSettleLine(${idx})" title="Eliminar método">
+                                <i class="bi bi-trash" style="font-size: 0.75rem;"></i>
+                            </button>
+                        ` : ''}
+                    </div>
                     ${thirdFieldHtml}
-                </div>
-                <div class="col-1 text-center pt-3">
-                    ${settlePaymentLines.length > 1 ? `
-                        <button type="button" class="btn btn-outline-danger btn-sm p-0 rounded-circle d-flex align-items-center justify-content-center mx-auto" style="width: 26px; height: 26px;" onclick="removeSettleLine(${idx})" title="Eliminar método">
-                            <i class="bi bi-trash" style="font-size: 0.75rem;"></i>
-                        </button>
-                    ` : ''}
                 </div>
             </div>
             ${diff > 0.01 && line.amount < ORDER_TOTAL ? `
@@ -2514,17 +2473,20 @@ function recalculateSettleSummary() {
 function toggleSettleCreditMode(isCredit) {
     const creditFields = document.getElementById('settleCreditFields');
     const standardSection = document.getElementById('settleStandardPaymentsSection');
-    const btn = document.getElementById('btnSubmitSettle');
+    const btnPrint = document.getElementById('btnSubmitSettlePrint');
+    const btnClose = document.getElementById('btnSubmitSettleClose');
 
     if (isCredit) {
         creditFields.classList.remove('d-none');
         standardSection.classList.add('d-none');
-        btn.innerHTML = '<i class="bi bi-wallet2 fs-5"></i> <span class="fs-6">Confirmar Venta a Crédito (Despachar)</span>';
+        if (btnPrint) btnPrint.innerHTML = '<i class="bi bi-printer-fill fs-5"></i> <span class="fs-6">Crédito e Imprimir Factura</span>';
+        if (btnClose) btnClose.innerHTML = '<i class="bi bi-wallet2 fs-5"></i> <span class="fs-6">Cerrar Crédito (Sin Factura)</span>';
         onSettleCreditCustomerChange();
     } else {
         creditFields.classList.add('d-none');
         standardSection.classList.remove('d-none');
-        btn.innerHTML = '<i class="bi bi-check2-circle fs-5"></i> <span class="fs-6">Registrar Venta y Liquidar</span>';
+        if (btnPrint) btnPrint.innerHTML = '<i class="bi bi-printer-fill fs-5"></i> <span class="fs-6">Imprimir Factura</span>';
+        if (btnClose) btnClose.innerHTML = '<i class="bi bi-check2-circle fs-5"></i> <span class="fs-6">Cerrar Venta (Sin Factura)</span>';
         recalculateSettleSummary();
     }
 }
@@ -2548,7 +2510,7 @@ function onSettleCreditCustomerChange() {
     }
 }
 
-async function submitSettle() {
+async function submitSettle(shouldPrintSettle = true) {
     const isCredit = document.getElementById('settleCreditSwitch').checked;
     const custSel = document.getElementById('settleCustomerSelect');
     const custOpt = custSel ? custSel.options[custSel.selectedIndex] : null;
@@ -2558,8 +2520,7 @@ async function submitSettle() {
     const taxAmount = settleTaxActive ? Math.round(baseAfterDiscount * 0.08) : 0;
     const tipAmount = settleTipActive ? settleTipAmount : 0;
 
-    const settlePrintSwitch = document.getElementById('settlePrintReceiptSwitch');
-    const shouldPrintSettle = settlePrintSwitch ? settlePrintSwitch.checked : true;
+    const printFlag = Boolean(shouldPrintSettle);
     const custIdVal = custSel && custSel.value ? parseInt(custSel.value) : null;
     const settleTableSel = document.getElementById('settleTableSelect');
     const selectedTableId = settleTableSel && settleTableSel.value ? parseInt(settleTableSel.value) : null;
@@ -2573,8 +2534,8 @@ async function submitSettle() {
         discount: discountAmount,
         tip: tipAmount,
         tax_inc: taxAmount,
-        print_receipt: shouldPrintSettle,
-        skip_print: !shouldPrintSettle,
+        print_receipt: printFlag,
+        skip_print: !printFlag,
         items: ORDER_ITEMS_DATA
     };
 
@@ -2615,11 +2576,12 @@ async function submitSettle() {
         }));
     }
 
-    const btn = document.getElementById('btnSubmitSettle');
-    const originalSettleBtnHtml = btn.dataset.originalHtml || btn.innerHTML;
-    btn.dataset.originalHtml = originalSettleBtnHtml;
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Procesando...';
+    const btnPrint = document.getElementById('btnSubmitSettlePrint');
+    const btnClose = document.getElementById('btnSubmitSettleClose');
+    const activeBtn = printFlag ? btnPrint : btnClose;
+    if (btnPrint) btnPrint.disabled = true;
+    if (btnClose) btnClose.disabled = true;
+    if (activeBtn) activeBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Procesando...';
 
     try {
         const res = await fetch("{{ route('restaurant.orders.settle', $order) }}", {
@@ -2634,7 +2596,7 @@ async function submitSettle() {
 
         const data = await res.json();
         if (res.ok && data.success) {
-            if (shouldPrintSettle) {
+            if (printFlag) {
                 window.open(`/prints/sales/${data.sale_id}/receipt`, '_blank', 'width=340,height=620');
             }
             window.location.href = "{{ route('restaurant.tables.index') }}";
@@ -2645,8 +2607,18 @@ async function submitSettle() {
         console.error(err);
         califitNotify('Ocurrió un error en el servidor al liquidar.', 'danger', 'Error de Conexión');
     } finally {
-        btn.disabled = false;
-        btn.innerHTML = btn.dataset.originalHtml || '<i class="bi bi-check2-circle fs-5"></i> <span class="fs-6">Registrar Venta y Liquidar</span>';
+        if (btnPrint) {
+            btnPrint.disabled = false;
+            btnPrint.innerHTML = isCredit
+                ? '<i class="bi bi-printer-fill fs-5"></i> <span class="fs-6">Crédito e Imprimir Factura</span>'
+                : '<i class="bi bi-printer-fill fs-5"></i> <span class="fs-6">Imprimir Factura</span>';
+        }
+        if (btnClose) {
+            btnClose.disabled = false;
+            btnClose.innerHTML = isCredit
+                ? '<i class="bi bi-wallet2 fs-5"></i> <span class="fs-6">Cerrar Crédito (Sin Factura)</span>'
+                : '<i class="bi bi-check2-circle fs-5"></i> <span class="fs-6">Cerrar Venta (Sin Factura)</span>';
+        }
     }
 }
 
@@ -2784,21 +2756,24 @@ function onSplitCreditCustomerChange() {
 }
 
 function updateSplitActionButtonState() {
-    const btn = document.getElementById('btnSubmitItemSplit');
-    if (!btn) return;
-
+    const btnPrint = document.getElementById('btnSubmitItemSplitPrint');
+    const btnClose = document.getElementById('btnSubmitItemSplitClose');
     const selectedCount = document.querySelectorAll('.split-item-checkbox:checked').length;
+    const isDisabled = splitIsCredit && (selectedCount === 0 || splitSubtotal <= 0 || !isSplitCreditCustomerValid());
 
-    if (splitIsCredit) {
-        btn.innerHTML = '<i class="bi bi-wallet2 fs-5"></i> <span>Confirmar Venta a Crédito (Platos Seleccionados)</span>';
-        btn.style.backgroundColor = '#D97706';
-        btn.style.borderColor = '#D97706';
-        btn.disabled = (selectedCount === 0 || splitSubtotal <= 0 || !isSplitCreditCustomerValid());
-    } else {
-        btn.innerHTML = '<i class="bi bi-cash-stack fs-5"></i> <span>Cobrar Platos e Imprimir Factura</span>';
-        btn.style.backgroundColor = '#10B981';
-        btn.style.borderColor = '#10B981';
-        btn.disabled = false;
+    if (btnPrint) {
+        btnPrint.innerHTML = splitIsCredit
+            ? '<i class="bi bi-printer-fill fs-5"></i> <span>Crédito e Imprimir Factura</span>'
+            : '<i class="bi bi-printer-fill fs-5"></i> <span>Imprimir Factura</span>';
+        btnPrint.style.backgroundColor = splitIsCredit ? '#D97706' : '#10B981';
+        btnPrint.style.borderColor = splitIsCredit ? '#D97706' : '#10B981';
+        btnPrint.disabled = isDisabled;
+    }
+    if (btnClose) {
+        btnClose.innerHTML = splitIsCredit
+            ? '<i class="bi bi-wallet2 fs-5"></i> <span>Cerrar Crédito (Sin Factura)</span>'
+            : '<i class="bi bi-check2-circle fs-5"></i> <span>Cerrar Venta (Sin Factura)</span>';
+        btnClose.disabled = isDisabled;
     }
 }
 
@@ -3321,15 +3296,14 @@ async function printPartialPreBill() {
     }
 }
 
-async function submitItemSplit() {
+async function submitItemSplit(shouldPrintSplit = true) {
     const selectionPayload = getSelectedSplitSelectionPayload();
     if (!selectionPayload.length || splitSubtotal <= 0) {
         califitNotify('Debe seleccionar al menos un plato pendiente en la columna izquierda para liquidar.', 'warning', 'Platos Requeridos');
         return;
     }
 
-    const splitPrintSwitch = document.getElementById('splitPrintReceiptSwitch');
-    const shouldPrintSplit = splitPrintSwitch ? splitPrintSwitch.checked : true;
+    const printFlag = Boolean(shouldPrintSplit);
 
     const payload = {
         split_type: 'items',
@@ -3339,8 +3313,8 @@ async function submitItemSplit() {
         tip: splitTip,
         tax_inc: splitTax,
         notes: document.getElementById('splitItemNotes').value || null,
-        print_receipt: shouldPrintSplit,
-        skip_print: !shouldPrintSplit,
+        print_receipt: printFlag,
+        skip_print: !printFlag,
         is_credit: splitIsCredit
     };
 
@@ -3398,11 +3372,16 @@ async function submitItemSplit() {
         });
     }
 
-    const btn = document.getElementById('btnSubmitItemSplit');
-    btn.disabled = true;
-    btn.innerHTML = splitIsCredit
-        ? '<span class="spinner-border spinner-border-sm me-1"></span> Registrando crédito...'
-        : '<span class="spinner-border spinner-border-sm me-1"></span> Cobrando platos...';
+    const btnPrint = document.getElementById('btnSubmitItemSplitPrint');
+    const btnClose = document.getElementById('btnSubmitItemSplitClose');
+    const activeBtn = printFlag ? btnPrint : btnClose;
+    if (btnPrint) btnPrint.disabled = true;
+    if (btnClose) btnClose.disabled = true;
+    if (activeBtn) {
+        activeBtn.innerHTML = splitIsCredit
+            ? '<span class="spinner-border spinner-border-sm me-1"></span> Registrando crédito...'
+            : '<span class="spinner-border spinner-border-sm me-1"></span> Cobrando platos...';
+    }
 
     try {
         const res = await fetch("{{ route('restaurant.orders.split-settle', $order) }}", {
@@ -3417,7 +3396,7 @@ async function submitItemSplit() {
 
         const data = await res.json();
         if (res.ok && data.success) {
-            if (shouldPrintSplit) {
+            if (printFlag) {
                 window.open(`/prints/sales/${data.sale_id}/receipt`, '_blank', 'width=340,height=620');
             }
             if (data.is_order_closed) {

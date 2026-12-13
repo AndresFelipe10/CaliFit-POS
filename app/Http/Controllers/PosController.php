@@ -21,7 +21,7 @@ class PosController extends Controller
      */
     public function index(): View
     {
-        $products = Product::where('activo', true)
+        $products = Product::sellable()
             ->with([
                 'category:id,name',
                 'adiciones' => function ($q) {
@@ -34,8 +34,9 @@ class PosController extends Controller
             ->orderBy('nombre')
             ->get();
 
-        $platos = $products->filter(fn ($p) => $p->isDish() || $p->tipo_producto === 'PLATO')->values();
-        $suplementos = $products->filter(fn ($p) => $p->isSupplement() || $p->tipo_producto === 'SUPLEMENTO')->values();
+        $platos = $products->filter(fn ($p) => $p->usesRecipe())->values();
+        $suplementos = $products->filter(fn ($p) => $p->isSupplement())->values();
+        $categories = $products->pluck('category')->filter()->unique('id')->sortBy('name')->values();
         $adiciones = Addition::where('activo', true)->orderBy('nombre')->get();
         $customers = Customer::where('is_active', true)->orderBy('name')->get();
 
@@ -44,7 +45,7 @@ class PosController extends Controller
             'document' => '222222222222',
         ];
 
-        return view('pos.index', compact('products', 'platos', 'suplementos', 'adiciones', 'customers', 'defaultCustomer'));
+        return view('pos.index', compact('products', 'platos', 'suplementos', 'categories', 'adiciones', 'customers', 'defaultCustomer'));
     }
 
     /**

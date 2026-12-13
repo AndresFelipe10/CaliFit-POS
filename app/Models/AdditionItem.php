@@ -37,7 +37,7 @@ class AdditionItem extends Model
 
     public function ingredient(): BelongsTo
     {
-        return $this->belongsTo(Product::class, 'ingrediente_id');
+        return $this->belongsTo(Product::class, 'ingrediente_id')->withTrashed();
     }
 
     public function ingrediente(): BelongsTo

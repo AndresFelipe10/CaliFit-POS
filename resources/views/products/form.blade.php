@@ -14,7 +14,7 @@
                     {{ $isEdit ? 'Editar Producto' : 'Registrar Nuevo Producto' }}
                 </h3>
             </div>
-            @if($isEdit && $product->tipo_producto === 'PLATO')
+            @if($isEdit && $product->usesRecipe())
                 <a href="{{ route('recipes.edit', $product) }}" class="btn btn-outline-success rounded-pill px-3 fw-semibold">
                     <i class="bi bi-journal-text me-1"></i> Configurar Receta Base
                 </a>
@@ -45,20 +45,20 @@
                         <label class="form-label fw-semibold text-dark small">Tipo de Producto <span class="text-danger">*</span></label>
                         <select name="tipo_producto" id="tipo_producto" class="form-select @error('tipo_producto') is-invalid @enderror" required>
                             <option value="PLATO" {{ old('tipo_producto', $product->tipo_producto) === 'PLATO' ? 'selected' : '' }}>
-                                Plato de Cocina / Carta (Alimentación Saludable)
-                            </option>
-                            <option value="SUPLEMENTO" {{ old('tipo_producto', $product->tipo_producto) === 'SUPLEMENTO' ? 'selected' : '' }}>
-                                Suplemento Deportivo (Proteínas, Creatinas, etc.)
-                            </option>
-                            <option value="INSUMO" {{ old('tipo_producto', $product->tipo_producto) === 'INSUMO' ? 'selected' : '' }}>
-                                Insumo / Materia Prima (Gramos / Mililitros)
+                                Plato de Carta (Con Receta · Sin stock propio)
                             </option>
                             <option value="PREPARACION" {{ old('tipo_producto', $product->tipo_producto) === 'PREPARACION' ? 'selected' : '' }}>
-                                Preparación Intermedia / Bebida
+                                Batido / Preparación (Con Receta · Sin stock propio)
+                            </option>
+                            <option value="SUPLEMENTO" {{ old('tipo_producto', $product->tipo_producto) === 'SUPLEMENTO' ? 'selected' : '' }}>
+                                Suplemento / Venta Directa (Con Stock en Und)
+                            </option>
+                            <option value="INSUMO" {{ old('tipo_producto', $product->tipo_producto) === 'INSUMO' ? 'selected' : '' }}>
+                                Insumo / Materia Prima (Stock g, ml o und · Solo Inventario)
                             </option>
                         </select>
                         <div class="form-text small" id="tipoHelp">
-                            Define la naturaleza contable e inventariable del producto en SaborCaliFit.
+                            Define dónde aparece y cómo descuenta existencias en SaborCaliFit.
                         </div>
                     </div>
 
@@ -71,7 +71,7 @@
                             <option value="MILILITRO" {{ old('unidad_base', $product->unidad_base) === 'MILILITRO' ? 'selected' : '' }}>MILILITRO (ml)</option>
                         </select>
                         <div class="form-text small" id="unidadHelp">
-                            Suplementos usan obligatoriamente UNIDAD. Insumos operan en GRAMO o MILILITRO.
+                            Venta directa usa UNIDAD. Insumos / Materia Prima aceptan GRAMO, MILILITRO o UNIDAD.
                         </div>
                     </div>
 
@@ -125,7 +125,7 @@
                     </div>
 
                     {{-- Precios y Control de Stock --}}
-                    <div class="col-md-3">
+                    <div class="col-md-6">
                         <label class="form-label fw-semibold text-dark small">Precio de Compra (Costo COP)</label>
                         <div class="input-group">
                             <span class="input-group-text bg-light text-muted">$</span>
@@ -133,7 +133,7 @@
                                    inputmode="numeric"
                                    name="precio_compra" 
                                    id="precio_compra" 
-                                   class="form-control currency-input @error('precio_compra') is-invalid @enderror" 
+                                   class="form-control font-monospace currency-input @error('precio_compra') is-invalid @enderror" 
                                    placeholder="0" 
                                    value="{{ old('precio_compra', ($product->precio_compra ?? 0) ? number_format((float)$product->precio_compra, 0, ',', '.') : '0') }}">
                         </div>
@@ -142,7 +142,7 @@
                         @enderror
                     </div>
 
-                    <div class="col-md-3">
+                    <div class="col-md-6">
                         <label class="form-label fw-semibold text-dark small">Precio de Venta (PVP COP) <span class="text-danger">*</span></label>
                         <div class="input-group">
                             <span class="input-group-text bg-light text-muted">$</span>
@@ -150,7 +150,7 @@
                                    inputmode="numeric"
                                    name="precio_venta" 
                                    id="precio_venta" 
-                                   class="form-control fw-bold text-success currency-input @error('precio_venta') is-invalid @enderror" 
+                                   class="form-control fw-bold text-success font-monospace currency-input @error('precio_venta') is-invalid @enderror" 
                                    placeholder="0" 
                                    value="{{ old('precio_venta', ($product->precio_venta ?? 0) ? number_format((float)$product->precio_venta, 0, ',', '.') : '0') }}" 
                                    required>
@@ -160,7 +160,7 @@
                         @enderror
                     </div>
 
-                    <div class="col-md-3">
+                    <div class="col-md-6">
                         <label class="form-label fw-semibold text-dark small">
                             {{ $isEdit ? 'Stock Físico Actual' : 'Stock Inicial' }}
                             @if(!$isEdit)
@@ -173,7 +173,7 @@
                                    id="stock" 
                                    step="0.001" 
                                    min="0" 
-                                   class="form-control @error('stock') is-invalid @enderror" 
+                                   class="form-control font-monospace no-spinners @error('stock') is-invalid @enderror" 
                                    placeholder="0" 
                                    value="{{ old('stock', (float)($product->stock ?? 0)) }}"
                                    {{ $isEdit ? 'readonly' : '' }}>
@@ -189,7 +189,7 @@
                         @enderror
                     </div>
 
-                    <div class="col-md-3">
+                    <div class="col-md-6">
                         <label class="form-label fw-semibold text-dark small">Stock Mínimo de Alerta <span class="text-danger">*</span></label>
                         <div class="input-group">
                             <input type="number" 
@@ -197,7 +197,7 @@
                                    id="stock_minimo" 
                                    step="0.001" 
                                    min="0" 
-                                   class="form-control @error('stock_minimo') is-invalid @enderror" 
+                                   class="form-control font-monospace no-spinners @error('stock_minimo') is-invalid @enderror" 
                                    value="{{ old('stock_minimo', (float)($product->stock_minimo ?? 5)) }}" 
                                    required>
                             <span class="input-group-text bg-light text-muted font-monospace stock-unit-addon">{{ ($product->unidad_base ?? 'UNIDAD') === 'GRAMO' ? 'g' : (($product->unidad_base ?? 'UNIDAD') === 'MILILITRO' ? 'ml' : 'Und') }}</span>
@@ -256,26 +256,55 @@ document.addEventListener('DOMContentLoaded', function () {
     const margenValor = document.getElementById('margenValor');
     const margenPorcentaje = document.getElementById('margenPorcentaje');
 
+    const tipoHelp = document.getElementById('tipoHelp');
+    const unidadHelp = document.getElementById('unidadHelp');
+    const stockCol = document.getElementById('stock')?.closest('.col-md-6');
+    const stockMinCol = document.getElementById('stock_minimo')?.closest('.col-md-6');
+
+    const TIPO_HELP_MAP = {
+        PLATO: '<i class="bi bi-check2-circle text-success me-1"></i>Se vende en <strong>Mostrador POS y Mesas</strong>. No maneja stock propio: descuenta insumos desde <strong>Recetas</strong>.',
+        PREPARACION: '<i class="bi bi-cup-hot text-info me-1"></i>Batidos / bebidas preparadas: aparecen en <strong>Recetas, POS y Mesas</strong>. Descuentan por receta.',
+        SUPLEMENTO: '<i class="bi bi-capsule text-primary me-1"></i>Aguas, tarros o venta directa: se vende en <strong>POS y Mesas</strong> y descuenta su propio stock por <strong>UNIDAD</strong>.',
+        INSUMO: '<i class="bi bi-archive text-warning me-1"></i>Materia prima de cocina: aparece solo en <strong>Inventario y Recetas</strong> (NO se vende directo). Soporta <strong>g, ml o und</strong>.',
+    };
+
     function syncUnidades() {
         const tipo = tipoSelect.value;
-        if (tipo === 'SUPLEMENTO') {
-            unidadSelect.value = 'UNIDAD';
-            // Deshabilitar gramo y mililitro
-            Array.from(unidadSelect.options).forEach(opt => {
-                opt.disabled = (opt.value !== 'UNIDAD');
-            });
-        } else if (tipo === 'INSUMO') {
-            if (unidadSelect.value === 'UNIDAD') {
-                unidadSelect.value = 'GRAMO';
+        if (tipo === 'SUPLEMENTO' || tipo === 'PLATO' || tipo === 'PREPARACION') {
+            if (tipo === 'SUPLEMENTO') {
+                unidadSelect.value = 'UNIDAD';
+                Array.from(unidadSelect.options).forEach(opt => {
+                    opt.disabled = (opt.value !== 'UNIDAD');
+                });
+            } else {
+                Array.from(unidadSelect.options).forEach(opt => {
+                    opt.disabled = false;
+                });
             }
+        } else if (tipo === 'INSUMO') {
             Array.from(unidadSelect.options).forEach(opt => {
-                opt.disabled = (opt.value === 'UNIDAD');
+                opt.disabled = false;
             });
         } else {
             Array.from(unidadSelect.options).forEach(opt => {
                 opt.disabled = false;
             });
         }
+
+        if (tipoHelp && TIPO_HELP_MAP[tipo]) {
+            tipoHelp.innerHTML = TIPO_HELP_MAP[tipo];
+        }
+        if (unidadHelp) {
+            unidadHelp.textContent = tipo === 'SUPLEMENTO'
+                ? 'Suplementos y venta directa operan en UNIDAD.'
+                : (tipo === 'INSUMO'
+                    ? 'Materia prima admite GRAMO (g), MILILITRO (ml) o UNIDAD (und) según cómo la midas.'
+                    : 'Platos y Batidos suelen ser UNIDAD en carta; sus ingredientes van en Recetas.');
+        }
+
+        const isRecipeType = (tipo === 'PLATO' || tipo === 'PREPARACION');
+        if (stockCol) stockCol.classList.toggle('opacity-50', isRecipeType);
+        if (stockMinCol) stockMinCol.classList.toggle('opacity-50', isRecipeType);
 
         const unit = unidadSelect.value;
         const unitLabel = unit === 'GRAMO' ? 'g' : (unit === 'MILILITRO' ? 'ml' : 'Und');

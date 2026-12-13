@@ -8,11 +8,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 class Product extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
+
+    public const SELLABLE_TYPES = ['PLATO', 'PREPARACION', 'SUPLEMENTO'];
+    public const RECIPE_TYPES = ['PLATO', 'PREPARACION'];
+    public const STOCK_TYPES = ['INSUMO', 'SUPLEMENTO'];
 
     protected $table = 'products';
 
@@ -98,6 +103,50 @@ class Product extends Model
     public function isSupplement(): bool
     {
         return $this->tipo_producto === 'SUPLEMENTO';
+    }
+
+    /**
+     * Productos elaborados en cocina/barra que operan mediante receta base/opciones (sin stock propio).
+     */
+    public function usesRecipe(): bool
+    {
+        return in_array($this->tipo_producto, self::RECIPE_TYPES, true);
+    }
+
+    /**
+     * Productos que controlan existencias físicas propias (materia prima y venta directa).
+     */
+    public function tracksOwnStock(): bool
+    {
+        return in_array($this->tipo_producto, self::STOCK_TYPES, true);
+    }
+
+    public function scopeSellable($query)
+    {
+        return $query->where('activo', true)
+            ->whereIn('tipo_producto', self::SELLABLE_TYPES);
+    }
+
+    public function scopeRecipeBacked($query)
+    {
+        return $query->whereIn('tipo_producto', self::RECIPE_TYPES);
+    }
+
+    public function scopeInventoryTracked($query)
+    {
+        return $query->where('activo', true)
+            ->whereIn('tipo_producto', self::STOCK_TYPES);
+    }
+
+    public function getTipoLabelAttribute(): string
+    {
+        return match ($this->tipo_producto) {
+            'PLATO' => 'Plato (Con Receta)',
+            'PREPARACION' => 'Batido / Prep. (Con Receta)',
+            'SUPLEMENTO' => 'Venta Directa (Stock)',
+            'INSUMO' => 'Insumo / Materia Prima',
+            default => (string) $this->tipo_producto,
+        };
     }
 
     public function getFormattedStockAttribute(): string
@@ -233,12 +282,12 @@ class Product extends Model
             default => 'SUP-',
         };
 
-        $count = static::where('sku', 'like', "{$prefix}%")->count();
+        $count = static::withTrashed()->where('sku', 'like', "{$prefix}%")->count();
         $candidateNumber = $count + 1;
 
         do {
             $candidateSku = sprintf('%s%03d', $prefix, $candidateNumber);
-            $exists = static::where('sku', $candidateSku)->exists();
+            $exists = static::withTrashed()->where('sku', $candidateSku)->exists();
             $candidateNumber++;
         } while ($exists);
 

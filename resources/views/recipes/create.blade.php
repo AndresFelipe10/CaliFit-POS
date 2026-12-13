@@ -64,14 +64,14 @@
                     </div>
                 </div>
 
-                {{-- Contenedor Plato Existente --}}
+                {{-- Contenedor Plato / Preparación Existente --}}
                 <div id="existingDishContainer" class="{{ old('dish_mode', 'existing') === 'existing' ? '' : 'd-none' }}">
-                    <label for="product_id" class="form-label small fw-bold text-muted">Seleccionar Plato de la Carta: <span class="text-danger">*</span></label>
+                    <label for="product_id" class="form-label small fw-bold text-muted">Seleccionar Plato o Batido/Preparación: <span class="text-danger">*</span></label>
                     <select name="product_id" id="product_id" class="form-select select2">
-                        <option value="">-- Seleccione el plato al que configurará la receta --</option>
+                        <option value="">-- Seleccione el producto (Plato o Batido/Prep.) al que configurará la receta --</option>
                         @foreach($dishes as $dish)
                             <option value="{{ $dish->id }}" {{ old('product_id') == $dish->id ? 'selected' : '' }} data-price="{{ $dish->precio_venta }}">
-                                {{ $dish->nombre }} ({{ $dish->sku }}) — ${{ number_format($dish->precio_venta, 0, ',', '.') }}
+                                [{{ $dish->tipo_producto === 'PREPARACION' ? 'BATIDO/PREP' : 'PLATO' }}] {{ $dish->nombre }} ({{ $dish->sku }}) — ${{ number_format($dish->precio_venta, 0, ',', '.') }}
                                 @if($dish->receta && $dish->receta->items->count())
                                     [Ya tiene fórmula]
                                 @endif
@@ -80,20 +80,27 @@
                     </select>
                 </div>
 
-                {{-- Contenedor Plato Nuevo --}}
+                {{-- Contenedor Plato / Batido Nuevo --}}
                 <div id="newDishContainer" class="{{ old('dish_mode') === 'new' ? '' : 'd-none' }}">
                     <div class="row g-3">
-                        <div class="col-md-6">
-                            <label for="nombre" class="form-label small fw-bold text-muted">Nombre del Plato: <span class="text-danger">*</span></label>
-                            <input type="text" name="nombre" id="nombre" class="form-control" value="{{ old('nombre') }}" placeholder="Ej: Bowl Proteico CaliFit">
+                        <div class="col-md-5">
+                            <label for="nombre" class="form-label small fw-bold text-muted">Nombre del Plato o Batido: <span class="text-danger">*</span></label>
+                            <input type="text" name="nombre" id="nombre" class="form-control" value="{{ old('nombre') }}" placeholder="Ej: Bowl Proteico / Batido Verde">
                         </div>
                         <div class="col-md-3">
-                            <label for="sku" class="form-label small fw-bold text-muted">Código SKU (Opcional):</label>
-                            <input type="text" name="sku" id="sku" class="form-control font-monospace" value="{{ old('sku') }}" placeholder="Ej: PLATO-BOWL01">
+                            <label for="tipo_producto" class="form-label small fw-bold text-muted">Tipo: <span class="text-danger">*</span></label>
+                            <select name="tipo_producto" id="tipo_producto" class="form-select">
+                                <option value="PLATO" {{ old('tipo_producto', 'PLATO') === 'PLATO' ? 'selected' : '' }}>Plato de Carta</option>
+                                <option value="PREPARACION" {{ old('tipo_producto') === 'PREPARACION' ? 'selected' : '' }}>Batido / Preparación</option>
+                            </select>
                         </div>
-                        <div class="col-md-3">
-                            <label for="precio_venta" class="form-label small fw-bold text-muted">Precio Venta ($): <span class="text-danger">*</span></label>
-                            <input type="number" step="100" min="0" name="precio_venta" id="precio_venta" class="form-control" value="{{ old('precio_venta') }}" placeholder="Ej: 24000">
+                        <div class="col-md-2">
+                            <label for="sku" class="form-label small fw-bold text-muted">SKU (Opc.):</label>
+                            <input type="text" name="sku" id="sku" class="form-control font-monospace" value="{{ old('sku') }}" placeholder="Auto">
+                        </div>
+                        <div class="col-md-2">
+                            <label for="precio_venta" class="form-label small fw-bold text-muted">Precio ($): <span class="text-danger">*</span></label>
+                            <input type="number" step="100" min="0" name="precio_venta" id="precio_venta" class="form-control no-spinners" value="{{ old('precio_venta') }}" placeholder="24000">
                         </div>
                         <div class="col-md-6">
                             <label for="category_id" class="form-label small fw-bold text-muted">Categoría: <span class="text-danger">*</span></label>
@@ -172,11 +179,12 @@
                                                    step="{{ $stepAttr }}"
                                                    min="{{ $minAttr }}"
                                                    name="items[{{ $index }}][cantidad_por_porcion]"
-                                                   class="form-control quantity-input font-monospace"
+                                                   class="form-control quantity-input font-monospace no-spinners"
+                                                   style="min-width: 115px;"
                                                    value="{{ $item['cantidad_por_porcion'] ?? '' }}"
                                                    placeholder="{{ $placeholder }}"
                                                    required>
-                                            <span class="input-group-text bg-light text-muted unit-addon">{{ $unit ?: '--' }}</span>
+                                            <span class="input-group-text bg-light text-dark fw-semibold unit-addon">{{ $unit ?: '--' }}</span>
                                         </div>
                                     </td>
                                     <td class="text-end">
@@ -196,13 +204,18 @@
                     </span>
                 </div>
 
-                <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
+                <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top flex-wrap gap-2">
                     <a href="{{ route('recipes.index') }}" class="btn btn-light rounded-pill px-4 fw-semibold text-muted">
                         Cancelar
                     </a>
-                    <button type="submit" class="btn text-white rounded-pill px-4 fw-semibold shadow-sm" id="saveRecipeBtn" style="background-color: #10B981; border-color: #10B981;">
-                        <i class="bi bi-check2-circle me-1"></i> Guardar Fórmula de Receta
-                    </button>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button type="submit" name="go_to_edit" value="1" class="btn btn-outline-primary rounded-pill px-4 fw-semibold">
+                            <i class="bi bi-list-check me-1"></i> Guardar y Configurar Opciones
+                        </button>
+                        <button type="submit" class="btn text-white rounded-pill px-4 fw-semibold shadow-sm" id="saveRecipeBtn" style="background-color: #10B981; border-color: #10B981;">
+                            <i class="bi bi-check2-circle me-1"></i> Guardar Fórmula de Receta
+                        </button>
+                    </div>
                 </div>
             </div>
         </form>
@@ -232,10 +245,11 @@
                        step="0.01"
                        min="0.01"
                        name="items[__INDEX__][cantidad_por_porcion]"
-                       class="form-control quantity-input"
+                       class="form-control quantity-input font-monospace no-spinners"
+                       style="min-width: 115px;"
                        placeholder="Ej. 150"
                        required>
-                <span class="input-group-text bg-light text-muted unit-addon">--</span>
+                <span class="input-group-text bg-light text-dark fw-semibold unit-addon">--</span>
             </div>
         </td>
         <td class="text-end">

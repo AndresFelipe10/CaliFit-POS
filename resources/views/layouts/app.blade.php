@@ -34,6 +34,23 @@
             background-color: var(--califit-bg);
             color: var(--califit-dark);
             min-height: 100vh;
+            overflow-x: clip;
+        }
+        i.bi {
+            flex-shrink: 0;
+            vertical-align: -0.125em;
+        }
+        .sidebar-nav-container .nav-link,
+        .btn {
+            max-width: 100%;
+        }
+        select.form-select {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            padding-right: 2rem;
+            background-position: right 0.65rem center;
+            background-repeat: no-repeat;
         }
 
         .navbar-califit, .sidebar-califit {
@@ -235,7 +252,7 @@
             gap: 0.4rem;
         }
 
-        /* Ocultar flechas numéricas nativas intrusivas para inputs amplios en POS y modales */
+        /* Ocultar flechas numéricas nativas intrusivas para inputs amplios en POS, formularios y modales */
         input[type="number"].no-spinners::-webkit-inner-spin-button,
         input[type="number"].no-spinners::-webkit-outer-spin-button,
         .no-spinners::-webkit-inner-spin-button,
@@ -247,6 +264,14 @@
         .no-spinners {
             -moz-appearance: textfield;
             appearance: textfield;
+        }
+        .input-group > input[type="number"],
+        .input-group > .currency-input {
+            min-width: 78px;
+            font-variant-numeric: tabular-nums;
+        }
+        .form-label {
+            color: #374151;
         }
 
         /* Layout con Sidebar */
@@ -377,11 +402,20 @@
             max-height: 16px !important;
             vertical-align: middle;
         }
+        @media (max-width: 767.98px) {
+            .main-content main.container {
+                padding-left: 0.75rem !important;
+                padding-right: 0.75rem !important;
+            }
+            .navbar-brand-logo {
+                height: 36px;
+            }
+        }
     </style>
 </head>
 <body>
     {{-- Navbar Superior --}}
-    <nav class="navbar navbar-custom sticky-top py-2 py-lg-2.5">
+    <nav class="navbar navbar-custom sticky-top py-2 py-lg-3">
         <div class="container-fluid px-3 px-lg-4">
             <div class="d-flex align-items-center gap-2">
                 {{-- Botón hamburguesa para móvil/tablet que abre el Offcanvas (área táctil mínima 44x44 px) --}}

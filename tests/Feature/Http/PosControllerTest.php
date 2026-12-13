@@ -144,7 +144,8 @@ class PosControllerTest extends TestCase
         $response->assertSee('COBRAR / LIQUIDAR');
         $response->assertSee('id="btnOpenPaymentModal"', false);
         $response->assertSee('id="paymentModal"', false);
-        $response->assertSee('id="btnSubmitSale"', false);
+        $response->assertSee('id="btnSubmitSalePrint"', false);
+        $response->assertSee('id="btnSubmitSaleClose"', false);
         $response->assertDontSee('recalculateSummary()');
     }
 

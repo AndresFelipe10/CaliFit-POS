@@ -31,8 +31,9 @@ class RestaurantDispatchController extends Controller
         $dispatched = $orders->filter(fn ($o) => $o->status === 'dispatched')->values();
         $delivered = $orders->filter(fn ($o) => $o->status === 'delivered')->values();
 
-        $products = Product::where('activo', true)
+        $products = Product::sellable()
             ->with([
+                'category:id,name',
                 'adiciones' => function ($q) {
                     $q->where('activo', true);
                 },
@@ -43,10 +44,11 @@ class RestaurantDispatchController extends Controller
             ->orderBy('nombre')
             ->get();
 
+        $categories = $products->pluck('category')->filter()->unique('id')->sortBy('name')->values();
         $adiciones = Addition::where('activo', true)->orderBy('nombre')->get();
         $customers = Customer::orderBy('name')->get();
 
-        return view('restaurant.dispatch.index', compact('inKitchen', 'dispatched', 'delivered', 'products', 'adiciones', 'customers'));
+        return view('restaurant.dispatch.index', compact('inKitchen', 'dispatched', 'delivered', 'products', 'categories', 'adiciones', 'customers'));
     }
 
     /**
