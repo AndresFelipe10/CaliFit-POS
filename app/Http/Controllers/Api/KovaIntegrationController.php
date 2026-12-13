@@ -408,8 +408,10 @@ class KovaIntegrationController extends Controller
                     $prevNotes = trim((string) $order->notes);
                     $appendedNotes = $prevNotes !== '' ? "{$prevNotes} | {$kovaTag}" : $notesCombined;
                     $order->update([
-                        'status' => $order->status === 'open' ? 'in_kitchen' : $order->status,
-                        'notes'  => mb_substr($appendedNotes, 0, 500),
+                        'status'         => $order->status === 'open' ? 'in_kitchen' : $order->status,
+                        'customer_name'  => $order->customer_name ?: ($validated['customer_name'] ?? 'Cliente KOVA'),
+                        'delivery_phone' => $order->delivery_phone ?: ($validated['customer_phone'] ?? null),
+                        'notes'          => mb_substr($appendedNotes, 0, 500),
                     ]);
                 } else {
                     $lockedTable->update(['status' => 'occupied']);

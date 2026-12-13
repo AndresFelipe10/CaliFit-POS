@@ -111,30 +111,88 @@
         </div>
     @endif
 
+    {{-- Buscador rápido para salones con muchas mesas (ej. 50 mesas) --}}
+    <div class="card border-0 shadow-sm rounded-3 mb-3 p-2.5 bg-white">
+        <div class="row g-2 align-items-center">
+            <div class="col-12 col-md-6">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                    <input type="text"
+                           id="salonTableSearchInput"
+                           class="form-control border-start-0 ps-0"
+                           placeholder="Buscar mesa, cliente o teléfono (ej. Mesa 14, Carlos, 312...)"
+                           oninput="filterSalonTables()"
+                           autocomplete="off">
+                    <button type="button" class="btn btn-outline-secondary" onclick="clearSalonTableFilter()" title="Limpiar filtro">
+                        <i class="bi bi-x"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="col-12 col-md-6">
+                <div class="d-flex flex-wrap gap-1 w-100" role="group">
+                    <button type="button" class="btn btn-sm btn-dark salon-status-pill active flex-fill text-nowrap" data-status="all" onclick="setSalonStatusFilter('all', this)">
+                        Todas ({{ $totalTables }})
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-success salon-status-pill flex-fill text-nowrap" data-status="available" onclick="setSalonStatusFilter('available', this)">
+                        Libres ({{ $availableCount }})
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger salon-status-pill flex-fill text-nowrap" data-status="occupied" onclick="setSalonStatusFilter('occupied', this)">
+                        Ocupadas ({{ $occupiedCount }})
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary salon-status-pill flex-fill text-nowrap" data-status="kova" onclick="setSalonStatusFilter('kova', this)">
+                        KOVA
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-warning salon-status-pill flex-fill text-nowrap" data-status="billed" onclick="setSalonStatusFilter('billed', this)">
+                        En Cobro ({{ $billedCount }})
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- Cuadrícula Compacta de Alta Densidad Táctil --}}
-    <div class="row row-cols-2 row-cols-md-4 row-cols-xl-6 g-3">
+    <div class="row row-cols-2 row-cols-md-4 row-cols-xl-6 g-3" id="salonTablesGrid">
         @forelse($tables as $table)
             @php
                 $isAvailable = $table->status === 'available';
                 $isOccupied = $table->status === 'occupied';
                 $isBilled = $table->status === 'billed';
                 $activeOrder = $table->activeOrder;
+                $isKovaOrder = $activeOrder && ! empty($activeOrder->external_reference);
+                $searchHaystack = mb_strtolower(trim(implode(' ', array_filter([
+                    $table->name,
+                    $activeOrder?->order_number,
+                    $activeOrder?->customer_name,
+                    $activeOrder?->delivery_phone,
+                    $activeOrder?->external_reference,
+                    $isKovaOrder ? 'kova' : '',
+                ]))));
 
                 $borderColor = $isAvailable ? '#10B981' : ($isOccupied ? '#EF4444' : '#F59E0B');
                 $badgeBg = $isAvailable ? 'badge-status-available' : ($isOccupied ? 'badge-status-occupied' : 'badge-status-billed');
                 $statusText = $isAvailable ? 'LIBRE' : ($isOccupied ? 'OCUPADA' : 'EN COBRO');
             @endphp
-            <div class="col">
+            <div class="col salon-table-col"
+                 data-status="{{ $table->status }}"
+                 data-kova="{{ $isKovaOrder ? '1' : '0' }}"
+                 data-search="{{ $searchHaystack }}">
                 <div class="card h-100 shadow-sm rounded-3 border-2 d-flex flex-column" 
-                     style="border-color: {{ $borderColor }} !important; min-height: 210px;">
+                     style="border-color: {{ $borderColor }} !important; min-height: 215px;">
                     {{-- Encabezado de la tarjeta --}}
-                    <div class="card-header bg-white border-0 p-2 d-flex justify-content-between align-items-center">
-                        <span class="badge {{ $badgeBg }} rounded-pill px-2 py-1 fw-bold" style="font-size: 0.68rem;">
+                    <div class="card-header bg-white border-0 p-2 d-flex justify-content-between align-items-center gap-1">
+                        <span class="badge {{ $badgeBg }} rounded-pill px-2 py-1 fw-bold" style="font-size: 0.66rem;">
                             {{ $statusText }}
                         </span>
-                        <span class="badge bg-light text-muted border" style="font-size: 0.68rem;" title="Capacidad">
-                            <i class="bi bi-people-fill me-1"></i>{{ $activeOrder->guest_count ?? $table->capacity }}
-                        </span>
+                        <div class="d-flex align-items-center gap-1">
+                            @if($isKovaOrder)
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-1.5" style="font-size: 0.64rem;" title="Pedido enviado desde KOVA">
+                                    KOVA
+                                </span>
+                            @endif
+                            <span class="badge bg-light text-muted border" style="font-size: 0.66rem;" title="Capacidad">
+                                <i class="bi bi-people-fill me-1"></i>{{ $activeOrder->guest_count ?? $table->capacity }}
+                            </span>
+                        </div>
                     </div>
 
                     {{-- Cuerpo de la tarjeta --}}
@@ -142,11 +200,21 @@
                         <h5 class="fw-bold text-dark mb-1 text-truncate" title="{{ $table->name }}">{{ $table->name }}</h5>
 
                         @if(($isOccupied || $isBilled) && $activeOrder)
-                            <div class="bg-light rounded p-1 mb-1 text-start" style="font-size: 0.75rem;">
-                                <div class="d-flex justify-content-between">
-                                    <span class="fw-bold text-secondary">{{ $activeOrder->order_number }}</span>
-                                    <span class="text-muted"><i class="bi bi-clock"></i> {{ $activeOrder->created_at->diffForHumans(null, true) }}</span>
+                            <div class="bg-light rounded p-1.5 mb-1 text-start" style="font-size: 0.74rem;">
+                                <div class="d-flex justify-content-between align-items-center gap-1">
+                                    <span class="fw-bold text-secondary font-monospace">{{ $activeOrder->order_number }}</span>
+                                    <span class="text-muted text-nowrap"><i class="bi bi-clock"></i> {{ $activeOrder->created_at->diffForHumans(null, true) }}</span>
                                 </div>
+                                @if(! empty($activeOrder->customer_name))
+                                    <div class="fw-bold text-dark text-truncate mt-1" title="{{ $activeOrder->customer_name }}">
+                                        <i class="bi bi-person-fill text-primary me-1"></i>{{ $activeOrder->customer_name }}
+                                    </div>
+                                @endif
+                                @if(! empty($activeOrder->delivery_phone))
+                                    <div class="text-muted font-monospace text-truncate" style="font-size: 0.7rem;" title="Teléfono del cliente">
+                                        <i class="bi bi-telephone-fill text-success me-1"></i>{{ $activeOrder->delivery_phone }}
+                                    </div>
+                                @endif
                                 <div class="fw-black text-success mt-1" style="font-size: 0.88rem; color: #10B981 !important;">
                                     ${{ number_format($activeOrder->total, 0, ',', '.') }}
                                 </div>
@@ -409,6 +477,42 @@
 @include('restaurant.partials.dish-options-helper', ['products' => $products ?? collect()])
 
 <script>
+let salonStatusFilter = 'all';
+
+function setSalonStatusFilter(status, btn) {
+    salonStatusFilter = status || 'all';
+    document.querySelectorAll('.salon-status-pill').forEach(el => {
+        const active = el === btn;
+        el.classList.toggle('active', active);
+        if (el.dataset.status === 'all') {
+            el.classList.toggle('btn-dark', active);
+            el.classList.toggle('btn-outline-secondary', !active);
+        }
+    });
+    filterSalonTables();
+}
+
+function filterSalonTables() {
+    const inp = document.getElementById('salonTableSearchInput');
+    const q = (inp ? inp.value : '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    document.querySelectorAll('.salon-table-col').forEach(col => {
+        const st = col.dataset.status || '';
+        const isKova = col.dataset.kova === '1';
+        const hay = (col.dataset.search || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const matchStatus = salonStatusFilter === 'all'
+            || (salonStatusFilter === 'kova' ? isKova : st === salonStatusFilter);
+        const matchQuery = q === '' || hay.includes(q);
+        col.classList.toggle('d-none', !(matchStatus && matchQuery));
+    });
+}
+
+function clearSalonTableFilter() {
+    const inp = document.getElementById('salonTableSearchInput');
+    if (inp) inp.value = '';
+    const allBtn = document.querySelector('.salon-status-pill[data-status="all"]');
+    setSalonStatusFilter('all', allBtn);
+}
+
 let openTableStagedItems = [];
 let allOpenTableOptions = [];
 
