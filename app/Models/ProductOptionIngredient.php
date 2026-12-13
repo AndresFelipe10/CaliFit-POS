@@ -33,7 +33,7 @@ class ProductOptionIngredient extends Model
 
     public function ingrediente(): BelongsTo
     {
-        return $this->belongsTo(Product::class, 'ingrediente_id');
+        return $this->belongsTo(Product::class, 'ingrediente_id')->withTrashed();
     }
 
     public function ingredient(): BelongsTo

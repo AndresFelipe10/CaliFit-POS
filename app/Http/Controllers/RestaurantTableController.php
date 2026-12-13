@@ -44,8 +44,9 @@ class RestaurantTableController extends Controller
             }
         }
 
-        $products = Product::where('activo', true)
+        $products = Product::sellable()
             ->with([
+                'category:id,name',
                 'adiciones' => function ($q) {
                     $q->where('activo', true);
                 },
@@ -56,6 +57,7 @@ class RestaurantTableController extends Controller
             ->orderBy('nombre')
             ->get();
 
+        $categories = $products->pluck('category')->filter()->unique('id')->sortBy('name')->values();
         $adiciones = Addition::where('activo', true)->orderBy('nombre')->get();
 
         $unassignedKovaOrders = RestaurantOrder::whereNull('table_id')
@@ -65,7 +67,7 @@ class RestaurantTableController extends Controller
             ->orderBy('created_at', 'desc')
             ->get();
 
-        return view('restaurant.tables.index', compact('tables', 'products', 'adiciones', 'unassignedKovaOrders'));
+        return view('restaurant.tables.index', compact('tables', 'products', 'categories', 'adiciones', 'unassignedKovaOrders'));
     }
 
     /**

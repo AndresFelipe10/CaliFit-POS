@@ -12,7 +12,7 @@
             Gestión de porciones adicionales con precio de venta al público y consumo exacto de insumos en gramos (g/ml).
         </p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex gap-2 flex-wrap">
         <a href="{{ route('recipes.index') }}" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold">
             <i class="bi bi-journal-text me-1 text-success"></i> Ver Recetas de Platos
         </a>
@@ -20,6 +20,39 @@
             <i class="bi bi-plus-circle-fill me-1"></i> Nueva Adición
         </a>
     </div>
+</div>
+
+<!-- Barra de Búsqueda y Filtros -->
+<div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-4">
+    <form method="GET" action="{{ route('additions.index') }}" class="row g-2 align-items-center">
+        <div class="col-12 col-md-7">
+            <div class="input-group">
+                <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                <input type="text"
+                       name="search"
+                       class="form-control border-start-0 ps-0"
+                       placeholder="Buscar adición por nombre, insumo o plato autorizado..."
+                       value="{{ request('search') }}">
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <select name="status" class="form-select">
+                <option value="">Todos los estados</option>
+                <option value="active" {{ request('status') === 'active' ? 'selected' : '' }}>Activas</option>
+                <option value="inactive" {{ request('status') === 'inactive' ? 'selected' : '' }}>Inactivas</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2 d-flex gap-2">
+            <button type="submit" class="btn text-white rounded-pill flex-grow-1 fw-semibold" style="background-color: #10B981;">
+                <i class="bi bi-search me-1"></i> Buscar
+            </button>
+            @if (request()->hasAny(['search', 'status']))
+                <a href="{{ route('additions.index') }}" class="btn btn-light rounded-pill text-secondary" title="Limpiar búsqueda">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            @endif
+        </div>
+    </form>
 </div>
 
 {{-- Banner Informativo --}}
@@ -64,8 +97,12 @@
                         <td>
                             <div class="d-flex flex-wrap gap-1">
                                 @forelse ($addition->items as $item)
+                                    @php
+                                        $ingUnit = strtolower($item->ingredient->unidad_base ?? 'gramo');
+                                        $unitSuffix = $ingUnit === 'mililitro' ? 'ml' : ($ingUnit === 'unidad' ? 'und' : 'g');
+                                    @endphp
                                     <span class="badge bg-light text-secondary border font-monospace small">
-                                        {{ $item->ingredient->nombre ?? 'Insumo' }}: {{ (float)$item->cantidad }}{{ strtolower($item->ingredient->unidad_base ?? 'g') == 'mililitro' ? 'ml' : 'g' }}
+                                        {{ $item->ingredient->nombre ?? 'Insumo' }}: {{ (float)$item->cantidad }}{{ $unitSuffix }}
                                     </span>
                                 @empty
                                     <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25 small">Sin insumos configurados</span>
@@ -101,7 +138,7 @@
                             </form>
                         </td>
                         <td class="text-end pe-4">
-                            <a href="{{ route('additions.edit', $addition) }}" class="btn btn-sm btn-light border rounded-pill px-3" title="Editar adición">
+                            <a href="{{ route('additions.edit', $addition) }}" class="btn btn-sm btn-light border rounded-pill px-3 text-nowrap" title="Editar adición">
                                 <i class="bi bi-pencil-square text-secondary me-1"></i> Editar
                             </a>
                         </td>

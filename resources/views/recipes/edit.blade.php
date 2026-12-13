@@ -24,6 +24,7 @@
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
                 <div>
                     <span class="badge bg-light text-secondary border font-monospace px-2 py-1">{{ $product->sku }}</span>
+                    <span class="badge {{ $product->tipo_producto === 'PREPARACION' ? 'bg-info-subtle text-info' : 'bg-success-subtle text-success' }} rounded-pill px-2 py-1 ms-1">{{ $product->tipo_label }}</span>
                     <h4 class="fw-bold text-dark mb-1 mt-1">{{ $product->nombre }}</h4>
                     <p class="text-muted small mb-0">{{ $product->descripcion ?: 'Plato del menú saludable de SaborCaliFit Bochalema.' }}</p>
                 </div>
@@ -55,6 +56,31 @@
                         <li>{{ $error }}</li>
                     @endforeach
                 </ul>
+            </div>
+        @endif
+
+        @if ($templateDishes && count($templateDishes) > 0)
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-3 mb-4 border-start border-4 border-primary">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-8">
+                        <label for="cloneTemplateSelect" class="form-label small fw-bold text-dark mb-1">
+                            <i class="bi bi-copy text-primary me-1"></i>Copiar fórmula y grupos de opciones desde otro plato
+                        </label>
+                        <select id="cloneTemplateSelect" class="form-select form-select-sm">
+                            <option value="">-- Seleccionar un plato ya configurado para copiar --</option>
+                            @foreach ($templateDishes as $tpl)
+                                <option value="{{ $tpl['id'] }}">
+                                    {{ $tpl['nombre'] }} ({{ $tpl['sku'] }}) — {{ count($tpl['items']) }} base, {{ count($tpl['option_groups']) }} grupos
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <button type="button" id="applyTemplateBtn" class="btn btn-sm btn-outline-primary rounded-pill w-100 fw-semibold">
+                            <i class="bi bi-magic me-1"></i> Importar Fórmula y Opciones
+                        </button>
+                    </div>
+                </div>
             </div>
         @endif
 
@@ -91,10 +117,19 @@
                                     ];
                                 })->toArray());
 
-                                $existingOptionGroups = old('option_groups', $product->optionGroups->map(function($group) {
+                                $groupIndexMap = [];
+                                $sortedGroups = $product->optionGroups->values();
+                                foreach ($sortedGroups as $gIdx => $gObj) {
+                                    $groupIndexMap[$gObj->id] = $gIdx;
+                                }
+
+                                $existingOptionGroups = old('option_groups', $sortedGroups->map(function($group) use ($groupIndexMap) {
                                     return [
                                         'nombre' => $group->nombre,
                                         'requerido' => (bool) $group->requerido,
+                                        'replaces_group_index' => ($group->replaces_group_id && isset($groupIndexMap[$group->replaces_group_id]))
+                                            ? $groupIndexMap[$group->replaces_group_id]
+                                            : '',
                                         'options' => $group->options->map(function($opt) {
                                             return [
                                                 'nombre' => $opt->nombre,
@@ -143,7 +178,8 @@
                                         <div class="input-group">
                                             <input type="number" 
                                                    name="items[{{ $index }}][cantidad_por_porcion]" 
-                                                   class="form-control quantity-input font-monospace" 
+                                                   class="form-control quantity-input font-monospace no-spinners" 
+                                                   style="min-width: 110px;"
                                                    step="{{ $stepAttr }}" 
                                                    min="{{ $minAttr }}" 
                                                    placeholder="{{ $placeholder }}"
@@ -181,7 +217,8 @@
                                     <td>
                                         <input type="number" 
                                                name="items[0][cantidad_por_porcion]" 
-                                               class="form-control quantity-input font-monospace" 
+                                               class="form-control quantity-input font-monospace no-spinners" 
+                                               style="min-width: 110px;"
                                                step="0.01" 
                                                min="0.01" 
                                                placeholder="Ej. 150" 
@@ -261,7 +298,8 @@
         <td>
             <input type="number" 
                    name="items[INDEX][cantidad_por_porcion]" 
-                   class="form-control quantity-input font-monospace" 
+                   class="form-control quantity-input font-monospace no-spinners" 
+                   style="min-width: 110px;"
                    step="0.01" 
                    min="0.01" 
                    placeholder="Ej. 150" 
@@ -427,6 +465,7 @@ document.addEventListener('DOMContentLoaded', function () {
     @endphp
     const INSUMOS_LIST = @json($insumosForJs);
     const INITIAL_OPTION_GROUPS = @json($existingOptionGroups);
+    const TEMPLATE_DISHES = @json($templateDishes ?? []);
     const groupsContainer = document.getElementById('optionGroupsContainer');
     const addOptionGroupBtn = document.getElementById('addOptionGroupBtn');
 
@@ -460,8 +499,8 @@ document.addEventListener('DOMContentLoaded', function () {
             <td style="width: 90px;">
                 <span class="badge bg-light text-secondary border font-monospace opt-unit-badge w-100 py-2">GRAMO</span>
             </td>
-            <td style="width: 140px;">
-                <input type="number" class="form-control form-control-sm font-monospace opt-ing-qty" step="0.001" min="0.001" placeholder="0.000" value="${escapeHtml(ingData.cantidad_por_porcion ?? '')}" required>
+            <td style="width: 165px;">
+                <input type="number" class="form-control form-control-sm font-monospace no-spinners opt-ing-qty" style="min-width: 110px;" step="0.001" min="0.001" placeholder="0.000" value="${escapeHtml(ingData.cantidad_por_porcion ?? '')}" required>
             </td>
             <td style="width: 48px;" class="text-end">
                 <button type="button" class="btn btn-outline-danger btn-sm rounded-circle remove-opt-ing-btn" title="Quitar insumo"><i class="bi bi-x"></i></button>
@@ -514,8 +553,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     <input type="text" class="form-control form-control-sm opt-name-input" placeholder="Ej: Pechuga de Pollo / Frijoles / Limonada" value="${escapeHtml(optData.nombre || '')}" required>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label small fw-semibold text-muted mb-1">Precio Extra ($)</label>
-                    <input type="number" class="form-control form-control-sm font-monospace opt-price-input" step="100" min="0" value="${escapeHtml(optData.precio_extra ?? 0)}">
+                    <label class="form-label small fw-semibold text-dark mb-1">Precio Extra ($)</label>
+                    <input type="number" class="form-control form-control-sm font-monospace no-spinners opt-price-input" style="min-width: 110px;" step="100" min="0" value="${escapeHtml(optData.precio_extra ?? 0)}">
                 </div>
                 <div class="col-md-2 text-end">
                     <button type="button" class="btn btn-outline-danger btn-sm w-100 remove-opt-btn">
@@ -561,22 +600,32 @@ document.addEventListener('DOMContentLoaded', function () {
         const card = document.createElement('div');
         card.className = 'option-group-card border rounded-4 p-3 bg-light bg-opacity-50';
         const checkedAttr = (groupData.requerido === undefined || groupData.requerido) ? 'checked' : '';
+        const pendingReplacesIdx = (groupData.replaces_group_index !== undefined && groupData.replaces_group_index !== null)
+            ? String(groupData.replaces_group_index)
+            : '';
+        card.dataset.replacesIdx = pendingReplacesIdx;
 
         card.innerHTML = `
             <div class="row g-2 align-items-center mb-3">
-                <div class="col-md-5">
+                <div class="col-md-4">
                     <label class="form-label small fw-bold text-dark mb-1">Nombre del Grupo</label>
-                    <input type="text" class="form-control form-control-sm group-name-input" placeholder="Ej: Proteína / Grano / Sobremesa" value="${escapeHtml(groupData.nombre || '')}" required>
+                    <input type="text" class="form-control form-control-sm group-name-input" placeholder="Ej: Proteína / Grano / Agrandado" value="${escapeHtml(groupData.nombre || '')}" required>
                 </div>
-                <div class="col-md-4 pt-md-3">
+                <div class="col-md-3 pt-md-3">
                     <div class="form-check form-switch">
                         <input class="form-check-input group-required-input" type="checkbox" value="1" ${checkedAttr}>
                         <label class="form-check-label small fw-semibold text-dark">Obligatorio al vender</label>
                     </div>
                 </div>
-                <div class="col-md-3 text-end pt-md-3">
-                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 remove-group-btn">
-                        <i class="bi bi-trash me-1"></i>Eliminar Grupo
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold text-dark mb-1" title="Si este grupo reemplaza a otro (ej. Agrandado reemplaza Proteína), solo se descuenta este y no suma doble">Si se elige, reemplaza a:</label>
+                    <select class="form-select form-select-sm group-replaces-select">
+                        <option value="">No reemplaza (suma normal)</option>
+                    </select>
+                </div>
+                <div class="col-md-2 text-end pt-md-3">
+                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2.5 w-100 remove-group-btn">
+                        <i class="bi bi-trash me-1"></i>Eliminar
                     </button>
                 </div>
             </div>
@@ -589,6 +638,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const optionsList = card.querySelector('.options-list');
         const initialOpts = (groupData.options && groupData.options.length > 0) ? groupData.options : [{}];
         initialOpts.forEach(opt => optionsList.appendChild(createOptionCard(opt)));
+
+        card.querySelector('.group-name-input').addEventListener('input', () => {
+            refreshReplacesGroupDropdowns();
+        });
+        card.querySelector('.group-replaces-select').addEventListener('change', (e) => {
+            card.dataset.replacesIdx = e.target.value;
+        });
 
         card.querySelector('.add-option-btn').addEventListener('click', () => {
             optionsList.appendChild(createOptionCard());
@@ -603,11 +659,37 @@ document.addEventListener('DOMContentLoaded', function () {
         return card;
     }
 
+    function refreshReplacesGroupDropdowns() {
+        const groups = Array.from(groupsContainer.querySelectorAll('.option-group-card'));
+        const labels = groups.map((g, idx) => {
+            const nm = (g.querySelector('.group-name-input')?.value || '').trim();
+            return nm ? `${nm} (Grupo ${idx + 1})` : `Grupo ${idx + 1}`;
+        });
+
+        groups.forEach((groupCard, gIdx) => {
+            const sel = groupCard.querySelector('.group-replaces-select');
+            if (!sel) return;
+            const currentVal = groupCard.dataset.replacesIdx ?? sel.value ?? '';
+            let html = '<option value="">No reemplaza (suma normal)</option>';
+            groups.forEach((_, otherIdx) => {
+                if (otherIdx === gIdx) return;
+                const selectedAttr = String(otherIdx) === String(currentVal) ? 'selected' : '';
+                html += `<option value="${otherIdx}" ${selectedAttr}>Reemplaza: ${escapeHtml(labels[otherIdx])}</option>`;
+            });
+            sel.innerHTML = html;
+            if (currentVal !== '' && sel.value !== String(currentVal)) {
+                groupCard.dataset.replacesIdx = '';
+            }
+        });
+    }
+
     function reindexOptionGroups() {
         const groups = groupsContainer.querySelectorAll('.option-group-card');
         groups.forEach((groupCard, gIdx) => {
             groupCard.querySelector('.group-name-input').name = `option_groups[${gIdx}][nombre]`;
             groupCard.querySelector('.group-required-input').name = `option_groups[${gIdx}][requerido]`;
+            const repSel = groupCard.querySelector('.group-replaces-select');
+            if (repSel) repSel.name = `option_groups[${gIdx}][replaces_group_index]`;
 
             groupCard.querySelectorAll('.option-item-card').forEach((optCard, oIdx) => {
                 optCard.querySelector('.opt-name-input').name = `option_groups[${gIdx}][options][${oIdx}][nombre]`;
@@ -619,6 +701,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
             });
         });
+        refreshReplacesGroupDropdowns();
     }
 
     (INITIAL_OPTION_GROUPS || []).forEach(grp => {
@@ -630,6 +713,38 @@ document.addEventListener('DOMContentLoaded', function () {
         groupsContainer.appendChild(createOptionGroupCard({ requerido: true, options: [{}] }));
         reindexOptionGroups();
     });
+
+    const applyTplBtn = document.getElementById('applyTemplateBtn');
+    const cloneTplSel = document.getElementById('cloneTemplateSelect');
+    if (applyTplBtn && cloneTplSel) {
+        applyTplBtn.addEventListener('click', () => {
+            const tplId = cloneTplSel.value;
+            const tpl = (TEMPLATE_DISHES || []).find(d => String(d.id) === String(tplId));
+            if (!tpl) {
+                califitNotify('Selecciona primero un plato ya configurado para importar su fórmula.', 'warning', 'Seleccionar Plantilla');
+                return;
+            }
+
+            tableBody.innerHTML = '';
+            (tpl.items || []).forEach(item => {
+                const clone = rowTemplate.content.cloneNode(true);
+                const newRow = clone.querySelector('.ingredient-row');
+                newRow.querySelector('.ingredient-select').value = String(item.ingrediente_id || '');
+                newRow.querySelector('.quantity-input').value = item.cantidad_por_porcion ?? '';
+                tableBody.appendChild(newRow);
+                bindRowEvents(newRow);
+            });
+            reindexRows();
+
+            groupsContainer.innerHTML = '';
+            (tpl.option_groups || []).forEach(grp => {
+                groupsContainer.appendChild(createOptionGroupCard(grp));
+            });
+            reindexOptionGroups();
+
+            califitNotify(`Se copió la fórmula de '${tpl.nombre}'. Revisa los datos y presiona Guardar Fórmula de Receta.`, 'success', 'Fórmula Importada');
+        });
+    }
 
     document.getElementById('recipeForm').addEventListener('submit', function (e) {
         reindexRows();

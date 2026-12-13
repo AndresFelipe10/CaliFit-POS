@@ -9,7 +9,7 @@
             <i class="bi bi-journal-text me-2" style="color: #10B981;"></i>Fórmulas de Recetas por Porción
         </h3>
         <p class="text-muted small mb-0">
-            Control de despiece e ingeniería de menú: define los gramos (g), mililitros (ml) y unidades (und) consumidos al vender cada plato fitness.
+            Control de despiece e ingeniería de menú: aquí aparecen los productos clasificados como <strong>Plato (Carta)</strong> y <strong>Batido / Preparación</strong> (en g, ml o unidades).
         </p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
@@ -40,18 +40,61 @@
     </div>
 </div>
 
+<!-- Barra de Búsqueda y Filtros de Recetas -->
+<div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-4">
+    <form method="GET" action="{{ route('recipes.index') }}" class="row g-2 align-items-center">
+        <div class="col-md-5">
+            <div class="input-group">
+                <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                <input type="text"
+                       name="search"
+                       class="form-control border-start-0 ps-0"
+                       placeholder="Buscar plato por nombre, SKU o descripción..."
+                       value="{{ request('search') }}">
+            </div>
+        </div>
+        <div class="col-md-3">
+            <select name="category_id" class="form-select">
+                <option value="">Todas las categorías</option>
+                @foreach ($categories as $cat)
+                    <option value="{{ $cat->id }}" {{ request('category_id') == $cat->id ? 'selected' : '' }}>
+                        {{ $cat->name }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select name="status" class="form-select">
+                <option value="">Todos los estados</option>
+                <option value="configured" {{ request('status') === 'configured' ? 'selected' : '' }}>Configuradas</option>
+                <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Sin ingredientes</option>
+            </select>
+        </div>
+        <div class="col-md-2 text-end d-flex gap-2">
+            <button type="submit" class="btn text-white rounded-pill flex-grow-1 fw-semibold" style="background-color: #10B981;">
+                Buscar
+            </button>
+            @if (request()->hasAny(['search', 'category_id', 'status']))
+                <a href="{{ route('recipes.index') }}" class="btn btn-light rounded-pill text-secondary" title="Limpiar búsqueda">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            @endif
+        </div>
+    </form>
+</div>
+
 <!-- Tabla de Platos y Estado de Recetas -->
 <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr class="small text-uppercase text-muted" style="letter-spacing: 0.5px;">
-                    <th class="ps-4">Plato Saludable</th>
+                    <th class="ps-3">Plato / Prep.</th>
                     <th>Categoría</th>
-                    <th>Precio Carta</th>
-                    <th>Estado de la Fórmula</th>
+                    <th>Precio</th>
+                    <th>Estado</th>
                     <th>Insumos Configurados</th>
-                    <th class="text-end pe-4">Acción</th>
+                    <th class="text-end pe-3">Acción</th>
                 </tr>
             </thead>
             <tbody>
@@ -64,11 +107,14 @@
                         $isConfigured = $hasRecipe || $hasOptions;
                     @endphp
                     <tr>
-                        <td class="ps-4">
+                        <td class="ps-3">
                             <span class="badge bg-light text-secondary border font-monospace small px-2 py-1">{{ $dish->sku }}</span>
+                            <span class="badge {{ $dish->tipo_producto === 'PREPARACION' ? 'bg-info-subtle text-info' : 'bg-success-subtle text-success' }} rounded-pill px-2 py-0.5 ms-1" style="font-size: 0.7rem;">
+                                {{ $dish->tipo_producto === 'PREPARACION' ? 'Batido / Prep.' : 'Plato' }}
+                            </span>
                             <div class="fw-bold text-dark mt-1">{{ $dish->nombre }}</div>
                             @if($dish->descripcion)
-                                <small class="text-muted d-block text-truncate" style="max-width: 280px;">{{ $dish->descripcion }}</small>
+                                <small class="text-muted d-block text-truncate" style="max-width: 210px;">{{ $dish->descripcion }}</small>
                             @endif
                         </td>
                         <td>
@@ -94,7 +140,7 @@
                         </td>
                         <td>
                             @if ($isConfigured)
-                                <div class="d-flex flex-wrap gap-1" style="max-width: 320px;">
+                                <div class="d-flex flex-wrap gap-1" style="max-width: 220px;">
                                     @if ($dish->receta)
                                         @foreach ($dish->receta->items->take(3) as $item)
                                             <span class="badge bg-light text-secondary border small">
@@ -117,10 +163,23 @@
                                 <small class="text-danger"><i class="bi bi-info-circle me-1"></i>Requiere configuración para descontar inventario</small>
                             @endif
                         </td>
-                        <td class="text-end pe-4">
-                            <a href="{{ route('recipes.edit', $dish) }}" class="btn btn-sm text-white rounded-pill px-3 fw-semibold shadow-sm" style="background-color: #10B981;">
-                                <i class="bi bi-sliders me-1"></i> {{ $isConfigured ? 'Editar Receta' : 'Configurar Fórmula' }}
-                            </a>
+                        <td class="text-end pe-3">
+                            <div class="d-inline-flex align-items-center gap-1 justify-content-end flex-nowrap">
+                                <a href="{{ route('recipes.edit', $dish) }}" class="btn btn-sm text-white rounded-pill px-2.5 fw-semibold shadow-sm text-nowrap" style="background-color: #10B981;">
+                                    <i class="bi bi-sliders me-1"></i> {{ $isConfigured ? 'Editar' : 'Configurar' }}
+                                </a>
+                                <form action="{{ route('recipes.duplicate', $dish) }}" method="POST" class="d-inline"
+                                      data-confirm="¿Duplicar '{{ $dish->nombre }}' con toda su receta base y grupos de opciones?"
+                                      data-confirm-title="Duplicar Receta y Plato"
+                                      data-confirm-btn="Sí, Duplicar"
+                                      data-confirm-btn-class="btn-primary"
+                                      data-confirm-icon="bi-copy">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill px-2.5" title="Duplicar plato + receta + grupos de opciones">
+                                        <i class="bi bi-copy"></i>
+                                    </button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                 @empty

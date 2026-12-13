@@ -165,28 +165,23 @@
                 <hr class="my-2 border-secondary opacity-25">
 
                 {{-- Selector de Platos --}}
-                <label class="form-label small fw-semibold text-dark">Agregar Platos al Pedido:</label>
-                <div class="row g-2 mb-2">
-                    <div class="col-md-6">
-                        <div class="input-group input-group-sm mb-1">
-                            <span class="input-group-text bg-light text-muted"><i class="bi bi-search"></i></span>
-                            <input type="text" id="dispatchProductSearch" class="form-control" placeholder="Buscar por nombre..." oninput="filterDispatchProducts()" autocomplete="off">
-                            <button type="button" class="btn btn-outline-secondary" onclick="clearDispatchProductSearch()" title="Limpiar"><i class="bi bi-x"></i></button>
-                        </div>
-                        <select id="dispatchProductSelect" class="form-select form-select-sm" onchange="onDispatchProductChange()">
-                            <option value="">-- Seleccionar Plato o Suplemento --</option>
-                            @foreach($products as $p)
-                                <option value="{{ $p->id }}" data-name="{{ $p->nombre }}" data-price="{{ $p->precio_venta }}" data-is-dish="{{ ($p->isDish() || $p->tipo_producto === 'PLATO') ? '1' : '0' }}">
-                                    {{ $p->nombre }} - ${{ number_format($p->precio_venta, 0, ',', '.') }}
-                                </option>
-                            @endforeach
-                        </select>
+                <label class="form-label small fw-semibold text-dark">Agregar Platos, Batidos o Suplementos al Pedido:</label>
+                <div class="mb-2">
+                    @include('restaurant.partials.product-picker', [
+                        'prefix' => 'dispatch',
+                        'products' => $products ?? collect(),
+                        'categories' => $categories ?? collect(),
+                        'onChangeFn' => 'onDispatchProductChange',
+                        'placeholder' => 'Buscar plato, batido o categoría...',
+                    ])
+                </div>
+                <div class="row g-2 mb-2 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted mb-1">Cantidad:</label>
+                        <input type="number" id="dispatchProductQty" class="form-control form-control-sm text-center fw-bold no-spinners" value="1" min="1">
                     </div>
-                    <div class="col-md-2">
-                        <input type="number" id="dispatchProductQty" class="form-control form-control-sm text-center" value="1" min="1">
-                    </div>
-                    <div class="col-md-4 text-end">
-                        <button type="button" class="btn btn-outline-success btn-sm w-100" onclick="addDispatchStagedItem()">
+                    <div class="col-md-8 text-end">
+                        <button type="button" class="btn btn-outline-success btn-sm w-100 fw-semibold" onclick="addDispatchStagedItem()">
                             <i class="bi bi-plus-lg me-1"></i> Añadir al Pedido
                         </button>
                     </div>
@@ -308,46 +303,14 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function filterDispatchProducts() {
-    const searchInput = document.getElementById('dispatchProductSearch');
-    const query = (searchInput ? searchInput.value : '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-    const sel = document.getElementById('dispatchProductSelect');
-    if (!sel || !allDispatchOptions.length) return;
-
-    sel.innerHTML = '';
-    const defaultOpt = document.createElement('option');
-    defaultOpt.value = '';
-    defaultOpt.textContent = '-- Seleccionar Plato o Suplemento --';
-    sel.appendChild(defaultOpt);
-
-    let matchCount = 0;
-    let singleMatchValue = '';
-
-    allDispatchOptions.forEach(item => {
-        if (!item.value) return;
-        const normName = item.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-        if (normName.includes(query)) {
-            const opt = document.createElement('option');
-            opt.value = item.value;
-            opt.textContent = item.text;
-            opt.dataset.name = item.name;
-            opt.dataset.price = item.price;
-            opt.dataset.isDish = item.isDish;
-            sel.appendChild(opt);
-            matchCount++;
-            singleMatchValue = item.value;
-        }
-    });
-
-    if (query !== '' && matchCount === 1) {
-        sel.value = singleMatchValue;
-        onDispatchProductChange(false);
-    }
+    if (window.CALIFIT_PICKER) window.CALIFIT_PICKER.filter('dispatch');
 }
 
 function clearDispatchProductSearch() {
-    const searchInput = document.getElementById('dispatchProductSearch');
-    if (searchInput) searchInput.value = '';
-    filterDispatchProducts();
+    if (window.CALIFIT_PICKER) {
+        window.CALIFIT_PICKER.clear('dispatch');
+        return;
+    }
     const sel = document.getElementById('dispatchProductSelect');
     if (sel) {
         sel.value = '';

@@ -161,11 +161,15 @@ Route::middleware('auth')->group(function () {
 
             // Catálogo de Productos
             Route::get('/products', [ProductController::class, 'index'])->name('products.index');
+            Route::get('/products/bulk', [ProductController::class, 'bulkCreate'])->name('products.bulk');
+            Route::post('/products/bulk', [ProductController::class, 'bulkStore'])->name('products.bulk.store');
+            Route::get('/products/bulk/template', [ProductController::class, 'downloadBulkTemplate'])->name('products.bulk.template');
             Route::get('/products/create', [ProductController::class, 'create'])->name('products.create');
             Route::post('/products', [ProductController::class, 'store'])->name('products.store');
             Route::get('/products/{product}', [ProductController::class, 'show'])->name('products.show');
             Route::get('/products/{product}/edit', [ProductController::class, 'edit'])->name('products.edit');
             Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
+            Route::post('/products/{product}/duplicate', [ProductController::class, 'duplicate'])->name('products.duplicate');
             Route::patch('/products/{product}/toggle-status', [ProductController::class, 'toggleStatus'])->name('products.toggle-status');
             Route::delete('/products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
 
@@ -175,6 +179,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/recipes', [RecipeController::class, 'store'])->name('recipes.store');
             Route::get('/recipes/{product}/edit', [RecipeController::class, 'edit'])->name('recipes.edit');
             Route::put('/recipes/{product}', [RecipeController::class, 'update'])->name('recipes.update');
+            Route::post('/recipes/{product}/duplicate', [RecipeController::class, 'duplicate'])->name('recipes.duplicate');
 
             // Adiciones Reutilizables con Precio
             Route::get('/additions', [AdditionController::class, 'index'])->name('additions.index');

@@ -16,11 +16,33 @@ class AdditionController extends Controller
     /**
      * Display a listing of reusable additions with price, consumed inputs, and linked dishes.
      */
-    public function index(): View
+    public function index(\Illuminate\Http\Request $request): View
     {
-        $additions = Addition::with(['items.ingredient', 'products'])
-            ->orderBy('nombre')
-            ->paginate(15);
+        $query = Addition::with(['items.ingredient', 'products']);
+
+        if ($search = trim((string) $request->input('search', ''))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('nombre', 'like', "%{$search}%")
+                  ->orWhereHas('items.ingredient', function ($iq) use ($search) {
+                      $iq->where('nombre', 'like', "%{$search}%");
+                  })
+                  ->orWhereHas('products', function ($pq) use ($search) {
+                      $pq->where('nombre', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        if ($status = $request->input('status')) {
+            if ($status === 'active') {
+                $query->where('activo', true);
+            } elseif ($status === 'inactive') {
+                $query->where('activo', false);
+            }
+        }
+
+        $additions = $query->orderBy('nombre')
+            ->paginate(15)
+            ->withQueryString();
 
         return view('additions.index', compact('additions'));
     }
@@ -35,7 +57,7 @@ class AdditionController extends Controller
             ->orderBy('nombre')
             ->get();
 
-        $dishes = Product::where('tipo_producto', 'PLATO')
+        $dishes = Product::recipeBacked()
             ->where('activo', true)
             ->orderBy('nombre')
             ->get();
@@ -89,7 +111,7 @@ class AdditionController extends Controller
             ->orderBy('nombre')
             ->get();
 
-        $dishes = Product::where('tipo_producto', 'PLATO')
+        $dishes = Product::recipeBacked()
             ->where('activo', true)
             ->orderBy('nombre')
             ->get();

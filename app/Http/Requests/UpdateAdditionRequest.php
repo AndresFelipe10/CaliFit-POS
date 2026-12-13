@@ -56,11 +56,11 @@ class UpdateAdditionRequest extends FormRequest
                 $dishIds = $this->input('dish_ids', []);
                 if (! empty($dishIds)) {
                     $invalidDishes = Product::whereIn('id', $dishIds)
-                        ->where('tipo_producto', '!=', 'PLATO')
+                        ->whereNotIn('tipo_producto', Product::RECIPE_TYPES)
                         ->count();
 
                     if ($invalidDishes > 0) {
-                        $validator->errors()->add('dish_ids', 'Las adiciones solo pueden asociarse a productos de tipo PLATO.');
+                        $validator->errors()->add('dish_ids', 'Las adiciones solo pueden asociarse a productos preparados (Plato o Batido/Preparación).');
                     }
                 }
 

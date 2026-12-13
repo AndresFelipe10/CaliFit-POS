@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Traits\NormalizesCurrencyInputs;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class StoreProductRequest extends FormRequest
@@ -39,7 +40,7 @@ class StoreProductRequest extends FormRequest
     {
         return [
             'nombre' => ['required', 'string', 'max:150'],
-            'sku' => ['required', 'string', 'max:50', 'unique:products,sku'],
+            'sku' => ['required', 'string', 'max:50', Rule::unique('products', 'sku')->whereNull('deleted_at')],
             'tipo_producto' => ['required', 'in:INSUMO,PREPARACION,PLATO,SUPLEMENTO'],
             'unidad_base' => ['required', 'in:UNIDAD,GRAMO,MILILITRO'],
             'stock' => ['nullable', 'numeric', 'min:0'],
@@ -75,11 +76,11 @@ class StoreProductRequest extends FormRequest
                 $unidad = $this->input('unidad_base');
 
                 if ($tipo === 'SUPLEMENTO' && $unidad !== 'UNIDAD') {
-                    $validator->errors()->add('unidad_base', 'Los suplementos deportivos deben tener como unidad base UNIDAD.');
+                    $validator->errors()->add('unidad_base', 'Los suplementos y productos de venta directa deben tener como unidad base UNIDAD.');
                 }
 
-                if ($tipo === 'INSUMO' && ! in_array($unidad, ['GRAMO', 'MILILITRO'], true)) {
-                    $validator->errors()->add('unidad_base', 'Los insumos de cocina deben tener como unidad base GRAMO o MILILITRO.');
+                if ($tipo === 'INSUMO' && ! in_array($unidad, ['GRAMO', 'MILILITRO', 'UNIDAD'], true)) {
+                    $validator->errors()->add('unidad_base', 'Los insumos / materias primas deben usar GRAMO, MILILITRO o UNIDAD.');
                 }
             },
         ];

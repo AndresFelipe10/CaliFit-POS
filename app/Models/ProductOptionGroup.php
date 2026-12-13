@@ -17,6 +17,7 @@ class ProductOptionGroup extends Model
         'product_id',
         'nombre',
         'requerido',
+        'replaces_group_id',
         'orden',
     ];
 
@@ -24,13 +25,19 @@ class ProductOptionGroup extends Model
     {
         return [
             'requerido' => 'boolean',
-            'orden'     => 'integer',
+            'replaces_group_id' => 'integer',
+            'orden' => 'integer',
         ];
     }
 
     public function product(): BelongsTo
     {
-        return $this->belongsTo(Product::class, 'product_id');
+        return $this->belongsTo(Product::class, 'product_id')->withTrashed();
+    }
+
+    public function replacesGroup(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'replaces_group_id');
     }
 
     public function options(): HasMany

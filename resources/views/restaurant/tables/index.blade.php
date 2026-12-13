@@ -4,23 +4,23 @@
 
 @section('content')
 <div class="container-fluid px-2 px-md-3 py-3">
-    <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <div>
             <h1 class="h4 fw-bold mb-1 text-dark">
                 <i class="bi bi-grid-3x3-gap-fill text-success me-2"></i>Salón y Mesas
             </h1>
             <p class="text-muted small mb-0">Gestión en tiempo real de mesas y comandas del salón.</p>
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
             @if(auth()->user()?->isAdmin())
-                <button type="button" class="btn btn-primary rounded-pill px-3 fw-semibold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNuevaMesa">
+                <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#modalNuevaMesa">
                     <i class="bi bi-plus-circle-fill me-1"></i> Nueva Mesa
                 </button>
             @endif
-            <a href="{{ route('pos.index') }}" class="btn btn-outline-success btn-sm rounded-pill px-3">
+            <a href="{{ route('pos.index') }}" class="btn btn-outline-success btn-sm rounded-pill px-3 text-nowrap">
                 <i class="bi bi-calculator me-1"></i> Ir al POS
             </a>
-            <a href="{{ route('restaurant.dispatch.index') }}" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+            <a href="{{ route('restaurant.dispatch.index') }}" class="btn btn-outline-primary btn-sm rounded-pill px-3 text-nowrap">
                 <i class="bi bi-bicycle me-1"></i> Despacho / Domicilios
             </a>
         </div>
@@ -178,11 +178,11 @@
                                 <div class="d-flex gap-1">
                                     <form action="{{ route('restaurant.orders.pre-bill', $activeOrder) }}" method="POST" target="_blank" class="w-50" onsubmit="setTimeout(() => window.location.reload(), 600)">
                                         @csrf
-                                        <button type="submit" class="btn btn-sm btn-outline-warning w-100 py-1" style="font-size: 0.72rem;" title="Generar Pre-cuenta en nueva pestaña">
+                                        <button type="submit" class="btn btn-sm btn-outline-warning w-100 py-1 text-nowrap" style="font-size: 0.72rem;" title="Generar Pre-cuenta en nueva pestaña">
                                             Pre-cuenta
                                         </button>
                                     </form>
-                                    <a href="{{ route('restaurant.orders.show', $activeOrder) }}#cobro" class="btn btn-sm btn-outline-success w-50 py-1" style="font-size: 0.72rem;" title="Cobrar comanda">
+                                    <a href="{{ route('restaurant.orders.show', $activeOrder) }}#cobro" class="btn btn-sm btn-outline-success w-50 py-1 text-nowrap" style="font-size: 0.72rem;" title="Cobrar comanda">
                                         Cobrar
                                     </a>
                                 </div>
@@ -252,36 +252,28 @@
                         <span class="badge bg-light text-secondary border small">Primera Comanda</span>
                     </div>
 
+                    <div class="mb-2">
+                        @include('restaurant.partials.product-picker', [
+                            'prefix' => 'openTable',
+                            'products' => $products ?? collect(),
+                            'categories' => $categories ?? collect(),
+                            'onChangeFn' => 'onOpenTableProductChange',
+                            'placeholder' => 'Buscar plato, batido, suplemento o categoría...',
+                        ])
+                    </div>
+
                     <div class="row g-2 mb-2 align-items-end">
-                        <div class="col-md-5">
-                            <label class="form-label small fw-semibold text-muted mb-1">Buscar y Seleccionar Producto:</label>
-                            <div class="input-group input-group-sm mb-1">
-                                <span class="input-group-text bg-light text-muted"><i class="bi bi-search"></i></span>
-                                <input type="text" id="openTableProductSearch" class="form-control" placeholder="Buscar por nombre..." oninput="filterOpenTableProducts()" autocomplete="off">
-                                <button type="button" class="btn btn-outline-secondary" onclick="clearOpenTableProductSearch()" title="Limpiar"><i class="bi bi-x"></i></button>
-                            </div>
-                            <select id="openTableProductSelect" class="form-select form-select-sm" onchange="onOpenTableProductChange()">
-                                <option value="">-- Seleccionar de la lista --</option>
-                                @if(isset($products))
-                                    @foreach($products as $p)
-                                        <option value="{{ $p->id }}" data-name="{{ $p->nombre }}" data-price="{{ $p->precio_venta }}" data-is-dish="{{ ($p->isDish() || $p->tipo_producto === 'PLATO') ? '1' : '0' }}">
-                                            {{ $p->nombre }} - ${{ number_format($p->precio_venta, 0, ',', '.') }}
-                                        </option>
-                                    @endforeach
-                                @endif
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label small fw-semibold text-muted mb-1">Cantidad:</label>
-                            <input type="number" id="openTableProductQty" class="form-control form-control-sm text-center fw-bold" value="1" min="1" step="1">
-                        </div>
                         <div class="col-md-3">
+                            <label class="form-label small fw-semibold text-muted mb-1">Cantidad:</label>
+                            <input type="number" id="openTableProductQty" class="form-control form-control-sm text-center fw-bold no-spinners" value="1" min="1" step="1">
+                        </div>
+                        <div class="col-md-6">
                             <label class="form-label small fw-semibold text-muted mb-1">Notas / Prep.:</label>
                             <input type="text" id="openTableProductNotes" class="form-control form-control-sm" placeholder="Ej: Término 3/4, sin sal">
                         </div>
-                        <div class="col-md-2">
-                            <button type="button" class="btn btn-outline-success btn-sm w-100 py-1.5 fw-semibold" onclick="addOpenTableStagedItem()">
-                                <i class="bi bi-plus-lg me-1"></i> Añadir
+                        <div class="col-md-3">
+                            <button type="button" class="btn btn-success btn-sm w-100 py-1.5 fw-semibold" onclick="addOpenTableStagedItem()">
+                                <i class="bi bi-plus-lg me-1"></i> Añadir a Comanda
                             </button>
                         </div>
                     </div>
@@ -471,46 +463,14 @@ function openTableModal(tableId, tableName) {
 }
 
 function filterOpenTableProducts() {
-    const searchInput = document.getElementById('openTableProductSearch');
-    const query = (searchInput ? searchInput.value : '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-    const sel = document.getElementById('openTableProductSelect');
-    if (!sel || !allOpenTableOptions.length) return;
-
-    sel.innerHTML = '';
-    const defaultOpt = document.createElement('option');
-    defaultOpt.value = '';
-    defaultOpt.textContent = '-- Seleccionar de la lista --';
-    sel.appendChild(defaultOpt);
-
-    let matchCount = 0;
-    let singleMatchValue = '';
-
-    allOpenTableOptions.forEach(item => {
-        if (!item.value) return;
-        const normName = item.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-        if (normName.includes(query)) {
-            const opt = document.createElement('option');
-            opt.value = item.value;
-            opt.textContent = item.text;
-            opt.dataset.name = item.name;
-            opt.dataset.price = item.price;
-            opt.dataset.isDish = item.isDish;
-            sel.appendChild(opt);
-            matchCount++;
-            singleMatchValue = item.value;
-        }
-    });
-
-    if (query !== '' && matchCount === 1) {
-        sel.value = singleMatchValue;
-        onOpenTableProductChange(false);
-    }
+    if (window.CALIFIT_PICKER) window.CALIFIT_PICKER.filter('openTable');
 }
 
 function clearOpenTableProductSearch() {
-    const searchInput = document.getElementById('openTableProductSearch');
-    if (searchInput) searchInput.value = '';
-    filterOpenTableProducts();
+    if (window.CALIFIT_PICKER) {
+        window.CALIFIT_PICKER.clear('openTable');
+        return;
+    }
     const sel = document.getElementById('openTableProductSelect');
     if (sel) {
         sel.value = '';

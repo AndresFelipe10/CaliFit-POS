@@ -74,12 +74,22 @@ class RecipeService
             }
         }
 
-        // 2.1b Calcular consumo de opciones seleccionadas (proteína, grano, bebida, etc.)
+        // 2.1b Calcular consumo de opciones seleccionadas (proteína, grano, bebida, agrandados, etc.)
         if (! empty($normalizedOptionIds)) {
             $options = ProductOption::whereIn('id', $normalizedOptionIds)
-                ->with(['group', 'ingredients.ingrediente'])
+                ->with(['group.replacesGroup', 'ingredients.ingrediente'])
                 ->get()
                 ->keyBy('id');
+
+            // Si un grupo opcional seleccionado (ej. "Agrandado") reemplaza a otro grupo (ej. "Proteína"),
+            // se omite el consumo del grupo reemplazado para evitar doble descuento.
+            $replacedGroupIds = [];
+            foreach ($normalizedOptionIds as $optionId) {
+                $optCheck = $options->get($optionId);
+                if ($optCheck && $optCheck->group && $optCheck->group->replaces_group_id) {
+                    $replacedGroupIds[(int) $optCheck->group->replaces_group_id] = true;
+                }
+            }
 
             foreach ($normalizedOptionIds as $optionId) {
                 /** @var ProductOption|null $option */
@@ -91,6 +101,10 @@ class RecipeService
 
                 if ($option->group && (int) $option->group->product_id !== (int) $product->id) {
                     throw new RuntimeException("La opción '{$option->nombre}' no pertenece al producto '{$product->nombre}'.");
+                }
+
+                if (isset($replacedGroupIds[(int) $option->group_id])) {
+                    continue;
                 }
 
                 foreach ($option->ingredients as $optionIngredient) {

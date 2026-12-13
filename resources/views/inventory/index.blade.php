@@ -10,7 +10,7 @@
             <h1 class="h4 fw-bold mb-1 text-dark">
                 <i class="bi bi-boxes text-success me-2"></i>Inventario y Stock Físico
             </h1>
-            <p class="text-muted small mb-0">Control de insumos en gramos/ml, suplementos por unidad, entradas y mermas.</p>
+            <p class="text-muted small mb-0">Control de stock físico de insumos/materia prima (gramos, ml o unidades) y productos de venta directa.</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-califit btn-sm px-3 py-2 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#entryModal">
@@ -48,7 +48,7 @@
             <div class="card border-0 shadow-sm p-3 rounded-3 text-center border-start border-4 border-success">
                 <small class="text-muted fw-semibold d-block">Total Productos Activos</small>
                 <h4 class="fw-bold mb-0 text-success">{{ $products->count() }}</h4>
-                <small class="text-muted" style="font-size: 0.72rem;">Insumos, suplementos y platos</small>
+                <small class="text-muted" style="font-size: 0.72rem;">Insumos y venta directa activos</small>
             </div>
         </div>
         <div class="col-6 col-md-3">
@@ -71,12 +71,11 @@
                     </div>
                 </div>
                 <div class="col-md-7">
-                    <div class="btn-group w-100" role="group">
-                        <button type="button" class="btn btn-outline-success active inventory-filter-btn" data-type="all">Todos ({{ $products->count() }})</button>
-                        <button type="button" class="btn btn-outline-success inventory-filter-btn" data-type="INSUMO">Insumos Cocina ({{ $insumos->count() }})</button>
-                        <button type="button" class="btn btn-outline-success inventory-filter-btn" data-type="SUPLEMENTO">Suplementos ({{ $suplementos->count() }})</button>
-                        <button type="button" class="btn btn-outline-success inventory-filter-btn" data-type="PLATO">Platos Fit ({{ $platos->count() }})</button>
-                        <button type="button" class="btn btn-outline-success inventory-filter-btn" data-type="PREPARACION">Bases Prep ({{ $preparaciones->count() }})</button>
+                    <div class="d-flex flex-wrap gap-1 w-100" role="group">
+                        <button type="button" class="btn btn-sm btn-outline-success active inventory-filter-btn flex-fill" data-type="all">Todos ({{ $products->count() }})</button>
+                        <button type="button" class="btn btn-sm btn-outline-success inventory-filter-btn flex-fill" data-type="INSUMO">Insumos / Mat. Prima ({{ $insumos->count() }})</button>
+                        <button type="button" class="btn btn-sm btn-outline-success inventory-filter-btn flex-fill" data-type="SUPLEMENTO">Venta Directa ({{ $suplementos->count() }})</button>
+                        <a href="{{ route('recipes.index') }}" class="btn btn-sm btn-outline-secondary flex-fill" title="Platos y batidos descuentan por receta">Por Receta &rarr;</a>
                     </div>
                 </div>
             </div>

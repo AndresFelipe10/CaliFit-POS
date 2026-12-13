@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\Product;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class StoreRecipeRequest extends FormRequest
@@ -26,7 +27,8 @@ class StoreRecipeRequest extends FormRequest
             $rules['product_id'] = ['required', 'exists:products,id'];
         } else {
             $rules['nombre'] = ['required', 'string', 'max:150'];
-            $rules['sku'] = ['nullable', 'string', 'max:50', 'unique:products,sku'];
+            $rules['tipo_producto'] = ['nullable', 'in:PLATO,PREPARACION'];
+            $rules['sku'] = ['nullable', 'string', 'max:50', Rule::unique('products', 'sku')->whereNull('deleted_at')];
             $rules['category_id'] = ['required', 'exists:categories,id'];
             $rules['precio_venta'] = ['required', 'numeric', 'min:0'];
             $rules['descripcion'] = ['nullable', 'string', 'max:500'];
@@ -61,13 +63,13 @@ class StoreRecipeRequest extends FormRequest
     {
         return [
             function (Validator $validator) {
-                // Si es plato existente, validar que sea PLATO
+                // Si es producto existente, validar que use receta (PLATO o PREPARACION)
                 if ($this->input('dish_mode') === 'existing') {
                     $prodId = $this->input('product_id');
                     if ($prodId) {
                         $dish = Product::find($prodId);
-                        if ($dish && $dish->tipo_producto !== 'PLATO') {
-                            $validator->errors()->add('product_id', "El producto seleccionado ('{$dish->nombre}') no es de tipo PLATO.");
+                        if ($dish && ! $dish->usesRecipe()) {
+                            $validator->errors()->add('product_id', "El producto seleccionado ('{$dish->nombre}') no es de tipo Plato ni Batido/Preparación con receta.");
                         }
                     }
                 }

@@ -269,8 +269,9 @@ class RestaurantOrderController extends Controller
         ]);
         $batches = $order->items->groupBy('batch_number');
 
-        $products = Product::where('activo', true)
+        $products = Product::sellable()
             ->with([
+                'category:id,name',
                 'adiciones' => function ($q) {
                     $q->where('activo', true);
                 },
@@ -281,8 +282,9 @@ class RestaurantOrderController extends Controller
             ->orderBy('nombre')
             ->get();
 
-        $platos = $products->filter(fn ($p) => $p->isDish() || $p->tipo_producto === 'PLATO')->values();
-        $suplementos = $products->filter(fn ($p) => $p->isSupplement() || $p->tipo_producto === 'SUPLEMENTO')->values();
+        $platos = $products->filter(fn ($p) => $p->usesRecipe())->values();
+        $suplementos = $products->filter(fn ($p) => $p->isSupplement())->values();
+        $categories = $products->pluck('category')->filter()->unique('id')->sortBy('name')->values();
         $adiciones = Addition::where('activo', true)->orderBy('nombre')->get();
         $customers = Customer::orderBy('name')->get();
 
