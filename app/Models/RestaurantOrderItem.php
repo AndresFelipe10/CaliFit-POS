@@ -77,6 +77,34 @@ class RestaurantOrderItem extends Model
         return round($baseSubtotal + $additionsSubtotal, 2);
     }
 
+    /**
+     * Nota libre de cocina sin duplicar el prefijo automático de opciones ni la etiqueta genérica de KOVA.
+     */
+    public function getCleanNoteAttribute(): string
+    {
+        $noteClean = trim((string) ($this->notes ?? ''));
+        if ($noteClean === '') {
+            return '';
+        }
+
+        $options = $this->relationLoaded('options') ? $this->options : $this->options()->get();
+        if ($options && $options->count() > 0) {
+            $optPrefix = $options->pluck('option_name')->filter()->implode(' · ');
+            if ($optPrefix !== '' && $noteClean === $optPrefix) {
+                return '';
+            }
+            if ($optPrefix !== '' && str_starts_with($noteClean, $optPrefix . ' | ')) {
+                $noteClean = trim(substr($noteClean, strlen($optPrefix . ' | ')));
+            }
+        }
+
+        if (mb_strtolower($noteClean) === 'pedido desde kova') {
+            return '';
+        }
+
+        return $noteClean;
+    }
+
     public function cancelledByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by');

@@ -5,16 +5,16 @@
 @section('content')
 <div class="container-fluid px-2 px-md-3 py-3">
     {{-- Header --}}
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
         <div>
-            <h1 class="h4 fw-bold mb-1 text-dark">
-                <i class="bi bi-people-fill text-success me-2"></i>Equipo y Colaboradores
+            <h1 class="califit-page-title">
+                <i class="bi bi-people-fill text-success"></i> Equipo y Colaboradores
             </h1>
-            <p class="text-muted small mb-0">Gestión de accesos, credenciales, roles operativos y contraseñas temporales (SaborCaliFit Bochalema).</p>
+            <p class="califit-page-subtitle">Gestión de accesos, credenciales, roles operativos y contraseñas temporales (SaborCaliFit Bochalema).</p>
         </div>
-        <div>
-            <button type="button" class="btn btn-califit btn-sm px-3 py-2 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#createUserModal">
-                <i class="bi bi-person-plus-fill me-1"></i> Nuevo Colaborador
+        <div class="califit-header-actions">
+            <button type="button" class="btn btn-califit btn-sm rounded-pill px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#createUserModal">
+                <i class="bi bi-person-plus-fill"></i> Nuevo Colaborador
             </button>
         </div>
     </div>

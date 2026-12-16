@@ -104,6 +104,15 @@
                 </a>
             </li>
 
+            {{-- Categorías --}}
+            <li class="nav-item">
+                <a class="nav-link fw-semibold {{ request()->routeIs('categories.*') ? 'active text-white' : 'text-secondary' }}" 
+                   href="{{ route('categories.index') }}"
+                   style="{{ request()->routeIs('categories.*') ? 'background-color: #10B981;' : '' }}">
+                    <i class="bi bi-tags-fill me-2"></i> Categorías
+                </a>
+            </li>
+
             {{-- Fórmulas y Recetas --}}
             <li class="nav-item">
                 <a class="nav-link fw-semibold {{ request()->routeIs('recipes.*') ? 'active text-white' : 'text-secondary' }}" 

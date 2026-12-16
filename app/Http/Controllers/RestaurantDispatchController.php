@@ -31,7 +31,7 @@ class RestaurantDispatchController extends Controller
         $dispatched = $orders->filter(fn ($o) => $o->status === 'dispatched')->values();
         $delivered = $orders->filter(fn ($o) => $o->status === 'delivered')->values();
 
-        $products = Product::sellable()
+        $products = Product::visibleInCounter()
             ->with([
                 'category:id,name',
                 'adiciones' => function ($q) {
@@ -61,8 +61,35 @@ class RestaurantDispatchController extends Controller
             $data['delivery_fee'] = 0.00;
         }
 
-        $order = DB::transaction(function () use ($data) {
-            $candidateNumber = (RestaurantOrder::max('id') ?? 0) + 1;
+        try {
+            $order = DB::transaction(function () use ($data) {
+                $recipeService = app(\App\Services\Kitchen\RecipeService::class);
+                $inventoryService = app(\App\Services\Inventory\InventoryService::class);
+                $consolidated = [];
+                foreach ($data['items'] as $itemData) {
+                    $prod = Product::find($itemData['product_id'] ?? 0);
+                    if (! $prod) {
+                        continue;
+                    }
+                    try {
+                        $c = $recipeService->calculateItemConsumption(
+                            $prod,
+                            (float) ($itemData['quantity'] ?? 1),
+                            is_array($itemData['additions'] ?? null) ? $itemData['additions'] : [],
+                            is_array($itemData['options'] ?? null) ? $itemData['options'] : []
+                        );
+                        foreach ($c['consolidated_ingredients'] as $ingId => $qty) {
+                            $consolidated[$ingId] = round(($consolidated[$ingId] ?? 0.0) + (float) $qty, 3);
+                        }
+                    } catch (\RuntimeException $e) {
+                        continue;
+                    }
+                }
+                if (! empty($consolidated)) {
+                    $inventoryService->checkAvailability($consolidated);
+                }
+
+                $candidateNumber = (RestaurantOrder::max('id') ?? 0) + 1;
             do {
                 $orderNumber = sprintf('ORD-%06d', $candidateNumber);
                 $exists = RestaurantOrder::where('order_number', $orderNumber)->exists();
@@ -133,6 +160,12 @@ class RestaurantDispatchController extends Controller
 
             return $order;
         });
+        } catch (\App\Exceptions\InsufficientInventoryException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
 
         $kitchenPrintUrl = route('prints.orders.kitchen', ['order' => $order->id, 'batch' => 1]);
         session()->flash('print_url', $kitchenPrintUrl);

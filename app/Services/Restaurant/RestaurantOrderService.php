@@ -249,10 +249,12 @@ class RestaurantOrderService
         array $rawOptions,
         float $quantity
     ): void {
-        $optionIds = app(RecipeService::class)->normalizeOptionIdsInput($rawOptions);
+        $recipeService = app(RecipeService::class);
+        $optionIds = $recipeService->normalizeOptionIdsInput($rawOptions);
         if (empty($optionIds)) {
             return;
         }
+        $recipeService->assertOptionsCompatibility($product, $optionIds);
 
         $options = ProductOption::whereIn('id', $optionIds)
             ->with('group')
@@ -294,7 +296,13 @@ class RestaurantOrderService
             $summary = implode(' · ', $labels);
             if ($summary !== '') {
                 $existingNotes = trim((string) ($orderItem->notes ?? ''));
-                $orderItem->notes = $existingNotes !== '' ? "{$summary} | {$existingNotes}" : $summary;
+                $combined = $existingNotes !== '' ? "{$summary} | {$existingNotes}" : $summary;
+                if (mb_strlen($combined) > 255 && $existingNotes !== '') {
+                    $maxSummary = max(0, 255 - mb_strlen(" | {$existingNotes}"));
+                    $shortSummary = $maxSummary > 3 ? rtrim(mb_substr($summary, 0, $maxSummary - 3)) . '...' : mb_substr($summary, 0, $maxSummary);
+                    $combined = $shortSummary !== '' ? "{$shortSummary} | {$existingNotes}" : mb_substr($existingNotes, 0, 255);
+                }
+                $orderItem->notes = mb_substr($combined, 0, 255);
             }
             $orderItem->save();
         }
@@ -1181,12 +1189,17 @@ class RestaurantOrderService
                     }
                 }
 
+                $disposableId = Product::findActiveDisposablePackagingProduct()?->id;
+
                 $saleItems[] = [
                     'product_id' => $item->product_id,
                     'quantity' => $qtyToPay,
                     'additions' => $addsPayload,
                     'options' => $item->options->pluck('option_id')->filter()->values()->all(),
                     'notes' => $item->notes,
+                    'unit_price_override' => round((float) $item->unit_price, 2),
+                    'force_unit_price_override' => ($disposableId && (int) $item->product_id === (int) $disposableId)
+                        || ($item->product && abs((float) $item->unit_price - (float) $item->product->precio_venta) > 0.009),
                 ];
 
                 $itemsToUpdate[] = [
@@ -1412,6 +1425,7 @@ class RestaurantOrderService
                     throw new InvalidArgumentException("Todos los platos de la comanda {$lockedOrder->order_number} ya fueron pagados.");
                 }
 
+                $disposableId = Product::findActiveDisposablePackagingProduct()?->id;
                 $saleItems = [];
                 foreach ($unpaidItems as $item) {
                     $pendingQty = $item->pending_quantity;
@@ -1436,6 +1450,9 @@ class RestaurantOrderService
                         'additions' => $adds,
                         'options' => $item->options->pluck('option_id')->filter()->values()->all(),
                         'notes' => $item->notes,
+                        'unit_price_override' => round((float) $item->unit_price, 2),
+                        'force_unit_price_override' => ($disposableId && (int) $item->product_id === (int) $disposableId)
+                            || ($item->product && abs((float) $item->unit_price - (float) $item->product->precio_venta) > 0.009),
                     ];
                 }
             } else {

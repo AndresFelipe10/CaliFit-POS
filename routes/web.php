@@ -74,11 +74,14 @@ Route::middleware('auth')->group(function () {
             // Salón y Mesas
             Route::get('/tables', [RestaurantTableController::class, 'index'])->name('tables.index');
             Route::post('/tables', [RestaurantTableController::class, 'store'])->middleware('role:admin')->name('tables.store');
+            Route::put('/tables/{table}', [RestaurantTableController::class, 'update'])->middleware('role:admin')->name('tables.update');
+            Route::delete('/tables/{table}', [RestaurantTableController::class, 'destroy'])->middleware('role:admin')->name('tables.destroy');
             Route::get('/orders', [RestaurantOrderController::class, 'index'])->name('orders.index');
             Route::post('/tables/{table}/open', [RestaurantOrderController::class, 'open'])->name('orders.open');
             Route::get('/orders/{order}', [RestaurantOrderController::class, 'show'])->name('orders.show');
             Route::post('/orders/{order}/change-table', [RestaurantOrderController::class, 'changeTable'])->name('orders.change-table');
             Route::post('/orders/{order}/items', [RestaurantOrderController::class, 'addItems'])->name('orders.add-items');
+            Route::post('/orders/{order}/disposable', [RestaurantOrderController::class, 'addDisposable'])->name('orders.add-disposable');
             Route::post('/orders/{order}/pre-bill', [RestaurantOrderController::class, 'preBill'])->name('orders.pre-bill');
             Route::post('/orders/{order}/settle', [RestaurantOrderController::class, 'settle'])->name('orders.settle');
             Route::post('/orders/{order}/split-settle', [RestaurantOrderController::class, 'splitAndSettle'])->name('orders.split-settle');
@@ -128,8 +131,10 @@ Route::middleware('auth')->group(function () {
 
         // Módulo de Cartera y Crédito de Clientes (SaborCaliFit)
         Route::get('/credit/cartera', [CustomerCreditController::class, 'index'])->name('credit.index');
+        Route::get('/credit/receipt', [CustomerCreditController::class, 'receipt'])->name('credit.receipt');
         Route::get('/customers/{customer}/credit', [CustomerCreditController::class, 'customerCredit'])->name('customers.credit');
         Route::post('/credit/pay', [CustomerCreditController::class, 'storePayment'])->name('credit.pay');
+        Route::post('/credit/bulk-pay', [CustomerCreditController::class, 'storeBulkPayment'])->name('credit.bulk-pay');
         Route::post('/credit/{sale}/pay', [CustomerCreditController::class, 'storePayment'])->name('credit.pay.sale');
 
         // API interna para búsqueda de productos (POS autocomplete)
@@ -139,6 +144,7 @@ Route::middleware('auth')->group(function () {
         Route::middleware('role:admin')->group(function () {
             // Inventario Integral y Movimientos (SaborCaliFit - Solo Administrador)
             Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
+            Route::post('/inventory/bulk-destroy', [InventoryController::class, 'bulkDestroy'])->name('inventory.bulk-destroy');
             Route::get('/inventory/movements', [InventoryController::class, 'movements'])->name('inventory.movements');
             Route::post('/inventory/entries', [InventoryController::class, 'storeEntry'])->name('inventory.entries.store');
             Route::post('/inventory/waste', [InventoryController::class, 'storeWaste'])->name('inventory.waste.store');
@@ -161,9 +167,12 @@ Route::middleware('auth')->group(function () {
 
             // Catálogo de Productos
             Route::get('/products', [ProductController::class, 'index'])->name('products.index');
+            Route::post('/products/bulk-destroy', [ProductController::class, 'bulkDestroy'])->name('products.bulk-destroy');
             Route::get('/products/bulk', [ProductController::class, 'bulkCreate'])->name('products.bulk');
             Route::post('/products/bulk', [ProductController::class, 'bulkStore'])->name('products.bulk.store');
             Route::get('/products/bulk/template', [ProductController::class, 'downloadBulkTemplate'])->name('products.bulk.template');
+            Route::get('/products/next-sku', [ProductController::class, 'nextSku'])->name('products.next-sku');
+            Route::post('/products/disposable-config', [ProductController::class, 'updateDisposableConfig'])->name('products.disposable-config');
             Route::get('/products/create', [ProductController::class, 'create'])->name('products.create');
             Route::post('/products', [ProductController::class, 'store'])->name('products.store');
             Route::get('/products/{product}', [ProductController::class, 'show'])->name('products.show');
@@ -183,13 +192,18 @@ Route::middleware('auth')->group(function () {
 
             // Adiciones Reutilizables con Precio
             Route::get('/additions', [AdditionController::class, 'index'])->name('additions.index');
+            Route::post('/additions/bulk-destroy', [AdditionController::class, 'bulkDestroy'])->name('additions.bulk-destroy');
+            Route::post('/additions/bulk-assign', [AdditionController::class, 'bulkAssign'])->name('additions.bulk-assign');
+            Route::post('/additions/bulk-update', [AdditionController::class, 'bulkUpdate'])->name('additions.bulk-update');
             Route::get('/additions/create', [AdditionController::class, 'create'])->name('additions.create');
             Route::post('/additions', [AdditionController::class, 'store'])->name('additions.store');
             Route::get('/additions/{addition}/edit', [AdditionController::class, 'edit'])->name('additions.edit');
             Route::put('/additions/{addition}', [AdditionController::class, 'update'])->name('additions.update');
             Route::patch('/additions/{addition}/toggle-status', [AdditionController::class, 'toggleStatus'])->name('additions.toggle-status');
+            Route::delete('/additions/{addition}', [AdditionController::class, 'destroy'])->name('additions.destroy');
 
             // Eliminación de Clientes (Solo Administrador)
+            Route::post('/customers/bulk-destroy', [CustomerController::class, 'bulkDestroy'])->name('customers.bulk-destroy');
             Route::delete('/customers/{customer}', [CustomerController::class, 'destroy'])->name('customers.destroy');
 
             // Directorio de Proveedores
@@ -203,6 +217,7 @@ Route::middleware('auth')->group(function () {
             Route::delete('/suppliers/{supplier}', [SupplierController::class, 'destroy'])->name('suppliers.destroy');
 
             // Categorías
+            Route::post('/categories/bulk-destroy', [CategoryController::class, 'bulkDestroy'])->name('categories.bulk-destroy');
             Route::get('/categories/create', [CategoryController::class, 'create'])->name('categories.create');
             Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
             Route::get('/categories/{category}/edit', [CategoryController::class, 'edit'])->name('categories.edit');
@@ -211,6 +226,7 @@ Route::middleware('auth')->group(function () {
 
             // Gestión de Gastos y Facturas de Compra
             Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
+            Route::post('/expenses/bulk-destroy', [ExpenseController::class, 'bulkDestroy'])->name('expenses.bulk-destroy');
             Route::get('/expenses/create', [ExpenseController::class, 'create'])->name('expenses.create');
             Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');
             Route::get('/expenses/{expense}', [ExpenseController::class, 'show'])->name('expenses.show');
@@ -222,6 +238,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/expenses/{expense}/attachment', [ExpenseController::class, 'downloadAttachment'])->name('expenses.attachment');
 
             // Anulación de Ventas (Solo Administrador)
+            Route::post('/sales/bulk-destroy', [SaleController::class, 'bulkDestroy'])->name('sales.bulk-destroy');
             Route::delete('/sales/{sale}', [SaleController::class, 'destroy'])->name('sales.destroy');
 
             // Módulo Completo de Reportes Gerenciales (Solo Administrador)

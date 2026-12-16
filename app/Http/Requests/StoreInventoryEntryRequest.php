@@ -2,8 +2,11 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Product;
+use App\Support\CatalogClassification;
 use App\Traits\NormalizesCurrencyInputs;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class StoreInventoryEntryRequest extends FormRequest
 {
@@ -19,8 +22,15 @@ class StoreInventoryEntryRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $merge = [];
+        if ($this->has('purchase_quantity')) {
+            $merge['purchase_quantity'] = $this->normalizeCurrency($this->input('purchase_quantity'));
+        }
         if ($this->has('cost_price')) {
-            $this->merge(['cost_price' => $this->normalizeCurrency($this->input('cost_price'))]);
+            $merge['cost_price'] = $this->normalizeCurrency($this->input('cost_price'));
+        }
+        if ($merge !== []) {
+            $this->merge($merge);
         }
     }
 
@@ -33,13 +43,31 @@ class StoreInventoryEntryRequest extends FormRequest
     {
         return [
             'product_id' => 'required|exists:products,id',
-            'purchase_unit' => 'required|in:gramo,libra,kilo,litro,mililitro,unidad',
-            'purchase_quantity' => 'required|numeric|min:0.001',
-            'cost_price' => 'nullable|numeric|min:0',
+            'purchase_unit' => 'required|in:g,kg,ml,l,unidad,gramo,libra,kilo,litro,mililitro',
+            'purchase_quantity' => 'required|numeric|min:0.001|max:999999999.999',
+            'cost_price' => 'nullable|numeric|min:0|max:9999999999.99',
             'supplier_id' => 'nullable|exists:suppliers,id',
             'invoice_number' => 'nullable|string|max:50',
             'notes' => 'nullable|string|max:255',
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $v) {
+            $productId = $this->input('product_id');
+            $unit = strtolower(trim((string) $this->input('purchase_unit', '')));
+
+            if ($productId && $unit !== '') {
+                $product = Product::find($productId);
+                if ($product && ! CatalogClassification::isPurchaseUnitCompatible($product->unidad_base, $unit)) {
+                    $v->errors()->add(
+                        'purchase_unit',
+                        "La unidad '{$unit}' no es compatible con {$product->nombre} (medida: {$product->unidad_base})."
+                    );
+                }
+            }
+        });
     }
 
     public function messages(): array

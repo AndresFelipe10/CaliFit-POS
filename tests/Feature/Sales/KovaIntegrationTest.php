@@ -484,6 +484,253 @@ class KovaIntegrationTest extends TestCase
             ->assertJsonPath('table_id', $mesa->id);
     }
 
+    public function test_kova_catalog_exposes_protein_compatibility_and_rejects_mismatched_agrandado(): void
+    {
+        $resInsumo = Product::create([
+            'sku' => 'INS-RES-KOVA',
+            'nombre' => 'Carne de Res Magra',
+            'tipo_producto' => 'INSUMO',
+            'unidad_base' => 'GRAMO',
+            'category_id' => $this->categoria->id,
+            'stock' => 5000,
+            'stock_minimo' => 100,
+            'precio_venta' => 0,
+            'activo' => true,
+        ]);
+
+        $grpProt = ProductOptionGroup::create([
+            'product_id' => $this->platoFit->id,
+            'nombre' => 'Proteína',
+            'requerido' => true,
+        ]);
+        $optRes = ProductOption::create(['group_id' => $grpProt->id, 'nombre' => 'Filete de Res Encebollada', 'precio_extra' => 0]);
+        $optPollo = ProductOption::create(['group_id' => $grpProt->id, 'nombre' => 'Filete de Pollo', 'precio_extra' => 0]);
+        ProductOptionIngredient::create(['option_id' => $optRes->id, 'ingrediente_id' => $resInsumo->id, 'cantidad_por_porcion' => 120, 'unidad' => 'GRAMO']);
+        ProductOptionIngredient::create(['option_id' => $optPollo->id, 'ingrediente_id' => $this->pollo->id, 'cantidad_por_porcion' => 120, 'unidad' => 'GRAMO']);
+
+        $grpAgrand = ProductOptionGroup::create([
+            'product_id' => $this->platoFit->id,
+            'nombre' => 'Agranda Tu Proteina',
+            'requerido' => false,
+            'replaces_group_id' => $grpProt->id,
+        ]);
+        $optAgRes = ProductOption::create(['group_id' => $grpAgrand->id, 'nombre' => 'Res', 'precio_extra' => 9000]);
+        $optAgPollo = ProductOption::create(['group_id' => $grpAgrand->id, 'nombre' => 'Pollo', 'precio_extra' => 5000]);
+        ProductOptionIngredient::create(['option_id' => $optAgRes->id, 'ingrediente_id' => $resInsumo->id, 'cantidad_por_porcion' => 200, 'unidad' => 'GRAMO']);
+        ProductOptionIngredient::create(['option_id' => $optAgPollo->id, 'ingrediente_id' => $this->pollo->id, 'cantidad_por_porcion' => 200, 'unidad' => 'GRAMO']);
+
+        $headers = ['X-Kova-Token' => $this->validToken];
+
+        // 1. Catálogo expone replaces_group_title y compatible_base_options
+        $catResp = $this->getJson('/api/integrations/kova/catalog', $headers)->assertOk();
+        $platoCat = collect($catResp->json('products'))->firstWhere('sku', 'PLATO-FIT-01');
+        $repCat = collect($platoCat['option_groups'])->firstWhere('nombre', 'Agranda Tu Proteina');
+        $this->assertEquals('Proteína', $repCat['replaces_group_title']);
+        $agPolloCat = collect($repCat['options'])->firstWhere('nombre', 'Pollo');
+        $agResCat = collect($repCat['options'])->firstWhere('nombre', 'Res');
+        $this->assertEquals(['Filete de Pollo'], $agPolloCat['compatible_base_options']);
+        $this->assertEquals(['Filete de Res Encebollada'], $agResCat['compatible_base_options']);
+
+        // 2. Pedido con Res + Agranda Pollo debe ser rechazado (422)
+        $badOrder = $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'DOM-BAD-AGRAND',
+            'order_type' => 'delivery',
+            'items' => [[
+                'sku' => 'PLATO-FIT-01',
+                'nombre' => 'Plato Fit Pollo',
+                'cantidad' => 1,
+                'precio' => 29000,
+                'selected_options' => ['Proteína: Filete de Res Encebollada', 'Agranda Tu Proteina: Pollo'],
+            ]],
+        ], $headers);
+        $badOrder->assertStatus(422);
+
+        // 3. Pedido SOLO con Res (sin agrandado) NO debe empatar falsamente Agranda Tu Proteina: Res ni cobrar +9000
+        $plainOrder = $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'DOM-RES-SIN-AGRAND',
+            'order_type' => 'delivery',
+            'items' => [[
+                'sku' => 'PLATO-FIT-01',
+                'nombre' => 'Plato Fit Pollo',
+                'cantidad' => 1,
+                'precio' => 24000,
+                'selected_options' => ['Proteína: Filete de Res Encebollada'],
+                'notas' => 'Proteína: Filete de Res Encebollada',
+            ]],
+        ], $headers);
+        $plainOrder->assertStatus(201);
+        $sale = Sale::latest('id')->first();
+        $this->assertEquals(24000.0, (float) $sale->total);
+
+        // 4. Pedido coherente Res + Agranda Res sí pasa (201) y descuenta 200g de Res (NO 120 + 200)
+        $goodOrder = $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'DOM-RES-CON-AGRAND',
+            'order_type' => 'delivery',
+            'items' => [[
+                'sku' => 'PLATO-FIT-01',
+                'nombre' => 'Plato Fit Pollo',
+                'cantidad' => 1,
+                'precio' => 33000,
+                'selected_options' => ['Proteína: Filete de Res Encebollada', 'Agranda Tu Proteina: Res'],
+                'notas' => 'Proteína: Filete de Res Encebollada | Agranda Tu Proteina: Res',
+            ]],
+        ], $headers);
+        $goodOrder->assertStatus(201);
+        // Stock inicial 5000g - 120g (plainOrder) - 200g (goodOrder) = 4680g
+        $this->assertEquals(4680.0, (float) $resInsumo->fresh()->stock);
+    }
+
+    public function test_kova_appended_table_batch_status_resolves_parent_order_status(): void
+    {
+        $mesa = \App\Models\RestaurantTable::create([
+            'name' => 'Mesa 3',
+            'number' => 3,
+            'capacity' => 4,
+            'status' => 'available',
+            'is_active' => true,
+        ]);
+
+        $headers = ['X-Kova-Token' => $this->validToken];
+
+        $first = $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'DOM-1072',
+            'order_type' => 'table',
+            'table_id' => $mesa->id,
+            'customer_name' => 'Andres',
+            'items' => [['sku' => 'PLATO-FIT-01', 'nombre' => 'Plato Fit Pollo', 'cantidad' => 1]],
+        ], $headers)->assertStatus(201);
+
+        $orderNumber = $first->json('order_number');
+
+        $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'DOM-1073',
+            'order_type' => 'table',
+            'table_id' => $mesa->id,
+            'append_to_existing_table' => true,
+            'customer_name' => 'Andres',
+            'items' => [['sku' => 'PLATO-FIT-01', 'nombre' => 'Plato Fit Pollo', 'cantidad' => 1]],
+        ], $headers)->assertStatus(201)->assertJsonPath('order_number', $orderNumber);
+
+        $order = \App\Models\RestaurantOrder::where('order_number', $orderNumber)->firstOrFail();
+        $order->update(['status' => 'closed', 'closed_at' => now()]);
+        $mesa->update(['status' => 'available']);
+
+        $this->getJson('/api/integrations/kova/orders/DOM-1073/status', $headers)
+            ->assertStatus(200)
+            ->assertJsonPath('found', true)
+            ->assertJsonPath('status', 'closed')
+            ->assertJsonPath('order_number', $orderNumber);
+
+        $this->getJson('/api/integrations/kova/orders/DOM-UNKNOWN-999/status?order_number=' . urlencode($orderNumber), $headers)
+            ->assertStatus(200)
+            ->assertJsonPath('found', true)
+            ->assertJsonPath('status', 'closed');
+    }
+
+    public function test_desechable_product_deducts_stock_on_delivery_orders_without_double_charging(): void
+    {
+        $desechable = Product::create([
+            'sku'            => 'INS-DES-01',
+            'nombre'         => 'Desechable',
+            'tipo_producto'  => 'INSUMO',
+            'tipo'           => 'insumo',
+            'controla_stock' => true,
+            'unidad_base'    => 'UNIDAD',
+            'category_id'    => $this->categoria->id,
+            'stock'          => 50,
+            'stock_minimo'   => 5,
+            'precio_venta'   => 0,
+            'activo'         => true,
+        ]);
+
+        $headers = ['X-Kova-Token' => $this->validToken];
+
+        // 1. Pedido KOVA con ítem explícito de empaque ('Desechable (Comida / Batidos)') y packaging_fee
+        $res1 = $this->postJson('/api/integrations/kova/orders', [
+            'external_reference'      => 'DOM-DES-01',
+            'order_type'              => 'delivery',
+            'omit_unmapped_packaging' => true,
+            'delivery_fee'            => 4000,
+            'packaging_fee'           => 4000,
+            'items'                   => [
+                ['sku' => 'PLATO-FIT-01', 'nombre' => 'Plato Fit Pollo', 'cantidad' => 2, 'precio' => 24000],
+                ['sku' => 'DESECHABLE', 'nombre' => 'Desechable (Comida / Batidos)', 'cantidad' => 2, 'precio' => 2000, 'tipo_item' => 'empaque'],
+            ],
+        ], $headers)->assertStatus(201);
+
+        $sale1 = Sale::findOrFail($res1->json('sale_id'));
+        $this->assertEquals(56000.0, (float) $sale1->total);
+        $this->assertEquals(48.0, (float) $desechable->fresh()->stock);
+
+        // 2. Pedido KOVA sin ítem empaque explícito: sigue descontando 1 unidad de Desechable al costo $0
+        $res2 = $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'DOM-DES-02',
+            'order_type'         => 'delivery',
+            'items'              => [
+                ['sku' => 'PLATO-FIT-01', 'nombre' => 'Plato Fit Pollo', 'cantidad' => 1, 'precio' => 24000],
+            ],
+        ], $headers)->assertStatus(201);
+
+        $sale2 = Sale::findOrFail($res2->json('sale_id'));
+        $this->assertEquals(24000.0, (float) $sale2->total);
+        $this->assertEquals(47.0, (float) $desechable->fresh()->stock);
+
+        // 3. Pedido en Mesa NO descuenta Desechable
+        $mesa = \App\Models\RestaurantTable::create([
+            'name' => 'Mesa 5', 'number' => 5, 'capacity' => 4, 'status' => 'available', 'is_active' => true,
+        ]);
+        $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'MESA-DES-01',
+            'order_type'         => 'table',
+            'table_id'           => $mesa->id,
+            'items'              => [
+                ['sku' => 'PLATO-FIT-01', 'nombre' => 'Plato Fit Pollo', 'cantidad' => 1],
+            ],
+        ], $headers)->assertStatus(201);
+        $this->assertEquals(47.0, (float) $desechable->fresh()->stock);
+
+        // 4. Catálogo expone disposable_product con su SKU real para sincronización automática
+        $catRes = $this->getJson('/api/integrations/kova/catalog', $headers)->assertStatus(200);
+        $this->assertSame('INS-DES-01', $catRes->json('disposable_product.sku'));
+
+        // 5. Modo "valor único por domicilio" usando SKU explícito configurado (disposable_sku)
+        $customEmpaque = Product::create([
+            'sku'            => 'INS-021',
+            'nombre'         => 'Porta Comidas Especial',
+            'tipo_producto'  => 'INSUMO',
+            'tipo'           => 'insumo',
+            'controla_stock' => true,
+            'unidad_base'    => 'UNIDAD',
+            'category_id'    => $this->categoria->id,
+            'stock'          => 20,
+            'stock_minimo'   => 2,
+            'precio_venta'   => 2000,
+            'activo'         => true,
+        ]);
+
+        $res3 = $this->postJson('/api/integrations/kova/orders', [
+            'external_reference'      => 'DOM-DES-03',
+            'order_type'              => 'delivery',
+            'disposable_sku'          => 'INS-021',
+            'omit_unmapped_packaging' => true,
+            'delivery_fee'            => 0,
+            'packaging_fee'           => 3000,
+            'items'                   => [
+                ['sku' => 'PLATO-FIT-01', 'nombre' => 'Plato Fit Pollo', 'cantidad' => 2, 'precio' => 24000],
+                ['sku' => 'INS-021', 'nombre' => 'Desechable (Domicilio Completo)', 'cantidad' => 1, 'precio' => 3000, 'tipo_item' => 'empaque'],
+            ],
+        ], $headers)->assertStatus(201);
+
+        $sale3 = Sale::with('details')->findOrFail($res3->json('sale_id'));
+        $this->assertEquals(51000.0, (float) $sale3->total);
+        $this->assertEquals(0.0, (float) $sale3->packaging_fee);
+        $this->assertEquals(19.0, (float) $customEmpaque->fresh()->stock);
+        $detailEmp = $sale3->details->firstWhere('product_id', $customEmpaque->id);
+        $this->assertNotNull($detailEmp);
+        $this->assertEquals(3000.0, (float) $detailEmp->unit_price);
+        $this->assertEquals(1.0, (float) $detailEmp->quantity);
+    }
+
     public function test_kova_order_status_enforces_auth_returns_404_when_missing_and_catalog_exposes_replaces_group_id(): void
     {
         $headers = ['X-Kova-Token' => $this->validToken];

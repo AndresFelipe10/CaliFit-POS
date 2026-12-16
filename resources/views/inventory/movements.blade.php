@@ -7,13 +7,13 @@
     {{-- Header --}}
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
-            <h1 class="h4 fw-bold mb-1 text-dark">
-                <i class="bi bi-clock-history text-success me-2"></i>Historial de Movimientos de Inventario
+            <h1 class="califit-page-title">
+                <i class="bi bi-clock-history text-success"></i> Historial de Movimientos de Inventario
             </h1>
-            <p class="text-muted small mb-0">Trazabilidad inmutable de entradas, consumos por venta, mermas operativas y ajustes físicos.</p>
+            <p class="califit-page-subtitle">Trazabilidad inmutable de entradas, consumos por venta, mermas operativas y ajustes físicos.</p>
         </div>
-        <div>
-            <a href="{{ route('inventory.index') }}" class="btn btn-outline-secondary btn-sm px-3 py-2 fw-semibold">
+        <div class="califit-header-actions">
+            <a href="{{ route('inventory.index') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
                 <i class="bi bi-arrow-left me-1"></i> Volver a Inventario
             </a>
         </div>

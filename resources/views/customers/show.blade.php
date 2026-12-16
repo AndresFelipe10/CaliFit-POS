@@ -382,19 +382,20 @@
 
 {{-- MODAL PARA REGISTRAR ABONO / LIQUIDAR DEUDA --}}
 <div class="modal fade" id="paymentModal" tabindex="-1" aria-labelledby="paymentModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <form action="{{ route('credit.pay') }}" method="POST" id="formCreditPayment" class="modal-content rounded-4 border-0 shadow">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form action="{{ route('credit.pay') }}" method="POST" id="formCreditPayment" class="modal-content rounded-4 border-0 shadow-lg">
             @csrf
             <input type="hidden" name="sale_id" id="modal_sale_id" value="">
+            <div id="customerShowCreditHiddenInputs"></div>
 
-            <div class="modal-header border-bottom px-4 pt-4 pb-3">
-                <h5 class="modal-title fw-bold text-dark" id="paymentModalLabel">
+            <div class="modal-header border-bottom px-4 py-3 bg-dark text-white rounded-top-4">
+                <h5 class="modal-title fw-bold mb-0" id="paymentModalLabel">
                     <i class="bi bi-wallet2 text-success me-2"></i>Registrar Abono a Cartera
                 </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
 
-            <div class="modal-body px-4 py-3">
+            <div class="modal-body px-4 py-3 bg-white">
                 <div class="p-3 bg-light rounded-4 mb-3 border">
                     <div class="d-flex justify-content-between mb-1">
                         <span class="text-muted small">Cliente:</span>
@@ -406,7 +407,7 @@
                     </div>
                     <div class="d-flex justify-content-between">
                         <span class="text-muted small">Saldo Pendiente:</span>
-                        <span class="fw-bold text-danger fs-6" id="modal_pending_display">$0</span>
+                        <span class="fw-bold text-danger fs-6 font-monospace" id="modal_pending_display">$0</span>
                     </div>
                 </div>
 
@@ -414,65 +415,61 @@
                 <div class="mb-3">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <label class="form-label fw-bold text-dark small mb-0">Monto del Abono ($) *</label>
-                        <button type="button" class="btn btn-sm btn-link p-0 text-success text-decoration-none fw-semibold" id="btnPayFull">
-                            Pagar Todo el Saldo
+                        <button type="button" class="btn btn-sm btn-outline-success rounded-pill py-0 px-2.5 fw-semibold" id="btnPayFull">
+                            Pagar Todo
                         </button>
                     </div>
                     <div class="input-group">
-                        <span class="input-group-text bg-white fw-bold">$</span>
-                        <input type="number" name="amount" id="modal_amount" class="form-control form-control-lg fw-bold text-success" step="1" min="1" required>
+                        <span class="input-group-text bg-light fw-bold text-success">$</span>
+                        <input type="text" inputmode="numeric" name="amount" id="modal_amount" class="form-control form-control-lg fw-bold text-success font-monospace cop-currency-input" required>
                     </div>
                 </div>
 
-                {{-- Método de Pago --}}
-                <div class="mb-3">
-                    <label class="form-label fw-bold text-dark small mb-1">Método de Recaudo *</label>
-                    <div class="btn-group w-100" role="group">
-                        <input type="radio" class="btn-check" name="method" id="pay_cash" value="cash" checked onchange="togglePaymentFields()">
-                        <label class="btn btn-outline-secondary py-2" for="pay_cash">
-                            <i class="bi bi-cash me-1"></i> Efectivo
+                {{-- Métodos de Pago Múltiples (mismo flujo unificado que Cobros POS) --}}
+                <div class="border-top pt-2.5">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <label class="form-label fw-bold text-dark small mb-0">
+                            <i class="bi bi-wallet2 text-success me-1"></i>Métodos de Pago *
                         </label>
-
-                        <input type="radio" class="btn-check" name="method" id="pay_transfer" value="transfer" onchange="togglePaymentFields()">
-                        <label class="btn btn-outline-secondary py-2" for="pay_transfer">
-                            <i class="bi bi-phone me-1"></i> Nequi / Transf.
-                        </label>
-
-                        <input type="radio" class="btn-check" name="method" id="pay_card" value="card" onchange="togglePaymentFields()">
-                        <label class="btn btn-outline-secondary py-2" for="pay_card">
-                            <i class="bi bi-credit-card me-1"></i> Tarjeta
-                        </label>
+                        <div class="d-flex gap-1.5 flex-wrap">
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 fw-semibold" style="font-size: 0.75rem;" onclick="window.CalifitPayUI.splitHalf('customerShowCredit')">
+                                <i class="bi bi-columns-gap me-1"></i>50/50
+                            </button>
+                            <button type="button" id="btnAddCustomerShowCreditLine" class="btn btn-sm btn-outline-success rounded-pill px-2.5 py-0.5 fw-semibold" style="font-size: 0.75rem;" onclick="window.CalifitPayUI.addLine('customerShowCredit')">
+                                <i class="bi bi-plus-circle me-1"></i>Agregar método
+                            </button>
+                        </div>
                     </div>
+
+                    <div id="customerShowCreditLinesContainer" class="vstack gap-1.5 mb-2"></div>
+
+                    <div class="py-1.5 px-2.5 bg-light rounded-3 border small mb-2 d-flex justify-content-between align-items-center">
+                        <span class="text-muted">Cubierto: <strong id="customerShowCreditCovered" class="text-dark font-monospace">$0</strong></span>
+                        <div id="customerShowCreditDiff"><span class="fw-bold text-success font-monospace">$0 (Exacto)</span></div>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-1.5 pt-1.5 border-top mb-2">
+                        <span class="small text-muted fw-semibold me-1" style="font-size: 0.73rem;"><i class="bi bi-lightning-charge text-warning me-1"></i>Efectivo:</span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="window.CalifitPayUI.setCashQuick('customerShowCredit', 'exact')">Exacto</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="window.CalifitPayUI.setCashQuick('customerShowCredit', 10000)">$10.000</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="window.CalifitPayUI.setCashQuick('customerShowCredit', 20000)">$20.000</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="window.CalifitPayUI.setCashQuick('customerShowCredit', 50000)">$50.000</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="window.CalifitPayUI.setCashQuick('customerShowCredit', 100000)">$100.000</button>
+                    </div>
+
+                    <div id="customerShowCreditChangeBox" class="py-2 px-3 rounded-3 border mb-2"></div>
                 </div>
 
-                {{-- Efectivo Recibido y Cambio (Solo Cash) --}}
-                <div id="cashFields" class="row g-2 mb-3">
-                    <div class="col-6">
-                        <label class="form-label small text-muted mb-1">Efectivo Recibido</label>
-                        <input type="number" name="cash_received" id="modal_cash_received" class="form-control" step="1" min="0" placeholder="$ Recibido" oninput="calculateChange()">
-                    </div>
-                    <div class="col-6">
-                        <label class="form-label small text-muted mb-1">Cambio / Vueltos</label>
-                        <input type="text" id="modal_change_display" class="form-control bg-light fw-bold" readonly value="$0">
-                    </div>
-                </div>
-
-                {{-- Referencia / Voucher --}}
-                <div class="mb-2">
-                    <label class="form-label small text-muted mb-1">Referencia / Comprobante (Opcional)</label>
-                    <input type="text" name="reference" id="modal_reference" class="form-control" placeholder="Ej: Aprobación datáfono o Nequi M1234">
-                </div>
-
-                <div class="alert alert-info py-2 px-3 rounded-3 small mb-0 mt-3 d-flex align-items-center">
+                <div class="alert alert-info py-2 px-3 rounded-3 small mb-0 mt-2 d-flex align-items-center">
                     <i class="bi bi-info-circle-fill me-2 fs-5"></i>
                     <div>
-                        Este recaudo ingresará de inmediato al <strong>Cuadre de Caja de hoy</strong> bajo el usuario en sesión.
+                        Este recaudo ingresará de inmediato al <strong>Cuadre de Caja de hoy</strong> discriminado por cada método elegido.
                     </div>
                 </div>
             </div>
 
-            <div class="modal-footer border-top px-4 py-3">
-                <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
+            <div class="modal-footer border-top px-4 py-3 bg-light">
+                <button type="button" class="btn btn-light border rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
                 <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold" style="background-color: #10B981; border-color: #10B981;">
                     <i class="bi bi-check-lg me-1"></i> Confirmar Recaudo
                 </button>
@@ -484,54 +481,42 @@
 <script>
 let currentPendingAmount = 0;
 
+document.addEventListener('DOMContentLoaded', function () {
+    if (window.CalifitPayUI) {
+        window.CalifitPayUI.registerMixedForm({
+            key: 'customerShowCredit',
+            formId: 'formCreditPayment',
+            containerId: 'customerShowCreditLinesContainer',
+            hiddenContainerId: 'customerShowCreditHiddenInputs',
+            amountInputId: 'modal_amount',
+            coveredId: 'customerShowCreditCovered',
+            diffId: 'customerShowCreditDiff',
+            changeBoxId: 'customerShowCreditChangeBox',
+            addBtnId: 'btnAddCustomerShowCreditLine'
+        });
+    }
+});
+
 function openPaymentModal(saleId, pendingAmount, invoiceNumber) {
-    currentPendingAmount = pendingAmount;
+    currentPendingAmount = Math.round(parseFloat(pendingAmount) || 0);
     document.getElementById('modal_sale_id').value = saleId;
     document.getElementById('modal_invoice_display').innerText = invoiceNumber;
-    document.getElementById('modal_pending_display').innerText = '$' + new Intl.NumberFormat('es-CO').format(pendingAmount);
-    
-    const amountInput = document.getElementById('modal_amount');
-    amountInput.value = pendingAmount;
-    amountInput.max = pendingAmount;
+    document.getElementById('modal_pending_display').innerText = '$' + new Intl.NumberFormat('es-CO').format(currentPendingAmount);
 
-    document.getElementById('modal_cash_received').value = pendingAmount;
-    calculateChange();
+    if (window.CalifitPayUI) {
+        window.CalifitPayUI.reset('customerShowCredit', currentPendingAmount, 'cash');
+    }
 
-    const modal = new bootstrap.Modal(document.getElementById('paymentModal'));
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('paymentModal'));
     modal.show();
 }
 
-document.getElementById('btnPayFull').addEventListener('click', function() {
+document.getElementById('btnPayFull').addEventListener('click', function () {
     const amountInput = document.getElementById('modal_amount');
-    amountInput.value = currentPendingAmount;
-    document.getElementById('modal_cash_received').value = currentPendingAmount;
-    calculateChange();
-});
-
-document.getElementById('modal_amount').addEventListener('input', function() {
-    if (parseFloat(this.value) > currentPendingAmount) {
-        this.value = currentPendingAmount;
+    if (window.CalifitPayUI) {
+        amountInput.value = window.CalifitPayUI.fmtInput(currentPendingAmount);
+        window.CalifitPayUI.setTotal('customerShowCredit', currentPendingAmount, true);
     }
-    calculateChange();
 });
-
-function togglePaymentFields() {
-    const isCash = document.getElementById('pay_cash').checked;
-    document.getElementById('cashFields').style.display = isCash ? 'flex' : 'none';
-    if (!isCash) {
-        document.getElementById('modal_cash_received').value = '';
-        document.getElementById('modal_change_display').value = '$0';
-    } else {
-        document.getElementById('modal_cash_received').value = document.getElementById('modal_amount').value;
-        calculateChange();
-    }
-}
-
-function calculateChange() {
-    const amount = parseFloat(document.getElementById('modal_amount').value) || 0;
-    const received = parseFloat(document.getElementById('modal_cash_received').value) || 0;
-    const change = Math.max(0, received - amount);
-    document.getElementById('modal_change_display').value = '$' + new Intl.NumberFormat('es-CO').format(change);
-}
 </script>
 @endsection

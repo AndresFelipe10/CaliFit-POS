@@ -5,6 +5,7 @@ namespace App\Services\Kitchen;
 use App\Models\Addition;
 use App\Models\Product;
 use App\Models\ProductOption;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class RecipeService
@@ -31,13 +32,17 @@ class RecipeService
 
         // 1. Suplementos o Insumos de venta directa
         if ($product->isSupplement() || $product->isRawMaterial()) {
-            $consolidated[$product->id] = $quantity;
+            $trackStock = $product->getAttribute('controla_stock') === null ? true : (bool) $product->controla_stock;
+            if ($trackStock) {
+                $consolidated[$product->id] = $quantity;
+            }
             $breakdown[] = [
                 'product_id' => $product->id,
                 'name' => $product->nombre,
                 'quantity' => $quantity,
                 'unit' => $product->unidad_base,
                 'source' => 'DIRECT',
+                'skip_stock' => ! $trackStock,
             ];
 
             return [
@@ -62,14 +67,19 @@ class RecipeService
             foreach ($recipe->items as $item) {
                 $consumoBase = round((float) $item->cantidad_por_porcion * $quantity, 3);
                 $ingredienteId = (int) $item->ingrediente_id;
+                $ingModel = $item->ingrediente;
+                $debeDescontar = $this->shouldDeductIngredient($ingModel);
 
-                $consolidated[$ingredienteId] = round(($consolidated[$ingredienteId] ?? 0.0) + $consumoBase, 3);
+                if ($debeDescontar) {
+                    $consolidated[$ingredienteId] = round(($consolidated[$ingredienteId] ?? 0.0) + $consumoBase, 3);
+                }
                 $breakdown[] = [
                     'product_id' => $ingredienteId,
-                    'name' => $item->ingrediente?->nombre ?? "Insumo #{$ingredienteId}",
+                    'name' => $ingModel?->nombre ?? "Insumo #{$ingredienteId}",
                     'quantity' => $consumoBase,
                     'unit' => $item->unidad ?? 'GRAMO',
                     'source' => 'RECIPE_BASE',
+                    'skip_stock' => ! $debeDescontar,
                 ];
             }
         }
@@ -129,17 +139,22 @@ class RecipeService
                 foreach ($option->ingredients as $optionIngredient) {
                     $consumoOption = round((float) $optionIngredient->cantidad_por_porcion * $quantity, 3);
                     $ingredienteId = (int) $optionIngredient->ingrediente_id;
+                    $ingModel = $optionIngredient->ingrediente;
+                    $debeDescontar = $this->shouldDeductIngredient($ingModel);
 
-                    $consolidated[$ingredienteId] = round(($consolidated[$ingredienteId] ?? 0.0) + $consumoOption, 3);
+                    if ($debeDescontar) {
+                        $consolidated[$ingredienteId] = round(($consolidated[$ingredienteId] ?? 0.0) + $consumoOption, 3);
+                    }
                     $breakdown[] = [
                         'product_id' => $ingredienteId,
-                        'name' => $optionIngredient->ingrediente?->nombre ?? "Insumo #{$ingredienteId}",
+                        'name' => $ingModel?->nombre ?? "Insumo #{$ingredienteId}",
                         'quantity' => $consumoOption,
                         'unit' => $optionIngredient->unidad ?? 'GRAMO',
                         'source' => 'OPTION',
                         'option_id' => $option->id,
                         'option_name' => $option->nombre,
                         'group_name' => $option->group?->nombre,
+                        'skip_stock' => ! $debeDescontar,
                     ];
                 }
             }
@@ -166,16 +181,21 @@ class RecipeService
                 foreach ($addition->items as $additionItem) {
                     $consumoAdicion = round((float) $additionItem->cantidad * (float) $additionQty, 3);
                     $ingredienteId = (int) $additionItem->ingrediente_id;
+                    $ingModel = $additionItem->ingrediente;
+                    $debeDescontar = $this->shouldDeductIngredient($ingModel);
 
-                    $consolidated[$ingredienteId] = round(($consolidated[$ingredienteId] ?? 0.0) + $consumoAdicion, 3);
+                    if ($debeDescontar) {
+                        $consolidated[$ingredienteId] = round(($consolidated[$ingredienteId] ?? 0.0) + $consumoAdicion, 3);
+                    }
                     $breakdown[] = [
                         'product_id' => $ingredienteId,
-                        'name' => $additionItem->ingrediente?->nombre ?? "Insumo #{$ingredienteId}",
+                        'name' => $ingModel?->nombre ?? "Insumo #{$ingredienteId}",
                         'quantity' => $consumoAdicion,
                         'unit' => 'GRAMO',
                         'source' => 'ADDITION',
                         'addition_id' => $addition->id,
                         'addition_name' => $addition->nombre,
+                        'skip_stock' => ! $debeDescontar,
                     ];
                 }
             }
@@ -185,6 +205,27 @@ class RecipeService
             'consolidated_ingredients' => $consolidated,
             'breakdown' => $breakdown,
         ];
+    }
+
+    /**
+     * Determina si un ingrediente debe validarse y descontarse del stock activo.
+     * Omite insumos eliminados (soft-deleted) o sin control de stock para evitar bloqueos fantasma.
+     */
+    protected function shouldDeductIngredient(?Product $ingModel): bool
+    {
+        if ($ingModel === null) {
+            return false;
+        }
+
+        if (method_exists($ingModel, 'trashed') && $ingModel->trashed()) {
+            return false;
+        }
+
+        $controla = $ingModel->getAttribute('controla_stock');
+        $descuenta = $ingModel->getAttribute('descuenta_en_receta');
+
+        return ($controla === null ? true : (bool) $controla)
+            && ($descuenta === null ? true : (bool) $descuenta);
     }
 
     /**
@@ -290,5 +331,180 @@ class RecipeService
         }
 
         return array_values(array_unique($ids));
+    }
+
+    /**
+     * Extrae palabras raíz significativas (proteína/ingrediente) para emparejar grupos reemplazables.
+     *
+     * @return array<int, string>
+     */
+    protected function extractOptionMatchingRoots(string $text): array
+    {
+        $ascii = Str::ascii(mb_strtolower(trim($text)));
+        $clean = preg_replace('/[^a-z0-9\s]/', ' ', $ascii) ?? '';
+        $tokens = preg_split('/\s+/', trim($clean)) ?: [];
+
+        $stopwords = [
+            'de', 'del', 'con', 'la', 'el', 'los', 'las', 'al', 'en', 'a', 'por', 'tu', 'su',
+            'filete', 'chuleta', 'pechuga', 'lomo', 'porcion', 'extra', 'agrandado', 'agrandar',
+            'grande', 'doble', 'cocida', 'cocido', 'cocinado', 'vapor', 'encebollada', 'encebollado',
+            'plancha', 'asada', 'asado', 'frita', 'frito', 'salsa', 'sin', 'mas', 'g', 'gr', 'ml',
+        ];
+        $specificMeats = ['res', 'cerdo', 'pollo', 'pescado', 'tilapia', 'camaron', 'camarones', 'marisco', 'mariscos', 'atun', 'pavo', 'trucha', 'salmon'];
+
+        $filtered = [];
+        foreach ($tokens as $tok) {
+            if (strlen($tok) < 3 || in_array($tok, $stopwords, true)) {
+                continue;
+            }
+            $filtered[] = $tok;
+        }
+
+        // Evitar que "Carne de Res" y "Carne de Cerdo" coincidan falsamente por la palabra genérica "carne"
+        if (in_array('carne', $filtered, true) && count(array_intersect($filtered, $specificMeats)) > 0) {
+            $filtered = array_values(array_filter($filtered, fn ($t) => $t !== 'carne'));
+        }
+
+        return array_values(array_unique($filtered));
+    }
+
+    /**
+     * Calcula qué opciones de un grupo reemplazante (ej. Agranda Tu Proteína) corresponden a cada opción del grupo base.
+     *
+     * @return array<int, array{base_group_id: int, base_group_name: string, rep_group_name: string, compatible_option_ids: array<int, int>, compatible_option_names: array<int, string>}>
+     */
+    public function buildOptionCompatibilityMap(Product $product): array
+    {
+        $product->loadMissing('optionGroups.options.ingredients.ingrediente:id,nombre');
+        $groups = $product->optionGroups->keyBy('id');
+        $compatMap = [];
+
+        foreach ($groups as $repGroup) {
+            $baseGroupId = (int) ($repGroup->replaces_group_id ?? 0);
+            if ($baseGroupId <= 0 || ! $groups->has($baseGroupId)) {
+                continue;
+            }
+
+            $baseGroup = $groups->get($baseGroupId);
+            $baseOptions = $baseGroup->options->where('activo', true);
+            if ($baseOptions->isEmpty()) {
+                continue;
+            }
+
+            // Precalcular raíces e ingredientes de cada opción base
+            $baseMeta = [];
+            foreach ($baseOptions as $bOpt) {
+                $ingIds = $bOpt->ingredients->pluck('ingrediente_id')->map(fn ($id) => (int) $id)->filter()->all();
+                $ingNames = $bOpt->ingredients->map(fn ($i) => $i->ingrediente?->nombre ?? '')->implode(' ');
+                $baseMeta[$bOpt->id] = [
+                    'option' => $bOpt,
+                    'ing_ids' => $ingIds,
+                    'roots' => $this->extractOptionMatchingRoots($bOpt->nombre . ' ' . $ingNames),
+                ];
+            }
+
+            foreach ($repGroup->options->where('activo', true) as $repOpt) {
+                $repIngIds = $repOpt->ingredients->pluck('ingrediente_id')->map(fn ($id) => (int) $id)->filter()->all();
+                $repIngNames = $repOpt->ingredients->map(fn ($i) => $i->ingrediente?->nombre ?? '')->implode(' ');
+                $repRoots = $this->extractOptionMatchingRoots($repOpt->nombre . ' ' . $repIngNames);
+
+                $matchedIds = [];
+                $matchedNames = [];
+
+                foreach ($baseMeta as $bId => $meta) {
+                    $sharedIng = ! empty(array_intersect($repIngIds, $meta['ing_ids']));
+                    $sharedRoot = ! empty(array_intersect($repRoots, $meta['roots']));
+                    if ($sharedIng || $sharedRoot) {
+                        $matchedIds[] = (int) $bId;
+                        $matchedNames[] = (string) $meta['option']->nombre;
+                    }
+                }
+
+                // Solo restringir si la opción de agrandado corresponde a un subconjunto real (ej. Res != Pollo)
+                if (! empty($matchedIds) && count($matchedIds) < $baseOptions->count()) {
+                    $compatMap[$repOpt->id] = [
+                        'base_group_id' => $baseGroupId,
+                        'base_group_name' => (string) $baseGroup->nombre,
+                        'rep_group_name' => (string) $repGroup->nombre,
+                        'compatible_option_ids' => $matchedIds,
+                        'compatible_option_names' => $matchedNames,
+                    ];
+                }
+            }
+        }
+
+        return $compatMap;
+    }
+
+    /**
+     * Anota en memoria compatibilidad de opciones reemplazables para vistas POS / Mesas / KOVA.
+     *
+     * @param  iterable<int, Product>  $products
+     */
+    public function annotateProductOptionsCompatibility(iterable $products): void
+    {
+        foreach ($products as $prod) {
+            if (! $prod instanceof Product || $prod->optionGroups->isEmpty()) {
+                continue;
+            }
+            $compatMap = $this->buildOptionCompatibilityMap($prod);
+            $groupsById = $prod->optionGroups->keyBy('id');
+
+            foreach ($prod->optionGroups as $grp) {
+                $baseGrp = $grp->replaces_group_id ? $groupsById->get((int) $grp->replaces_group_id) : null;
+                $grp->setAttribute('replaces_group_title', $baseGrp?->nombre);
+
+                foreach ($grp->options as $opt) {
+                    $compat = $compatMap[$opt->id] ?? null;
+                    $opt->setAttribute('compatible_base_option_ids', $compat ? $compat['compatible_option_ids'] : []);
+                    $opt->setAttribute('compatible_base_option_names', $compat ? $compat['compatible_option_names'] : []);
+                }
+            }
+        }
+    }
+
+    /**
+     * Valida que las opciones elegidas en un grupo de reemplazo (ej. agrandado) coincidan con la opción base elegida.
+     *
+     * @param  array<int, int|array<string, mixed>>  $rawOptions
+     */
+    public function assertOptionsCompatibility(Product $product, array $rawOptions): void
+    {
+        $optionIds = $this->normalizeOptionIdsInput($rawOptions);
+        if (count($optionIds) < 2) {
+            return;
+        }
+
+        $compatMap = $this->buildOptionCompatibilityMap($product);
+        if (empty($compatMap)) {
+            return;
+        }
+
+        $selectedByGroup = [];
+        foreach ($product->optionGroups as $grp) {
+            foreach ($grp->options as $opt) {
+                if (in_array((int) $opt->id, $optionIds, true)) {
+                    $selectedByGroup[(int) $grp->id] = $opt;
+                }
+            }
+        }
+
+        foreach ($optionIds as $optId) {
+            if (! isset($compatMap[$optId])) {
+                continue;
+            }
+            $rule = $compatMap[$optId];
+            $chosenBase = $selectedByGroup[$rule['base_group_id']] ?? null;
+            if (! $chosenBase) {
+                continue;
+            }
+            if (! in_array((int) $chosenBase->id, $rule['compatible_option_ids'], true)) {
+                $repOption = $product->optionGroups->flatMap->options->firstWhere('id', $optId);
+                $repOptName = $repOption?->nombre ?? 'Agrandado';
+                throw new \InvalidArgumentException(
+                    "No puedes elegir '{$repOptName}' en '{$rule['rep_group_name']}' cuando elegiste '{$chosenBase->nombre}' en '{$rule['base_group_name']}'. Solo puedes agrandar la misma proteína seleccionada."
+                );
+            }
+        }
     }
 }

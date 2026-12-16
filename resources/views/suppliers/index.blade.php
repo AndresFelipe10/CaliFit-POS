@@ -3,16 +3,18 @@
 @section('title', 'Directorio de Proveedores')
 
 @section('content')
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-3">
     <div>
-        <h3 class="fw-bold mb-1" style="color: #111827;">
-            <i class="bi bi-truck me-2" style="color: #10B981;"></i>Directorio de Proveedores
-        </h3>
-        <p class="text-muted small mb-0">Gestión de distribuidores de insumos, materias primas y suplementación deportiva.</p>
+        <h1 class="califit-page-title">
+            <i class="bi bi-truck text-success"></i> Directorio de Proveedores
+        </h1>
+        <p class="califit-page-subtitle">Gestión de distribuidores de insumos, materias primas y suplementación deportiva.</p>
     </div>
-    <button type="button" class="btn text-white rounded-pill px-4 fw-semibold shadow-sm" style="background-color: #10B981;" data-bs-toggle="modal" data-bs-target="#createSupplierModal">
-        <i class="bi bi-plus-circle-fill me-1"></i> Registrar Proveedor
-    </button>
+    <div class="califit-header-actions">
+        <button type="button" class="btn btn-califit rounded-pill px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#createSupplierModal">
+            <i class="bi bi-plus-circle-fill"></i> Registrar Proveedor
+        </button>
+    </div>
 </div>
 
 <!-- Filtro de Búsqueda -->

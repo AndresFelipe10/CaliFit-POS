@@ -125,13 +125,26 @@
     </form>
 </div>
 
+@include('components.bulk-select-bar', [
+    'action' => route('sales.bulk-destroy'),
+    'method' => 'POST',
+    'scopeId' => 'bulkSales',
+    'entityName' => 'venta(s)',
+    'actionLabel' => 'Anular seleccionadas',
+    'confirmTitle' => 'Anular ventas seleccionadas',
+    'confirmHint' => 'Las ventas marcadas serán anuladas y su stock consumido será restaurado automáticamente. Desmarca cualquiera que NO quieras anular:',
+])
+
 {{-- Tabla de Ventas --}}
 <div class="card card-custom p-0 bg-white border-0 shadow-sm overflow-hidden">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr>
-                    <th class="ps-4">Factura</th>
+                    <th class="ps-3" style="width: 38px;">
+                        <input type="checkbox" class="form-check-input bulk-master-checkbox" data-bulk-scope="bulkSales" title="Seleccionar visibles">
+                    </th>
+                    <th>Factura</th>
                     <th>Fecha</th>
                     <th>Cliente</th>
                     <th>Vendedor / Cajero</th>
@@ -147,7 +160,10 @@
             <tbody>
                 @forelse($sales as $sale)
                     <tr>
-                        <td class="ps-4 fw-bold">
+                        <td class="ps-3">
+                            <input type="checkbox" class="form-check-input bulk-row-checkbox" data-bulk-scope="bulkSales" value="{{ $sale->id }}" data-bulk-label="{{ $sale->invoice_number }} - ${{ number_format($sale->total, 0, ',', '.') }}">
+                        </td>
+                        <td class="fw-bold">
                             <a href="{{ route('sales.show', $sale) }}" class="text-decoration-none fw-semibold" style="color: #10B981;" title="Ver detalle de {{ $sale->invoice_number }}">
                                 {{ $sale->invoice_number }}
                             </a>

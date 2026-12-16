@@ -177,4 +177,50 @@ class AdditionManagementTest extends TestCase
         $responseCreate->assertDontSee('adicion_detalle');
         $responseCreate->assertDontSee('producto_adicion');
     }
+
+    public function test_admin_can_bulk_assign_and_bulk_update_additions_while_preserving_tools_in_index(): void
+    {
+        $add1 = Addition::create(['nombre' => 'Extra Queso', 'precio' => 2500, 'activo' => true]);
+        $add2 = Addition::create(['nombre' => 'Extra Tocineta', 'precio' => 3500, 'activo' => true]);
+
+        $indexResp = $this->actingAs($this->admin)->get(route('additions.index'));
+        $indexResp->assertOk();
+        $indexResp->assertSee('Seleccionar todos (2)');
+        $indexResp->assertSee('Asignar a Platos');
+        $indexResp->assertSee('Editar seleccionadas');
+
+        // 1. Asignar ambas a plato específico dish1
+        $assignSpecific = $this->actingAs($this->admin)->post(route('additions.bulk-assign'), [
+            'ids' => [$add1->id, $add2->id],
+            'assign_mode' => 'specific',
+            'dish_ids' => [$this->dish1->id],
+        ]);
+        $assignSpecific->assertRedirect(route('additions.index'));
+        $this->assertEquals([$this->dish1->id], $add1->fresh()->products->pluck('id')->all());
+        $this->assertEquals([$this->dish1->id], $add2->fresh()->products->pluck('id')->all());
+
+        // 2. Asignar ambas a todos los platos (detacha pivots específicos => aplica_todos)
+        $assignAll = $this->actingAs($this->admin)->post(route('additions.bulk-assign'), [
+            'ids' => [$add1->id, $add2->id],
+            'assign_mode' => 'all',
+        ]);
+        $assignAll->assertRedirect(route('additions.index'));
+        $this->assertCount(0, $add1->fresh()->products);
+        $this->assertCount(0, $add2->fresh()->products);
+
+        // 3. Edición masiva: nuevo precio, estado inactivo y platos específicos
+        $bulkUpdate = $this->actingAs($this->admin)->post(route('additions.bulk-update'), [
+            'ids' => [$add1->id, $add2->id],
+            'precio' => 4200,
+            'estado' => 'inactive',
+            'assign_mode' => 'specific',
+            'dish_ids' => [$this->dish2->id],
+        ]);
+        $bulkUpdate->assertRedirect(route('additions.index'));
+
+        $this->assertEquals(4200.00, (float) $add1->fresh()->precio);
+        $this->assertFalse((bool) $add1->fresh()->activo);
+        $this->assertEquals([$this->dish2->id], $add1->fresh()->products->pluck('id')->all());
+        $this->assertEquals([$this->dish2->id], $add2->fresh()->products->pluck('id')->all());
+    }
 }

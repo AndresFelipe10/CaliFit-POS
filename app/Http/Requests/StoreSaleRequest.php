@@ -4,12 +4,14 @@ namespace App\Http\Requests;
 
 use App\Enums\PaymentMethod;
 use App\Models\Sale;
+use App\Traits\NormalizesCurrencyInputs;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class StoreSaleRequest extends FormRequest
 {
+    use NormalizesCurrencyInputs;
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -38,15 +40,15 @@ class StoreSaleRequest extends FormRequest
                 Rule::exists('products', 'id'),
             ],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:99999'],
-            'items.*.unit_price' => ['nullable', 'numeric', 'min:0'],
+            'items.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
 
             // Validación de pagos mixtos
             'payments' => ['nullable', 'array', 'min:1', 'max:5'],
             'payments.*.method' => ['required_with:payments', Rule::in(PaymentMethod::values())],
-            'payments.*.amount' => ['required_with:payments', 'numeric', 'gt:0'],
+            'payments.*.amount' => ['required_with:payments', 'numeric', 'gt:0', 'max:9999999999.99'],
             'payments.*.reference' => ['nullable', 'string', 'max:60'],
-            'payments.*.cash_received' => ['nullable', 'numeric', 'min:0'],
-            'payments.*.change_given' => ['nullable', 'numeric', 'min:0'],
+            'payments.*.cash_received' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'payments.*.change_given' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
 
             // Campos de Restaurante
             'restaurant_order_id' => [
@@ -54,9 +56,9 @@ class StoreSaleRequest extends FormRequest
                 Rule::exists('restaurant_orders', 'id'),
             ],
             'order_type' => ['nullable', Rule::in(['retail', 'table', 'delivery', 'takeout'])],
-            'delivery_fee' => ['nullable', 'numeric', 'min:0'],
-            'service_fee' => ['nullable', 'numeric', 'min:0'],
-            'tax_inc' => ['nullable', 'numeric', 'min:0'],
+            'delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'service_fee' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'tax_inc' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'print_receipt' => ['nullable', 'boolean'],
             'skip_print' => ['nullable', 'boolean'],
         ];
@@ -75,24 +77,30 @@ class StoreSaleRequest extends FormRequest
             $this->merge(['restaurant_order_id' => null]);
         }
 
-        if ($this->has('delivery_fee') && ($this->input('delivery_fee') === '' || $this->input('delivery_fee') === null)) {
-            $this->merge(['delivery_fee' => 0.00]);
+        if ($this->has('delivery_fee')) {
+            $this->merge(['delivery_fee' => ($this->input('delivery_fee') === '' || $this->input('delivery_fee') === null) ? 0.00 : $this->normalizeCurrency($this->input('delivery_fee'))]);
         }
 
-        if ($this->has('service_fee') && ($this->input('service_fee') === '' || $this->input('service_fee') === null)) {
-            $this->merge(['service_fee' => 0.00]);
+        if ($this->has('service_fee')) {
+            $this->merge(['service_fee' => ($this->input('service_fee') === '' || $this->input('service_fee') === null) ? 0.00 : $this->normalizeCurrency($this->input('service_fee'))]);
         }
 
-        if ($this->has('tax_inc') && ($this->input('tax_inc') === '' || $this->input('tax_inc') === null)) {
-            $this->merge(['tax_inc' => 0.00]);
+        if ($this->has('tax_inc')) {
+            $this->merge(['tax_inc' => ($this->input('tax_inc') === '' || $this->input('tax_inc') === null) ? 0.00 : $this->normalizeCurrency($this->input('tax_inc'))]);
         }
 
-        // Sanitizar referencias en payments si existen
+        // Sanitizar referencias y montos en payments si existen
         if ($this->has('payments') && is_array($this->input('payments'))) {
             $cleanedPayments = [];
             foreach ($this->input('payments') as $p) {
                 if (isset($p['reference'])) {
                     $p['reference'] = strip_tags(trim((string)$p['reference']));
+                }
+                if (isset($p['amount'])) {
+                    $p['amount'] = $this->normalizeCurrency($p['amount']);
+                }
+                if (isset($p['cash_received'])) {
+                    $p['cash_received'] = $this->normalizeCurrency($p['cash_received']);
                 }
                 $cleanedPayments[] = $p;
             }

@@ -31,29 +31,7 @@
                 @csrf
                 @method('PUT')
 
-                <div class="mb-3">
-                    <label for="name" class="form-label small fw-semibold text-secondary">Nombre de la categoría <span class="text-danger">*</span></label>
-                    <input type="text" 
-                           class="form-control @error('name') is-invalid @enderror" 
-                           id="name" 
-                           name="name" 
-                           value="{{ old('name', $category->name) }}" 
-                           required 
-                           autofocus>
-                </div>
-
-                <div class="mb-3">
-                    <label for="description" class="form-label small fw-semibold text-secondary">Descripción (Opcional)</label>
-                    <textarea class="form-control @error('description') is-invalid @enderror" 
-                              id="description" 
-                              name="description" 
-                              rows="3">{{ old('description', $category->description) }}</textarea>
-                </div>
-
-                <div class="mb-4 form-check form-switch">
-                    <input class="form-check-input" type="checkbox" role="switch" id="is_active" name="is_active" value="1" {{ old('is_active', $category->is_active ? '1' : '0') == '1' ? 'checked' : '' }}>
-                    <label class="form-check-label small fw-semibold text-secondary" for="is_active">Categoría activa</label>
-                </div>
+                @include('categories._form_fields', ['category' => $category])
 
                 <div class="d-flex justify-content-end gap-2">
                     <a href="{{ route('categories.index') }}" class="btn btn-outline-secondary px-4 rounded-3">Cancelar</a>

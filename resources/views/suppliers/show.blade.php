@@ -8,9 +8,9 @@
         <a href="{{ route('suppliers.index') }}" class="text-decoration-none text-muted small fw-semibold">
             <i class="bi bi-arrow-left me-1"></i> Volver a Proveedores
         </a>
-        <h3 class="fw-bold mb-0 text-dark mt-1">
-            Ficha del Proveedor
-        </h3>
+        <h1 class="califit-page-title mt-1">
+            <i class="bi bi-truck text-success"></i> Ficha del Proveedor
+        </h1>
     </div>
     <div class="d-flex gap-2">
         <form action="{{ route('suppliers.toggle-status', $supplier) }}" method="POST" class="d-inline">

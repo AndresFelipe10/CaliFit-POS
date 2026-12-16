@@ -309,6 +309,65 @@
 
                 {{-- RESUMEN DE COBRO Y ACCIONES (ESTILO IMAGEN 1) --}}
                 <div class="card-footer bg-white border-top p-3">
+                    <div class="rounded-3 bg-light border px-2.5 py-2 mb-2 small" id="summaryBreakdownBox">
+                        <div class="d-flex justify-content-between align-items-center mb-0.5">
+                            <span class="text-muted">Platos / Productos base:</span>
+                            <span class="fw-semibold text-dark font-monospace" id="summaryBaseAmount">$0</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mb-0.5" id="summaryOptionsRow">
+                            <span class="text-muted">Agrandados / Opciones:</span>
+                            <span class="fw-semibold font-monospace text-muted" id="summaryOptionsAmount">$0</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center" id="summaryAdditionsRow">
+                            <span class="text-muted">Adiciones y Extras:</span>
+                            <span class="fw-semibold font-monospace text-muted" id="summaryAdditionsAmount">$0</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mt-0.5 pt-1 border-top d-none" id="summaryPackagingRow">
+                            <span class="text-warning-emphasis fw-semibold">
+                                <i class="bi bi-box-seam me-1"></i>Desechables (<span id="summaryPackagingUnits">0</span> ud. · <span id="summaryPackagingModeLabel">Por plato</span>):
+                            </span>
+                            <span class="fw-bold font-monospace text-warning-emphasis" id="summaryPackagingAmount">+$0</span>
+                        </div>
+                    </div>
+
+                    <div class="rounded-3 bg-white border px-2.5 py-2 mb-2 small" id="posSidebarTakeoutBox">
+                        <div class="form-check form-switch d-flex align-items-center justify-content-between ps-0 mb-0">
+                            <label class="form-check-label fw-bold text-dark cursor-pointer mb-0 d-flex align-items-center gap-1" for="posSidebarTakeoutSwitch">
+                                <i class="bi bi-box-seam text-warning"></i>
+                                <span>Para llevar (Desechable)</span>
+                            </label>
+                            <input class="form-check-input ms-2" type="checkbox" id="posSidebarTakeoutSwitch" onchange="onTogglePosTakeoutPackaging(this.checked)" style="width: 2.3em; height: 1.25em; cursor: pointer;">
+                        </div>
+                        <div id="posSidebarPackagingControls" class="mt-2 pt-2 border-top d-none">
+                            <div class="d-flex align-items-center justify-content-between gap-1 mb-1.5">
+                                <button type="button" id="btnSidePackModePlato" class="btn btn-xs btn-outline-secondary py-0 px-2 rounded-pill" style="font-size: 0.68rem;" onclick="setPosPackagingMode('por_plato')">Por plato</button>
+                                <button type="button" id="btnSidePackModeGeneral" class="btn btn-xs btn-outline-secondary py-0 px-2 rounded-pill" style="font-size: 0.68rem;" onclick="setPosPackagingMode('general')">1 empaque general</button>
+                            </div>
+                            <div class="d-flex align-items-center justify-content-between gap-2 mb-1.5">
+                                <span class="text-muted">Cantidad desechables:</span>
+                                <div class="input-group input-group-sm" style="width: 108px;">
+                                    <button type="button" class="btn btn-outline-secondary px-2" onclick="adjustPosPackagingUnits(-1)">-</button>
+                                    <input type="text" readonly id="posSidebarPackagingUnits" class="form-control text-center fw-bold font-monospace bg-light px-1" value="1">
+                                    <button type="button" class="btn btn-outline-secondary px-2" onclick="adjustPosPackagingUnits(1)">+</button>
+                                </div>
+                            </div>
+                            <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                                <span class="text-muted">Valor c/u ($):</span>
+                                <input type="number" id="posSidebarPackagingPrice" class="form-control form-control-sm text-end fw-bold font-monospace no-spinners" style="width: 108px;" min="0" step="500" value="{{ (int) round($disposableUnitPrice ?? 2000) }}" oninput="onPosPackagingPriceInput(this.value)">
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center">
+                                <small class="text-muted" style="font-size: 0.7rem;">
+                                    @if(!empty($disposableProduct))
+                                        <i class="bi bi-box text-success me-1"></i>Stock: {{ (float) $disposableProduct->stock }} {{ $disposableProduct->unidad_corta }}
+                                    @else
+                                        <i class="bi bi-info-circle text-warning me-1"></i>Crea "Desechable" en Inventario para descontar stock
+                                    @endif
+                                </small>
+                                <span class="fw-bold text-warning-emphasis font-monospace" id="posSidebarPackagingTotal">+$0</span>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="text-muted small fw-semibold"><i class="bi bi-calculator me-1"></i>Subtotal</span>
                         <span class="fw-bold text-dark font-monospace" id="summarySubtotal">$0</span>
@@ -372,11 +431,18 @@
                     {{-- Generado dinámicamente según las adiciones del plato --}}
                 </div>
             </div>
-            <div class="modal-footer bg-light py-2">
-                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-califit btn-sm px-3" onclick="confirmDishWithAdditions()">
-                    <i class="bi bi-check-circle me-1"></i> Agregar a Comanda
-                </button>
+            <div class="modal-footer bg-light py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="small text-dark">
+                    <span class="text-muted">Subtotal Plato:</span>
+                    <strong class="text-success fs-6 ms-1" id="modalDishSubtotalLive">$0</strong>
+                    <div class="text-muted" id="modalDishBreakdownLive" style="font-size: 0.71rem;"></div>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-califit btn-sm px-3" onclick="confirmDishWithAdditions()">
+                        <i class="bi bi-check-circle me-1"></i> Agregar a Comanda
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -557,51 +623,46 @@
                         </div>
 
                         {{-- 3. Métodos de Pago --}}
-                        <div class="border-top pt-3" id="posStandardPaymentSection">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <label class="form-label small fw-semibold text-muted mb-0">
-                                    <i class="bi bi-wallet2 me-1"></i>Métodos de Pago
+                        <div class="border-top pt-2.5" id="posStandardPaymentSection">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <label class="form-label small fw-bold text-dark mb-0">
+                                    <i class="bi bi-wallet2 text-success me-1"></i>Métodos de Pago
                                 </label>
-                                <button type="button" class="btn btn-sm btn-outline-success rounded-pill py-1 px-3 fw-semibold" onclick="addPaymentLine()" id="btnAddPaymentLine">
-                                    <i class="bi bi-plus-circle me-1"></i>Agregar método
-                                </button>
+                                <div class="d-flex gap-1.5 flex-wrap">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2.5 fw-semibold text-nowrap" style="font-size: 0.75rem;" onclick="splitPosPaymentHalf()">
+                                        <i class="bi bi-columns-gap me-1"></i>50/50
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-success rounded-pill py-0.5 px-2.5 fw-semibold text-nowrap" style="font-size: 0.75rem;" onclick="addPaymentLine()" id="btnAddPaymentLine">
+                                        <i class="bi bi-plus-circle me-1"></i>Agregar método
+                                    </button>
+                                </div>
                             </div>
 
-                            {{-- Encabezados de columnas --}}
-                            <div class="row g-2 text-muted fw-bold px-2 mb-1" style="font-size: 0.72rem; letter-spacing: 0.5px;">
-                                <div class="col-4 text-uppercase">1. Método</div>
-                                <div class="col-4 text-uppercase">2. Monto a Cobrar</div>
-                                <div class="col-3 text-uppercase">3. Recibido / Soporte</div>
-                                <div class="col-1 text-center"></div>
-                            </div>
-
-                            <div id="paymentLinesContainer" class="vstack gap-2 mb-2"></div>
+                            <div id="paymentLinesContainer" class="vstack gap-1.5 mb-2"></div>
 
                             {{-- Indicador dinámico de balance / saldo --}}
-                            <div class="p-2 bg-light rounded-3 border text-center small mb-3">
+                            <div class="py-1.5 px-2.5 bg-light rounded-3 border small mb-2">
                                 <div class="d-flex justify-content-between align-items-center">
-                                    <span class="text-muted">Total cubierto: <strong id="payModalCovered" class="text-dark font-monospace">$0</strong></span>
+                                    <span class="text-muted">Cubierto: <strong id="payModalCovered" class="text-dark font-monospace">$0</strong></span>
                                     <div id="payModalDiff"><span class="fw-bold text-success font-monospace">$0 (Exacto)</span></div>
                                 </div>
                             </div>
 
                             {{-- Atajos rápidos de billetes para efectivo --}}
-                            <div class="pt-2 border-top">
-                                <span class="small text-muted d-block mb-1.5 fw-semibold"><i class="bi bi-lightning-charge me-1"></i>Atajos Rápidos de Efectivo:</span>
-                                <div class="d-flex flex-wrap gap-1.5">
-                                    <button type="button" class="btn btn-sm btn-outline-secondary quick-cash-pill" onclick="setCashQuick('exact')">Exacto</button>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary quick-cash-pill" onclick="setCashQuick(10000)">$10.000</button>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary quick-cash-pill" onclick="setCashQuick(20000)">$20.000</button>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary quick-cash-pill" onclick="setCashQuick(50000)">$50.000</button>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary quick-cash-pill" onclick="setCashQuick(100000)">$100.000</button>
-                                </div>
+                            <div class="d-flex flex-wrap align-items-center gap-1.5 pt-1.5 border-top mb-2">
+                                <span class="small text-muted fw-semibold me-1" style="font-size: 0.73rem;"><i class="bi bi-lightning-charge text-warning me-1"></i>Efectivo:</span>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="setCashQuick('exact')">Exacto</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="setCashQuick(10000)">$10.000</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="setCashQuick(20000)">$20.000</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="setCashQuick(50000)">$50.000</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="setCashQuick(100000)">$100.000</button>
                             </div>
 
                             {{-- Caja Destacada de Cambio / Vuelto al Cliente --}}
-                            <div class="p-3 rounded-3 mt-3" id="changeIndicatorBox" style="background-color: #ecfdf5; border: 1px solid #a7f3d0; transition: all 0.2s ease;">
+                            <div class="py-2 px-3 rounded-3" id="changeIndicatorBox" style="background-color: #ecfdf5; border: 1px solid #a7f3d0; transition: all 0.2s ease;">
                                 <div id="changeDetailsBox">
-                                    <div class="small fw-bold text-muted mb-1 text-uppercase" id="changeLabel">Cambio / Vuelto al Cliente</div>
-                                    <h4 class="fw-black mb-0 text-success font-monospace" id="changeAmount">$0</h4>
+                                    <div class="small fw-bold text-muted mb-0.5 text-uppercase" style="font-size: 0.7rem;" id="changeLabel">Cambio / Vuelto al Cliente</div>
+                                    <h5 class="fw-black mb-0 text-success font-monospace" id="changeAmount">$0</h5>
                                 </div>
                             </div>
                         </div>
@@ -611,6 +672,17 @@
                     <div class="col-lg-5">
                         <div class="card p-3 border rounded-3 bg-light h-100 d-flex flex-column justify-content-between">
                             <div>
+                                {{-- Detalle Visible de lo que estás cobrando --}}
+                                <div class="card border rounded-3 bg-white mb-3 shadow-sm">
+                                    <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center gap-2">
+                                        <span class="fw-bold text-dark small text-uppercase mb-0">
+                                            <i class="bi bi-bag-check-fill text-success me-1"></i>Detalle que estás cobrando
+                                        </span>
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" id="payModalItemsCountBadge">0 ítem(s)</span>
+                                    </div>
+                                    <div class="card-body p-2.5" id="payModalItemsSummary" style="max-height: 185px; overflow-y: auto;"></div>
+                                </div>
+
                                 {{-- Resumen de Cobro --}}
                                 <div class="border-bottom pb-3 mb-3">
                                     <h6 class="fw-bold text-uppercase text-muted small mb-2"><i class="bi bi-calculator me-1"></i>Resumen de Cobro</h6>
@@ -620,16 +692,38 @@
                                         <span class="fw-semibold font-monospace" id="payModalSubtotalDisplay">$0</span>
                                     </div>
 
-                                    {{-- Modalidad Para Llevar (cobra $2.000 de desechable por cada comida o batido; consumo en tienda = precio normal) --}}
-                                    <div class="form-check form-switch d-flex align-items-center justify-content-between p-2 mb-2 rounded-3 bg-white border">
-                                        <label class="form-check-label small fw-bold text-dark mb-0 cursor-pointer" for="posTakeoutPackagingSwitch">
-                                            <i class="bi bi-bag-check text-warning me-1"></i>Para llevar (+$2.000 desechable comida/batido)
-                                        </label>
-                                        <input class="form-check-input ms-2" type="checkbox" id="posTakeoutPackagingSwitch" onchange="onTogglePosTakeoutPackaging()" style="width: 2.3em; height: 1.25em; cursor: pointer;">
+                                    {{-- Modalidad Para Llevar (cobra valor unitario de desechable y descuenta del inventario) --}}
+                                    <div class="p-2 mb-2 rounded-3 bg-white border">
+                                        <div class="form-check form-switch d-flex align-items-center justify-content-between ps-0 mb-0">
+                                            <label class="form-check-label small fw-bold text-dark mb-0 cursor-pointer" for="posTakeoutPackagingSwitch">
+                                                <i class="bi bi-box-seam text-warning me-1"></i>Para llevar (Desechable)
+                                            </label>
+                                            <input class="form-check-input ms-2" type="checkbox" id="posTakeoutPackagingSwitch" onchange="onTogglePosTakeoutPackaging(this.checked)" style="width: 2.3em; height: 1.25em; cursor: pointer;">
+                                        </div>
+                                        <div id="payModalPackagingControls" class="mt-2 pt-2 border-top d-none">
+                                            <div class="d-flex align-items-center justify-content-between gap-1 mb-2">
+                                                <button type="button" id="btnModalPackModePlato" class="btn btn-xs btn-outline-secondary py-0 px-2 rounded-pill" style="font-size: 0.68rem;" onclick="setPosPackagingMode('por_plato')">Por plato</button>
+                                                <button type="button" id="btnModalPackModeGeneral" class="btn btn-xs btn-outline-secondary py-0 px-2 rounded-pill" style="font-size: 0.68rem;" onclick="setPosPackagingMode('general')">1 empaque general</button>
+                                            </div>
+                                            <div class="d-flex justify-content-between align-items-center gap-2">
+                                                <div class="d-flex align-items-center gap-1.5">
+                                                    <span class="small text-muted">Empaques:</span>
+                                                    <div class="input-group input-group-sm" style="width: 96px;">
+                                                        <button type="button" class="btn btn-outline-secondary px-2" onclick="adjustPosPackagingUnits(-1)">-</button>
+                                                        <input type="text" readonly id="payModalPackagingUnitsInput" class="form-control text-center fw-bold font-monospace bg-light px-1" value="1">
+                                                        <button type="button" class="btn btn-outline-secondary px-2" onclick="adjustPosPackagingUnits(1)">+</button>
+                                                    </div>
+                                                </div>
+                                                <div class="d-flex align-items-center gap-1">
+                                                    <span class="small text-muted">$</span>
+                                                    <input type="number" id="payModalPackagingPriceInput" class="form-control form-control-sm text-end fw-bold font-monospace no-spinners" style="width: 88px;" min="0" step="500" value="{{ (int) round($disposableUnitPrice ?? 2000) }}" oninput="onPosPackagingPriceInput(this.value)">
+                                                </div>
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div class="d-flex justify-content-between align-items-center mb-2 d-none" id="payModalPackagingRow">
-                                        <span class="text-muted small">Desechables (<span id="payModalPackagingUnits">0</span> ud.)</span>
-                                        <span class="fw-semibold text-warning-emphasis font-monospace small" id="payModalPackagingDisplay">+$0</span>
+                                    <div class="d-flex justify-content-between align-items-center mb-2 px-2 py-1 rounded-2 bg-warning-subtle border border-warning-subtle d-none" id="payModalPackagingRow">
+                                        <span class="text-warning-emphasis small fw-semibold"><i class="bi bi-box-seam me-1"></i>Desechables (<span id="payModalPackagingUnits">0</span> ud. · <span id="payModalPackagingModeLabel">Por plato</span>)</span>
+                                        <span class="fw-bold text-warning-emphasis font-monospace small" id="payModalPackagingDisplay">+$0</span>
                                     </div>
 
                                     <div class="mb-2">
@@ -693,7 +787,13 @@
 // ESTADO GLOBAL DE POS REACTIVO
 const ALL_PRODUCTS = @json($products);
 const ALL_ADDITIONS = @json($adiciones);
+const POS_DISPOSABLE_DEFAULT_PRICE = {{ (float)($disposableUnitPrice ?? 2000) }};
+const POS_DISPOSABLE_DEFAULT_MODE = "{{ ($disposableBillingMode ?? 'por_plato') === 'por_domicilio' ? 'general' : 'por_plato' }}";
 let cart = [];
+let posTakeoutEnabled = false;
+let posPackagingMode = POS_DISPOSABLE_DEFAULT_MODE;
+let posPackagingManualUnits = null;
+let posPackagingUnitPrice = POS_DISPOSABLE_DEFAULT_PRICE;
 let selectedCustomer = {
     id: null,
     name: "{{ $defaultCustomer['name'] }}",
@@ -922,30 +1022,35 @@ function openAdditionsModal(dish) {
             grpDiv.dataset.groupId = group.id;
             grpDiv.dataset.groupName = group.nombre;
             grpDiv.dataset.required = group.requerido ? '1' : '0';
+            grpDiv.dataset.replacesGroupId = group.replaces_group_id ? String(group.replaces_group_id) : '';
 
             const reqBadge = group.requerido
                 ? '<span class="badge bg-danger-subtle text-danger ms-1" style="font-size: 0.68rem;">Obligatorio</span>'
                 : '<span class="badge bg-secondary-subtle text-secondary ms-1" style="font-size: 0.68rem;">Opcional</span>';
+            const repBadge = group.replaces_group_id
+                ? `<span class="badge bg-info-subtle text-info border border-info-subtle ms-1" style="font-size: 0.66rem;">Reemplaza ${escapeHtml(group.replaces_group_title || 'base')}</span>`
+                : '';
 
-            let pillsHtml = `<div class="fw-bold small text-dark mb-2">${escapeHtml(group.nombre)} ${reqBadge}</div><div class="d-flex flex-wrap gap-2">`;
+            let pillsHtml = `<div class="fw-bold small text-dark mb-1">${escapeHtml(group.nombre)} ${reqBadge}${repBadge}</div><div class="text-muted mb-2 d-none modal-compat-hint" style="font-size: 0.72rem;"></div><div class="d-flex flex-wrap gap-2">`;
 
-            if (!group.requerido) {
-                const noneId = `opt_${group.id}_none`;
-                pillsHtml += `
-                    <input type="radio" class="btn-check modal-option-radio" name="dish_opt_group_${group.id}" id="${noneId}" value="" checked>
-                    <label class="btn btn-outline-secondary btn-sm rounded-pill px-3" for="${noneId}">Ninguna</label>
-                `;
-            }
+            const noneId = `opt_${group.id}_none`;
+            const noneChecked = !group.requerido ? 'checked' : '';
+            pillsHtml += `
+                <input type="radio" class="btn-check modal-option-radio" name="dish_opt_group_${group.id}" id="${noneId}" value="__NONE__" data-no-deseo="1" data-group-name="${escapeHtml(group.nombre)}" ${noneChecked}>
+                <label class="btn btn-outline-secondary btn-sm rounded-pill px-3" for="${noneId}">No deseo elegir</label>
+            `;
 
             activeOpts.forEach((opt, idx) => {
                 const optId = `opt_${group.id}_${opt.id}`;
                 const extra = parseFloat(opt.precio_extra || 0);
                 const extraTag = extra > 0 ? ` (+$${Number(extra).toLocaleString('es-CO')})` : '';
                 const checked = (group.requerido && activeOpts.length === 1 && idx === 0) ? 'checked' : '';
+                const compatIds = JSON.stringify(opt.compatible_base_option_ids || []);
                 pillsHtml += `
                     <input type="radio" class="btn-check modal-option-radio" name="dish_opt_group_${group.id}" id="${optId}"
                         value="${opt.id}" data-group-name="${escapeHtml(group.nombre)}"
-                        data-option-name="${escapeHtml(opt.nombre)}" data-extra-price="${extra}" ${checked}>
+                        data-option-name="${escapeHtml(opt.nombre)}" data-extra-price="${extra}"
+                        data-compat-ids="${escapeHtml(compatIds)}" ${checked}>
                     <label class="btn btn-outline-success btn-sm rounded-pill px-3 fw-semibold" for="${optId}">
                         ${escapeHtml(opt.nombre)}${extraTag}
                     </label>
@@ -956,6 +1061,13 @@ function openAdditionsModal(dish) {
             grpDiv.innerHTML = pillsHtml;
             optionsSection.appendChild(grpDiv);
         });
+
+        optionsSection.querySelectorAll('.modal-option-radio').forEach(inp => {
+            inp.addEventListener('change', () => {
+                syncPosOptionCompatibility();
+                updatePosModalLiveSubtotal();
+            });
+        });
     } else {
         modalLabel.textContent = 'Adiciones para el Plato';
         optionsSection.classList.add('d-none');
@@ -964,8 +1076,11 @@ function openAdditionsModal(dish) {
     const container = document.getElementById('modalAdditionsList');
     container.innerHTML = '';
 
-    // Filtrar adiciones permitidas para este plato si existen en la relación, o mostrar todas las activas
-    const availableAdditions = (dish.adiciones && dish.adiciones.length > 0) ? dish.adiciones : ALL_ADDITIONS;
+    // Incluir adiciones específicas del plato + adiciones globales ("para todos los platos")
+    const availableAdditions = (ALL_ADDITIONS || []).filter(add => {
+        if (!add.products || add.products.length === 0) return true;
+        return add.products.some(p => Number(p.id) === Number(dish.id));
+    });
 
     if (availableAdditions.length === 0) {
         container.innerHTML = '<div class="text-muted small text-center py-2">No hay adiciones configuradas para este plato.</div>';
@@ -990,8 +1105,88 @@ function openAdditionsModal(dish) {
         });
     }
 
+    syncPosOptionCompatibility();
+    updatePosModalLiveSubtotal();
+
     const modal = new bootstrap.Modal(document.getElementById('additionsModal'));
     modal.show();
+}
+
+function syncPosOptionCompatibility() {
+    const boxes = Array.from(document.querySelectorAll('#modalOptionGroupsSection .modal-option-group-box'));
+    const selectedByGroup = {};
+    boxes.forEach(box => {
+        const chk = box.querySelector('input[type="radio"]:checked');
+        selectedByGroup[String(box.dataset.groupId)] = chk && chk.value && chk.value !== '__NONE__' ? {
+            id: Number(chk.value),
+            name: chk.dataset.optionName || ''
+        } : null;
+    });
+
+    boxes.forEach(box => {
+        const baseGrpId = box.dataset.replacesGroupId;
+        if (!baseGrpId) return;
+        const chosenBase = selectedByGroup[String(baseGrpId)] || null;
+        const hintEl = box.querySelector('.modal-compat-hint');
+        const noneInput = box.querySelector('input[type="radio"][value="__NONE__"]');
+        let hasRestricted = false;
+
+        box.querySelectorAll('.modal-option-radio').forEach(inp => {
+            if (!inp.value || inp.value === '__NONE__') return;
+            let compatIds = [];
+            try { compatIds = JSON.parse(inp.dataset.compatIds || '[]'); } catch (e) { compatIds = []; }
+            const lbl = box.querySelector(`label[for="${inp.id}"]`);
+            if (compatIds.length > 0 && chosenBase) {
+                hasRestricted = true;
+                const allowed = compatIds.includes(chosenBase.id);
+                inp.disabled = !allowed;
+                if (lbl) {
+                    lbl.classList.toggle('opacity-25', !allowed);
+                    lbl.classList.toggle('text-decoration-line-through', !allowed);
+                }
+                if (!allowed && inp.checked) {
+                    inp.checked = false;
+                    if (noneInput) noneInput.checked = true;
+                }
+            } else {
+                inp.disabled = false;
+                if (lbl) lbl.classList.remove('opacity-25', 'text-decoration-line-through');
+            }
+        });
+
+        if (hintEl) {
+            if (hasRestricted && chosenBase) {
+                hintEl.textContent = `Solo puedes agrandar la proteína elegida (${chosenBase.name}).`;
+                hintEl.classList.remove('d-none');
+            } else {
+                hintEl.classList.add('d-none');
+            }
+        }
+    });
+}
+
+function updatePosModalLiveSubtotal() {
+    if (!currentDishSelection) return;
+    const base = parseFloat(currentDishSelection.precio_venta || 0);
+    let optsExtra = 0;
+    document.querySelectorAll('#modalOptionGroupsSection .modal-option-radio:checked').forEach(inp => {
+        if (inp.value && inp.value !== '__NONE__') optsExtra += parseFloat(inp.dataset.extraPrice || 0);
+    });
+    let addsExtra = 0;
+    document.querySelectorAll('.modal-add-qty').forEach(el => {
+        const q = parseInt(el.textContent) || 0;
+        if (q > 0) addsExtra += q * parseFloat(el.dataset.price || 0);
+    });
+    const total = base + optsExtra + addsExtra;
+    const subEl = document.getElementById('modalDishSubtotalLive');
+    const brEl = document.getElementById('modalDishBreakdownLive');
+    if (subEl) subEl.textContent = '$' + total.toLocaleString('es-CO');
+    if (brEl) {
+        const parts = [`Base $${base.toLocaleString('es-CO')}`];
+        if (optsExtra > 0) parts.push(`Agrandado/Opc. +$${optsExtra.toLocaleString('es-CO')}`);
+        if (addsExtra > 0) parts.push(`Adic. +$${addsExtra.toLocaleString('es-CO')}`);
+        brEl.textContent = parts.length > 1 ? parts.join(' · ') : '';
+    }
 }
 
 function adjustModalAddQty(addId, delta) {
@@ -1000,6 +1195,7 @@ function adjustModalAddQty(addId, delta) {
     let qty = parseInt(el.textContent) || 0;
     qty = Math.max(0, qty + delta);
     el.textContent = qty;
+    updatePosModalLiveSubtotal();
 }
 
 function confirmDishWithAdditions() {
@@ -1007,14 +1203,22 @@ function confirmDishWithAdditions() {
 
     // Validar opciones obligatorias
     const selectedOptions = [];
+    const skippedOptions = [];
     let missingGroup = null;
     document.querySelectorAll('#modalOptionGroupsSection .modal-option-group-box').forEach(box => {
         box.classList.remove('border-danger');
         const required = box.dataset.required === '1';
         const checked = box.querySelector('input[type="radio"]:checked');
+        const isSkip = Boolean(checked && checked.value === '__NONE__');
+
         if (required && (!checked || !checked.value)) {
             if (!missingGroup) missingGroup = box.dataset.groupName;
             box.classList.add('border-danger');
+        } else if (isSkip) {
+            if (required && !box.dataset.replacesGroupId) {
+                const grpShort = String(box.dataset.groupName || '').replace(/^elige\s+(?:tu\s+)?/i, '').trim() || box.dataset.groupName;
+                skippedOptions.push(`${grpShort}: No deseo elegir`);
+            }
         } else if (checked && checked.value) {
             selectedOptions.push({
                 option_id: parseInt(checked.value),
@@ -1027,7 +1231,7 @@ function confirmDishWithAdditions() {
 
     if (missingGroup) {
         if (typeof califitNotify === 'function') {
-            califitNotify(`Debes seleccionar una opción en: ${missingGroup}`, 'warning', 'Opción Obligatoria');
+            califitNotify(`Debes seleccionar una opción (o "No deseo elegir") en: ${missingGroup}`, 'warning', 'Opción Obligatoria');
         } else {
             alert(`Debes seleccionar una opción en: ${missingGroup}`);
         }
@@ -1048,7 +1252,7 @@ function confirmDishWithAdditions() {
         }
     });
 
-    addToCart(currentDishSelection, selectedAdds, selectedOptions);
+    addToCart(currentDishSelection, selectedAdds, selectedOptions, skippedOptions);
 
     const modalEl = document.getElementById('additionsModal');
     const modal = bootstrap.Modal.getInstance(modalEl);
@@ -1057,7 +1261,7 @@ function confirmDishWithAdditions() {
 }
 
 // Agregar al carrito
-function addToCart(product, additions = [], options = []) {
+function addToCart(product, additions = [], options = [], skippedOptions = []) {
     // Normalizar adiciones asegurando qty_per_dish
     const normalizedAdds = additions.map(add => {
         const qpd = add.qty_per_dish || add.quantity || 1;
@@ -1077,9 +1281,14 @@ function addToCart(product, additions = [], options = []) {
         extra_price: parseFloat(opt.extra_price || opt.precio_extra || 0)
     }));
 
+    const normalizedSkipped = Array.isArray(skippedOptions) ? skippedOptions.map(s => String(s || '').trim()).filter(Boolean) : [];
+
     // Buscar si ya existe la misma combinación producto + opciones + adiciones por plato
     const additionsKey = JSON.stringify(normalizedAdds.map(a => `${a.addition_id}:${a.qty_per_dish}`).sort());
-    const optionsKey = JSON.stringify(normalizedOpts.map(o => o.option_id).sort((a, b) => a - b));
+    const optionsKey = JSON.stringify({
+        ids: normalizedOpts.map(o => o.option_id).sort((a, b) => a - b),
+        skipped: [...normalizedSkipped].sort()
+    });
     const existing = cart.find(item => item.product_id === product.id && item.additionsKey === additionsKey && (item.optionsKey || '[]') === optionsKey);
 
     if (existing) {
@@ -1105,6 +1314,7 @@ function addToCart(product, additions = [], options = []) {
             additions: finalAdditions,
             additionsKey: additionsKey,
             options: normalizedOpts,
+            skippedOptions: normalizedSkipped,
             optionsKey: optionsKey
         });
     }
@@ -1143,6 +1353,7 @@ function clearCart() {
         icon: 'bi-trash',
         onConfirm: function() {
             cart = [];
+            resetPosTakeoutState();
             renderCart();
             if (typeof califitNotify === 'function') {
                 califitNotify('Comanda vaciada exitosamente.', 'info', 'Comanda Mostrador');
@@ -1168,13 +1379,19 @@ function renderCart() {
 
             let optsHtml = '';
             let extraPerUnit = 0;
-            if (item.options && item.options.length > 0) {
+            const hasOpts = (item.options && item.options.length > 0) || (item.skippedOptions && item.skippedOptions.length > 0);
+            if (hasOpts) {
                 optsHtml = '<div class="d-flex flex-wrap gap-1 my-1">';
-                item.options.forEach(opt => {
+                (item.options || []).forEach(opt => {
                     const extra = parseFloat(opt.extra_price || 0);
                     extraPerUnit += extra;
-                    const extraText = extra > 0 ? ` +$${extra.toLocaleString('es-CO')}` : '';
-                    optsHtml += `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">${escapeHtml(opt.option_name)}${extraText}</span>`;
+                    const labelTxt = extra > 0 && opt.group_name
+                        ? `${opt.group_name}: ${opt.option_name} +$${extra.toLocaleString('es-CO')}`
+                        : (extra > 0 ? `${opt.option_name} +$${extra.toLocaleString('es-CO')}` : opt.option_name);
+                    optsHtml += `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">${escapeHtml(labelTxt)}</span>`;
+                });
+                (item.skippedOptions || []).forEach(skipTxt => {
+                    optsHtml += `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle" style="font-size: 0.7rem;">${escapeHtml(skipTxt)}</span>`;
                 });
                 optsHtml += '</div>';
             }
@@ -1201,7 +1418,7 @@ function renderCart() {
                 <div class="d-flex justify-content-between align-items-start">
                     <div class="flex-grow-1">
                         <div class="fw-bold text-dark small">${escapeHtml(item.nombre || item.name)}</div>
-                        <div class="text-muted small">$${(item.unit_price + extraPerUnit).toLocaleString('es-CO')} c/u</div>
+                        <div class="text-muted small">$${item.unit_price.toLocaleString('es-CO')} c/u</div>
                         ${optsHtml}
                         ${addsHtml}
                     </div>
@@ -1225,23 +1442,68 @@ function renderCart() {
 
 // Cálculo financiero del carrito y sincronización de paneles
 function calculateTotals() {
+    let baseTotal = 0;
+    let optionsExtraTotal = 0;
+    let additionsTotalAll = 0;
     let subtotal = 0;
     let packagingUnits = 0;
     cart.forEach(item => {
         const extraPerUnit = (item.options || []).reduce((acc, o) => acc + parseFloat(o.extra_price || 0), 0);
-        let line = (item.unit_price + extraPerUnit) * item.quantity;
+        const itemBase = (item.unit_price || 0) * item.quantity;
+        const itemOptExtra = extraPerUnit * item.quantity;
+        let itemAdds = 0;
         if (item.additions) {
-            item.additions.forEach(add => line += add.unit_price * add.quantity);
+            item.additions.forEach(add => itemAdds += add.unit_price * add.quantity);
         }
-        subtotal += line;
+        baseTotal += itemBase;
+        optionsExtraTotal += itemOptExtra;
+        additionsTotalAll += itemAdds;
+        subtotal += itemBase + itemOptExtra + itemAdds;
         if (item.requires_disposable_packaging) {
             packagingUnits += Number(item.quantity || 0);
         }
     });
 
-    const takeoutSw = document.getElementById('posTakeoutPackagingSwitch');
-    const isTakeout = Boolean(takeoutSw && takeoutSw.checked);
-    const packagingFee = isTakeout ? Math.round(packagingUnits * 2000) : 0;
+    const isTakeout = Boolean(posTakeoutEnabled);
+    const totalCartUnits = cart.reduce((acc, it) => acc + Number(it.quantity || 0), 0);
+    const autoPackagingUnits = posPackagingMode === 'general'
+        ? (totalCartUnits > 0 ? 1 : 0)
+        : (packagingUnits > 0 ? packagingUnits : (totalCartUnits > 0 ? 1 : 0));
+    const effectivePackagingUnits = isTakeout
+        ? (posPackagingManualUnits !== null ? posPackagingManualUnits : autoPackagingUnits)
+        : 0;
+    const packagingFee = isTakeout ? Math.round(effectivePackagingUnits * posPackagingUnitPrice) : 0;
+    const modeLabelTxt = posPackagingMode === 'general' ? 'General' : 'Por plato';
+
+    // Sincronizar UI Para Llevar en sidebar y modal
+    const sideSw = document.getElementById('posSidebarTakeoutSwitch');
+    const modalSw = document.getElementById('posTakeoutPackagingSwitch');
+    if (sideSw && sideSw.checked !== isTakeout) sideSw.checked = isTakeout;
+    if (modalSw && modalSw.checked !== isTakeout) modalSw.checked = isTakeout;
+
+    const sideCtrl = document.getElementById('posSidebarPackagingControls');
+    const modalCtrl = document.getElementById('payModalPackagingControls');
+    if (sideCtrl) sideCtrl.classList.toggle('d-none', !isTakeout);
+    if (modalCtrl) modalCtrl.classList.toggle('d-none', !isTakeout);
+
+    const activeCls = 'btn btn-xs btn-warning text-dark fw-bold py-0 px-2 rounded-pill';
+    const inactiveCls = 'btn btn-xs btn-outline-secondary py-0 px-2 rounded-pill';
+    const bSidePlato = document.getElementById('btnSidePackModePlato');
+    const bSideGen = document.getElementById('btnSidePackModeGeneral');
+    const bModalPlato = document.getElementById('btnModalPackModePlato');
+    const bModalGen = document.getElementById('btnModalPackModeGeneral');
+    if (bSidePlato) bSidePlato.className = posPackagingMode === 'por_plato' ? activeCls : inactiveCls;
+    if (bSideGen) bSideGen.className = posPackagingMode === 'general' ? activeCls : inactiveCls;
+    if (bModalPlato) bModalPlato.className = posPackagingMode === 'por_plato' ? activeCls : inactiveCls;
+    if (bModalGen) bModalGen.className = posPackagingMode === 'general' ? activeCls : inactiveCls;
+
+    const sideUnitsEl = document.getElementById('posSidebarPackagingUnits');
+    const modalUnitsEl = document.getElementById('payModalPackagingUnitsInput');
+    if (sideUnitsEl) sideUnitsEl.value = String(effectivePackagingUnits);
+    if (modalUnitsEl) modalUnitsEl.value = String(effectivePackagingUnits);
+
+    const sideTotalEl = document.getElementById('posSidebarPackagingTotal');
+    if (sideTotalEl) sideTotalEl.textContent = '+$' + packagingFee.toLocaleString('es-CO');
 
     const sidebarInp = document.getElementById('discountPercent');
     const modalInp = document.getElementById('payModalDiscountPercent');
@@ -1251,6 +1513,34 @@ function calculateTotals() {
 
     const total = Math.max(0, subtotal - discountVal + packagingFee);
 
+    // Actualizar desglose de resumen lateral (ANTES de cobrar)
+    const sumBaseEl = document.getElementById('summaryBaseAmount');
+    if (sumBaseEl) sumBaseEl.textContent = '$' + baseTotal.toLocaleString('es-CO');
+    const sumOptEl = document.getElementById('summaryOptionsAmount');
+    if (sumOptEl) {
+        sumOptEl.textContent = (optionsExtraTotal > 0 ? '+$' : '$') + optionsExtraTotal.toLocaleString('es-CO');
+        sumOptEl.className = 'fw-semibold font-monospace ' + (optionsExtraTotal > 0 ? 'text-success' : 'text-muted');
+    }
+    const sumAddEl = document.getElementById('summaryAdditionsAmount');
+    if (sumAddEl) {
+        sumAddEl.textContent = (additionsTotalAll > 0 ? '+$' : '$') + additionsTotalAll.toLocaleString('es-CO');
+        sumAddEl.className = 'fw-semibold font-monospace ' + (additionsTotalAll > 0 ? 'text-success' : 'text-muted');
+    }
+    const sumPackRow = document.getElementById('summaryPackagingRow');
+    const sumPackUnits = document.getElementById('summaryPackagingUnits');
+    const sumPackModeLbl = document.getElementById('summaryPackagingModeLabel');
+    const sumPackAmt = document.getElementById('summaryPackagingAmount');
+    if (sumPackRow) {
+        if (isTakeout && effectivePackagingUnits > 0) {
+            sumPackRow.classList.remove('d-none');
+            if (sumPackUnits) sumPackUnits.textContent = String(effectivePackagingUnits);
+            if (sumPackModeLbl) sumPackModeLbl.textContent = modeLabelTxt;
+            if (sumPackAmt) sumPackAmt.textContent = '+$' + packagingFee.toLocaleString('es-CO');
+        } else {
+            sumPackRow.classList.add('d-none');
+        }
+    }
+
     // Actualizar elementos del panel lateral
     const sumSub = document.getElementById('summarySubtotal');
     if (sumSub) sumSub.textContent = '$' + subtotal.toLocaleString('es-CO');
@@ -1259,16 +1549,18 @@ function calculateTotals() {
     const sumTot = document.getElementById('summaryTotal');
     if (sumTot) sumTot.textContent = '$' + total.toLocaleString('es-CO');
 
-    // Actualizar elementos del modal de cierre/cobro
+    // Actualizar elementos del modal de cierre/cobro (CUANDO VOY A COBRAR)
     const paySub = document.getElementById('payModalSubtotalDisplay');
     if (paySub) paySub.textContent = '$' + subtotal.toLocaleString('es-CO');
     const payPackRow = document.getElementById('payModalPackagingRow');
     const payPackUnits = document.getElementById('payModalPackagingUnits');
+    const payPackModeLbl = document.getElementById('payModalPackagingModeLabel');
     const payPackDisp = document.getElementById('payModalPackagingDisplay');
     if (payPackRow) {
-        if (isTakeout && packagingFee > 0) {
+        if (isTakeout && effectivePackagingUnits > 0) {
             payPackRow.classList.remove('d-none');
-            if (payPackUnits) payPackUnits.textContent = String(packagingUnits);
+            if (payPackUnits) payPackUnits.textContent = String(effectivePackagingUnits);
+            if (payPackModeLbl) payPackModeLbl.textContent = modeLabelTxt;
             if (payPackDisp) payPackDisp.textContent = '+$' + packagingFee.toLocaleString('es-CO');
         } else {
             payPackRow.classList.add('d-none');
@@ -1279,10 +1571,23 @@ function calculateTotals() {
     const payTot = document.getElementById('payModalTotal');
     if (payTot) payTot.textContent = '$' + total.toLocaleString('es-CO');
 
-    return { subtotal, discountVal, discPct, delivery, isTakeout, packagingUnits, packagingFee, total };
+    renderPayModalItemsSummary(isTakeout, effectivePackagingUnits, packagingFee, modeLabelTxt);
+
+    return { subtotal, discountVal, discPct, delivery, isTakeout, packagingUnits: effectivePackagingUnits, packagingFee, total, modeLabel: modeLabelTxt };
 }
 
-function onTogglePosTakeoutPackaging() {
+function resetPosTakeoutState() {
+    posTakeoutEnabled = false;
+    posPackagingMode = POS_DISPOSABLE_DEFAULT_MODE;
+    posPackagingManualUnits = null;
+    posPackagingUnitPrice = POS_DISPOSABLE_DEFAULT_PRICE;
+    const pSide = document.getElementById('posSidebarPackagingPrice');
+    const pModal = document.getElementById('payModalPackagingPriceInput');
+    if (pSide) pSide.value = String(Math.round(POS_DISPOSABLE_DEFAULT_PRICE));
+    if (pModal) pModal.value = String(Math.round(POS_DISPOSABLE_DEFAULT_PRICE));
+}
+
+function syncPaymentAfterPackagingChange() {
     const { total } = calculateTotals();
     if (paymentLines.length === 1) {
         paymentLines[0].amount = total;
@@ -1290,9 +1595,44 @@ function onTogglePosTakeoutPackaging() {
             paymentLines[0].cash_received = total;
         }
         renderPaymentLines();
-    } else {
+    } else if (paymentLines.length > 1) {
         recalculatePaymentSummary();
     }
+}
+
+function onTogglePosTakeoutPackaging(checkedVal) {
+    posTakeoutEnabled = Boolean(checkedVal);
+    if (!posTakeoutEnabled) {
+        posPackagingManualUnits = null;
+    }
+    syncPaymentAfterPackagingChange();
+}
+
+function setPosPackagingMode(mode) {
+    posPackagingMode = mode === 'general' ? 'general' : 'por_plato';
+    posPackagingManualUnits = mode === 'general' ? 1 : null;
+    syncPaymentAfterPackagingChange();
+}
+
+function adjustPosPackagingUnits(delta) {
+    const currentInfo = calculateTotals();
+    const nextVal = Math.max(0, (currentInfo.packagingUnits || 0) + delta);
+    posPackagingManualUnits = nextVal;
+    if (nextVal === 0 && posTakeoutEnabled) {
+        posTakeoutEnabled = false;
+        posPackagingManualUnits = null;
+    }
+    syncPaymentAfterPackagingChange();
+}
+
+function onPosPackagingPriceInput(rawVal) {
+    const cleaned = Math.max(0, parseFloat(rawVal) || 0);
+    posPackagingUnitPrice = cleaned;
+    const pSide = document.getElementById('posSidebarPackagingPrice');
+    const pModal = document.getElementById('payModalPackagingPriceInput');
+    if (pSide && String(pSide.value) !== String(rawVal)) pSide.value = rawVal;
+    if (pModal && String(pModal.value) !== String(rawVal)) pModal.value = rawVal;
+    syncPaymentAfterPackagingChange();
 }
 
 // Stepper interactivo para ajustar descuento con flechas táctiles (mín 40x40px)
@@ -1629,9 +1969,57 @@ function saveCustomCustomer() {
     selectCustomer(null, name, doc || '222222222222');
 }
 
+function renderPayModalItemsSummary(isTakeout = false, packagingUnits = 0, packagingFee = 0, modeLabelTxt = 'Por plato') {
+    const itemsBox = document.getElementById('payModalItemsSummary');
+    const itemsCountBadge = document.getElementById('payModalItemsCountBadge');
+    if (itemsCountBadge) {
+        itemsCountBadge.textContent = (isTakeout && packagingUnits > 0)
+            ? `${cart.length} ítem(s) + empaque`
+            : `${cart.length} ítem(s)`;
+    }
+    if (!itemsBox) return;
+
+    const itemRows = cart.map((item, idx) => {
+        const qty = parseFloat(item.quantity || 1);
+        const optNames = [
+            ...(item.options || []).map(o => `${o.group_name ? o.group_name + ': ' : ''}${o.option_name}`).filter(Boolean),
+            ...(item.skippedOptions || []).filter(Boolean)
+        ];
+        const addLines = (item.additions || []).map(a => `+ ${a.nombre} (x${parseFloat(a.quantity || 1)})`).filter(Boolean);
+        const unitAdditions = (item.additions || []).reduce((s, a) => s + (parseFloat(a.precio || 0) * parseFloat(a.quantity || 1)), 0);
+        const optExtra = (item.options || []).reduce((s, o) => s + parseFloat(o.extra_price || 0), 0);
+        const lineTotal = Math.round(((parseFloat(item.unit_price || 0) + optExtra) * qty) + (unitAdditions * qty));
+        return `
+            <div class="py-1.5 ${idx < cart.length - 1 || (isTakeout && packagingUnits > 0) ? 'border-bottom' : ''}">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div class="small fw-bold text-dark lh-sm"><span class="text-success font-monospace">${qty}x</span> ${String(item.nombre || 'Producto').replace(/</g, '&lt;')}</div>
+                    <span class="small fw-bold text-dark font-monospace text-nowrap">$${lineTotal.toLocaleString('es-CO')}</span>
+                </div>
+                ${optNames.length ? `<div class="d-flex flex-wrap gap-1 mt-1">${optNames.map(n => `<span class="badge bg-light text-secondary border fw-normal" style="font-size:0.68rem;">${n.replace(/</g, '&lt;')}</span>`).join('')}</div>` : ''}
+                ${addLines.length ? `<div class="mt-0.5 ps-2 text-muted" style="font-size:0.72rem;">${addLines.map(l => `<div>${l.replace(/</g, '&lt;')}</div>`).join('')}</div>` : ''}
+            </div>
+        `;
+    }).join('');
+
+    const packLine = (isTakeout && packagingUnits > 0)
+        ? `
+            <div class="py-1.5 bg-warning-subtle rounded-2 px-2 mt-1">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div class="small fw-bold text-warning-emphasis lh-sm">
+                        <span class="font-monospace">${packagingUnits}x</span> Desechable (Para llevar · ${modeLabelTxt})
+                    </div>
+                    <span class="small fw-bold text-warning-emphasis font-monospace text-nowrap">+$${packagingFee.toLocaleString('es-CO')}</span>
+                </div>
+            </div>
+        `
+        : '';
+
+    itemsBox.innerHTML = itemRows + packLine;
+}
+
 // MODAL DE COBRO Y CIERRE DE VENTA
 function openPaymentModal() {
-    const { total, subtotal, discountVal } = calculateTotals();
+    const { total, subtotal, discountVal, isTakeout, packagingUnits, packagingFee, modeLabel } = calculateTotals();
     if (cart.length === 0 || total <= 0) {
         if (typeof califitNotify === 'function') {
             califitNotify('Debes agregar al menos un plato o producto a la comanda antes de cobrar.', 'warning', 'Comanda Vacía');
@@ -1668,6 +2056,9 @@ function openPaymentModal() {
     const payCustSearch = document.getElementById('payModalCustomerSearch');
     if (payCustSearch) payCustSearch.value = '';
 
+    // Sincronizar detalle de productos y desechable en el modal
+    renderPayModalItemsSummary(isTakeout, packagingUnits, packagingFee, modeLabel);
+
     // Sincronizar resumen en modal
     const paySub = document.getElementById('payModalSubtotalDisplay');
     if (paySub) paySub.textContent = '$' + subtotal.toLocaleString('es-CO');
@@ -1684,11 +2075,8 @@ function openPaymentModal() {
         reference: ''
     }];
 
-    // Resetear estrictamente switch de crédito y modalidad para llevar
-    const takeoutSw = document.getElementById('posTakeoutPackagingSwitch');
-    if (takeoutSw) {
-        takeoutSw.checked = false;
-    }
+    // Resetear switch de crédito manteniendo el estado de Para Llevar elegido en la comanda
+    calculateTotals();
     const creditSw = document.getElementById('posCreditSwitch');
     if (creditSw) {
         creditSw.checked = false;
@@ -1712,160 +2100,71 @@ function renderPaymentLines() {
     const covered = paymentLines.reduce((acc, p) => acc + (parseFloat(p.amount) || 0), 0);
     const diff = total - covered;
 
-    paymentLines.forEach((line, idx) => {
-        const div = document.createElement('div');
-        div.className = 'p-2.5 bg-white rounded-3 border shadow-sm mb-2';
+    container.innerHTML = paymentLines.map((line, idx) => window.CalifitPayUI.buildPaymentCardHtml({
+        line: line,
+        idx: idx,
+        lines: paymentLines,
+        targetTotal: total,
+        remaining: diff,
+        canRemove: paymentLines.length > 1,
+        amountInputClass: 'pos-pay-amount-input',
+        cashInputClass: 'pos-pay-cash-input',
+        onMethodChange: 'updatePaymentMethod',
+        onAmountInput: 'updatePaymentAmount',
+        onCashInput: 'updatePaymentCashReceived',
+        onRemove: 'removePaymentLine',
+        onAssignRemaining: 'assignRemainingToPaymentLine',
+        onExactCash: 'setPosRowExactCash'
+    })).join('');
 
-        let thirdFieldHtml = '';
-        if (line.method === 'cash') {
-            thirdFieldHtml = `
-                <label class="form-label d-block text-muted mb-1 text-truncate" style="font-size: 0.7rem; font-weight: 600;" title="Dinero en efectivo entregado por el cliente">
-                    CLIENTE ENTREGA
-                </label>
-                <div class="input-group">
-                    <span class="input-group-text bg-light text-muted fw-semibold">$</span>
-                    <input type="number" class="form-control text-end fw-bold text-dark font-monospace no-spinners" 
-                           style="min-width: 90px;"
-                           placeholder="Entregado" 
-                           value="${line.cash_received !== null && line.cash_received !== undefined ? line.cash_received : ''}" 
-                           oninput="updatePaymentCashReceived(${idx}, this.value)" 
-                           title="Dinero entregado por el cliente (para calcular vuelto)">
-                </div>
-            `;
-        } else if (line.method === 'card') {
-            thirdFieldHtml = `
-                <label class="form-label d-block text-muted mb-1 text-truncate" style="font-size: 0.7rem; font-weight: 600;" title="N° de Aprobación o Voucher del datáfono">
-                    N° VOUCHER / APROB.
-                </label>
-                <input type="text" class="form-control form-control-sm" 
-                       placeholder="Ej. Aprob. 4589" 
-                       value="${line.reference || ''}" 
-                       oninput="updatePaymentRef(${idx}, this.value)" 
-                       title="Número de comprobante o aprobación del datáfono">
-            `;
-        } else if (line.method === 'transfer') {
-            thirdFieldHtml = `
-                <label class="form-label d-block text-muted mb-1 text-truncate" style="font-size: 0.7rem; font-weight: 600;" title="N° de Comprobante / Transacción Nequi o Bancolombia">
-                    N° COMPROBANTE
-                </label>
-                <input type="text" class="form-control form-control-sm" 
-                       placeholder="Ej. Nequi #9021" 
-                       value="${line.reference || ''}" 
-                       oninput="updatePaymentRef(${idx}, this.value)" 
-                       title="Número de comprobante o referencia de transferencia">
-            `;
-        } else {
-            thirdFieldHtml = `
-                <label class="form-label d-block text-muted mb-1 text-truncate" style="font-size: 0.7rem; font-weight: 600;" title="N° de Soporte o Detalle del pago">
-                    N° SOPORTE / DETALLE
-                </label>
-                <input type="text" class="form-control form-control-sm" 
-                       placeholder="Ej. Bono / Vale #12" 
-                       value="${line.reference || ''}" 
-                       oninput="updatePaymentRef(${idx}, this.value)" 
-                       title="Detalle o soporte del pago">
-            `;
-        }
-
-        div.innerHTML = `
-            <div class="row g-2 align-items-end">
-                <div class="col-12 col-sm-4">
-                    <label class="form-label d-block text-muted mb-1" style="font-size: 0.7rem; font-weight: 600;">MÉTODO DE PAGO</label>
-                    <select class="form-select fw-semibold" onchange="updatePaymentMethod(${idx}, this.value)">
-                        <option value="cash" ${line.method === 'cash' ? 'selected' : ''}>💵 Efectivo</option>
-                        <option value="transfer" ${line.method === 'transfer' ? 'selected' : ''}>📲 Transferencia / Nequi</option>
-                        <option value="card" ${line.method === 'card' ? 'selected' : ''}>💳 Tarjeta / Datáfono</option>
-                        <option value="other" ${line.method === 'other' ? 'selected' : ''}>📄 Otro Medio</option>
-                    </select>
-                </div>
-                <div class="col-6 col-sm-4">
-                    <label class="form-label d-block text-muted mb-1" style="font-size: 0.7rem; font-weight: 600;">MONTO A COBRAR</label>
-                    <div class="input-group">
-                        <span class="input-group-text bg-light fw-bold text-success">$</span>
-                        <input type="number" class="form-control text-end fw-bold text-dark font-monospace no-spinners pos-pay-amount-input" 
-                               style="min-width: 90px;"
-                               data-idx="${idx}"
-                               value="${line.amount}" step="0.01" min="0" placeholder="0" 
-                               oninput="updatePaymentAmount(${idx}, this.value)" 
-                               title="Monto a cobrar con este método">
-                    </div>
-                </div>
-                <div class="col-6 col-sm-4">
-                    <div class="d-flex justify-content-between align-items-center mb-1 gap-1">
-                        <span class="flex-grow-1"></span>
-                        ${paymentLines.length > 1 ? `
-                            <button type="button" class="btn btn-outline-danger btn-sm p-0 rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 24px; height: 24px;" onclick="removePaymentLine(${idx})" title="Eliminar método">
-                                <i class="bi bi-trash" style="font-size: 0.75rem;"></i>
-                            </button>
-                        ` : ''}
-                    </div>
-                    ${thirdFieldHtml}
-                </div>
-            </div>
-            ${diff > 0.01 && line.amount < total ? `
-                <div class="mt-1 pt-1 border-top border-light d-flex justify-content-end">
-                    <button type="button" class="btn btn-link btn-xs p-0 text-success text-decoration-none fw-semibold" style="font-size: 0.72rem;" onclick="assignRemainingToPaymentLine(${idx})">
-                        <i class="bi bi-magic me-1"></i> Asignar restante ($${diff.toLocaleString('es-CO')}) a este método
-                    </button>
-                </div>
-            ` : ''}
-        `;
-        container.appendChild(div);
-    });
-
-    document.getElementById('btnAddPaymentLine').disabled = paymentLines.length >= 5;
+    const addBtn = document.getElementById('btnAddPaymentLine');
+    if (addBtn) {
+        addBtn.disabled = !window.CalifitPayUI.pickNextAvailableMethod(paymentLines);
+    }
     recalculatePaymentSummary();
 }
 
-function addPaymentLine() {
-    if (paymentLines.length >= 5) return;
+function splitPosPaymentHalf() {
     const { total } = calculateTotals();
-    const covered = paymentLines.reduce((acc, p) => acc + (parseFloat(p.amount) || 0), 0);
-    const remaining = Math.max(0, total - covered);
-    const hasCash = paymentLines.some(p => p.method === 'cash');
-    const newMethod = hasCash ? 'transfer' : 'cash';
+    if (total <= 0) return;
+    const h1 = Math.round(total / 2);
+    const h2 = total - h1;
+    const m1 = paymentLines[0]?.method || 'cash';
+    const m2 = (paymentLines[1]?.method && paymentLines[1].method !== m1)
+        ? paymentLines[1].method
+        : (window.CalifitPayUI.pickNextAvailableMethod([{ method: m1 }]) || 'transfer');
+    paymentLines = [
+        { method: m1, amount: h1, cash_received: m1 === 'cash' ? h1 : null, reference: '', _baseCashTarget: h1 },
+        { method: m2, amount: h2, cash_received: m2 === 'cash' ? h2 : null, reference: '', _baseCashTarget: h2 }
+    ];
+    renderPaymentLines();
+}
 
-    if (remaining > 0.01) {
-        // Hay saldo restante por cubrir: asignar automáticamente
-        paymentLines.push({
-            method: newMethod,
-            amount: remaining,
-            cash_received: newMethod === 'cash' ? remaining : null,
-            reference: ''
-        });
+function setPosRowExactCash(idx) {
+    if (!paymentLines[idx] || paymentLines[idx].method !== 'cash') return;
+    const { total } = calculateTotals();
+    if (paymentLines.length === 1) {
+        paymentLines[idx].amount = total;
+        paymentLines[idx].cash_received = total;
     } else {
-        // Si el total ya estaba cubierto al 100% y había 1 sola línea previa, dividir 50/50 automáticamente
-        if (paymentLines.length === 1) {
-            const half1 = Math.round(total / 2);
-            const half2 = total - half1;
-            paymentLines[0].amount = half1;
-            if (paymentLines[0].method === 'cash') {
-                paymentLines[0].cash_received = half1;
-            }
-            paymentLines.push({
-                method: newMethod,
-                amount: half2,
-                cash_received: newMethod === 'cash' ? half2 : null,
-                reference: ''
-            });
-        } else {
-            paymentLines.push({
-                method: newMethod,
-                amount: 0,
-                cash_received: newMethod === 'cash' ? 0 : null,
-                reference: ''
-            });
-        }
+        paymentLines[idx].cash_received = parseFloat(paymentLines[idx].amount) || 0;
     }
     renderPaymentLines();
+}
+
+function addPaymentLine() {
+    const { total } = calculateTotals();
+    if (window.CalifitPayUI.pushSmartLine(paymentLines, total)) {
+        renderPaymentLines();
+    }
 }
 
 function removePaymentLine(idx) {
     paymentLines.splice(idx, 1);
     const { total } = calculateTotals();
-    // Si queda 1 sola línea, cubrir el total completo automáticamente
     if (paymentLines.length === 1) {
         paymentLines[0].amount = total;
+        paymentLines[0]._baseCashTarget = total;
         if (paymentLines[0].method === 'cash') {
             paymentLines[0].cash_received = total;
         }
@@ -1874,61 +2173,25 @@ function removePaymentLine(idx) {
 }
 
 function updatePaymentMethod(idx, method) {
-    if (method === 'cash' && paymentLines.filter((p, i) => i !== idx && p.method === 'cash').length > 0) {
-        califitNotify('Solo se permite una sola línea de pago en efectivo.', 'warning', 'Método de Pago');
-        renderPaymentLines();
-        return;
-    }
-    paymentLines[idx].method = method;
-    paymentLines[idx].cash_received = method === 'cash' ? paymentLines[idx].amount : null;
+    window.CalifitPayUI.changeLineMethod(paymentLines, idx, method);
     renderPaymentLines();
 }
 
 function updatePaymentAmount(idx, val) {
     const { total } = calculateTotals();
-    const newAmt = parseFloat(window.unformatCOP ? window.unformatCOP(val) : val) || 0;
-    paymentLines[idx].amount = newAmt;
-
-    if (paymentLines[idx].method === 'cash') {
-        if (!paymentLines[idx].cash_received || paymentLines[idx].cash_received < newAmt) {
-            paymentLines[idx].cash_received = newAmt;
-        }
-    }
-
-    // Si hay exactamente 2 métodos, balancear automáticamente el restante en la otra línea
-    if (paymentLines.length === 2) {
-        const otherIdx = idx === 0 ? 1 : 0;
-        const otherRemaining = Math.max(0, total - newAmt);
-        paymentLines[otherIdx].amount = otherRemaining;
-        if (paymentLines[otherIdx].method === 'cash') {
-            paymentLines[otherIdx].cash_received = otherRemaining;
-        }
-
-        // Actualizar visualmente el input de la otra línea en el DOM para no perder el foco
-        const inputs = document.querySelectorAll('.pos-pay-amount-input');
-        inputs.forEach(inp => {
-            if (parseInt(inp.dataset.idx) === otherIdx) {
-                inp.value = otherRemaining;
-            }
-        });
-    }
-
+    window.CalifitPayUI.applyAmountChange(paymentLines, idx, val, total, '.pos-pay-amount-input', '.pos-pay-cash-input');
     recalculatePaymentSummary();
 }
 
 function assignRemainingToPaymentLine(idx) {
     const { total } = calculateTotals();
-    const otherCovered = paymentLines.reduce((acc, p, i) => i !== idx ? acc + (parseFloat(p.amount) || 0) : acc, 0);
-    const needed = Math.max(0, total - otherCovered);
-    paymentLines[idx].amount = needed;
-    if (paymentLines[idx].method === 'cash') {
-        paymentLines[idx].cash_received = needed;
-    }
+    window.CalifitPayUI.applyRemainingToLine(paymentLines, idx, total);
     renderPaymentLines();
 }
 
 function updatePaymentCashReceived(idx, val) {
-    paymentLines[idx].cash_received = parseFloat(window.unformatCOP ? window.unformatCOP(val) : val) || 0;
+    const { total } = calculateTotals();
+    window.CalifitPayUI.applyCashDeliveredChange(paymentLines, idx, val, total, '.pos-pay-amount-input');
     recalculatePaymentSummary();
 }
 
@@ -1937,15 +2200,10 @@ function updatePaymentRef(idx, val) {
 }
 
 function setCashQuick(amountOrExact) {
-    const cashLine = paymentLines.find(p => p.method === 'cash');
-    if (!cashLine) return;
-
-    if (amountOrExact === 'exact') {
-        cashLine.cash_received = cashLine.amount;
-    } else {
-        cashLine.cash_received = parseFloat(amountOrExact);
+    const { total } = calculateTotals();
+    if (window.CalifitPayUI.applyCashQuick(paymentLines, amountOrExact, total, '.pos-pay-amount-input')) {
+        renderPaymentLines();
     }
-    renderPaymentLines();
 }
 
 function recalculatePaymentSummary() {
@@ -1976,7 +2234,8 @@ function recalculatePaymentSummary() {
         if (cashLine) {
             const received = parseFloat(cashLine.cash_received) || 0;
             const toPay = parseFloat(cashLine.amount) || 0;
-            const change = received - toPay;
+            const missingSingle = paymentLines.length === 1 && diff > 0.01 ? diff : 0;
+            const change = missingSingle > 0 ? -missingSingle : (received - toPay);
 
             if (change >= 0) {
                 changeDetails.innerHTML = `
@@ -1986,9 +2245,11 @@ function recalculatePaymentSummary() {
                 changeBox.style.backgroundColor = '#ecfdf5';
                 changeBox.style.borderColor = '#a7f3d0';
             } else {
+                const btnHtml = (received > 0) ? window.CalifitPayUI.buildInsufficientCashBtnHtml(paymentLines, Math.abs(change), 'addPaymentLine()') : '';
                 changeDetails.innerHTML = `
-                    <div class="small fw-bold text-danger mb-1 text-uppercase"><i class="bi bi-exclamation-triangle me-1"></i>Efectivo Insuficiente</div>
+                    <div class="small fw-bold text-danger mb-1 text-uppercase"><i class="bi bi-exclamation-triangle me-1"></i>Saldo Faltante</div>
                     <h4 class="fw-black mb-0 text-danger">Faltan $${Math.abs(change).toLocaleString('es-CO')}</h4>
+                    ${btnHtml}
                 `;
                 changeBox.style.backgroundColor = '#fef2f2';
                 changeBox.style.borderColor = '#fca5a5';
@@ -2031,7 +2292,7 @@ function togglePosCreditMode(isCredit) {
 // ENVIAR VENTA ASÍNCRONA AL BACKEND
 async function submitSale(shouldPrintReceipt = true) {
     const isCredit = document.getElementById('posCreditSwitch').checked;
-    const { total, discPct, delivery, isTakeout, packagingFee } = calculateTotals();
+    const { total, discPct, delivery, isTakeout, packagingUnits, packagingFee } = calculateTotals();
 
     if (isCredit) {
         if (!selectedCustomer.id || selectedCustomer.document === '222222222222') {
@@ -2075,7 +2336,11 @@ async function submitSale(shouldPrintReceipt = true) {
     });
 
     const notesEl = document.getElementById('posSaleNotes');
-    const notesVal = notesEl ? notesEl.value.trim() : null;
+    const typedNotes = notesEl ? notesEl.value.trim() : '';
+    const skippedSummaryParts = cart
+        .filter(it => Array.isArray(it.skippedOptions) && it.skippedOptions.length > 0)
+        .map(it => `${it.nombre}: ${it.skippedOptions.join(', ')}`);
+    const notesVal = [typedNotes, skippedSummaryParts.join(' | ')].filter(Boolean).join(' | ');
     const printFlag = Boolean(shouldPrintReceipt);
 
     const payload = {
@@ -2086,18 +2351,14 @@ async function submitSale(shouldPrintReceipt = true) {
         discount_percentage: discPct,
         delivery_fee: delivery,
         packaging_fee: packagingFee,
+        disposable_quantity: isTakeout ? packagingUnits : 0,
         notes: notesVal || null,
         print_receipt: printFlag,
         skip_print: !printFlag,
         items: itemsPayload,
         is_credit: isCredit,
         credit_due_date: isCredit ? document.getElementById('posCreditDueDate').value : null,
-        payments: isCredit ? [] : paymentLines.map(p => ({
-            method: p.method,
-            amount: p.amount,
-            reference: p.reference || null,
-            cash_received: p.method === 'cash' ? p.cash_received : null
-        }))
+        payments: isCredit ? [] : paymentLines.map(p => window.CalifitPayUI.mapLineForBackend(p))
     };
 
     const btnPrint = document.getElementById('btnSubmitSalePrint');
@@ -2134,6 +2395,7 @@ async function submitSale(shouldPrintReceipt = true) {
 
             // Resetear comanda y campos del formulario
             cart = [];
+            resetPosTakeoutState();
             renderCart();
             document.getElementById('discountPercent').value = 0;
             const payDiscEl = document.getElementById('payModalDiscountPercent');

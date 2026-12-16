@@ -14,20 +14,16 @@
 
 <div class="container-fluid py-3 px-3 px-md-4">
     {{-- CABECERA DEL MÓDULO --}}
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-        <div class="d-flex align-items-center gap-3">
-            <div class="rounded-3 d-flex align-items-center justify-content-center shadow-sm" style="width: 48px; height: 48px; background-color: #ECFDF5; border: 1px solid #A7F3D0;">
-                <i class="bi bi-receipt-cutoff fs-4" style="color: #10B981;"></i>
-            </div>
-            <div>
-                <h1 class="h3 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">Comandas</h1>
-                <p class="text-muted small mb-0">Listado y seguimiento de pedidos de salón, cocina y despachos.</p>
-            </div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div>
+            <h1 class="califit-page-title">
+                <i class="bi bi-receipt-cutoff text-success"></i> Comandas
+            </h1>
+            <p class="califit-page-subtitle">Listado y seguimiento de pedidos de salón, cocina y despachos.</p>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            <a href="{{ route('restaurant.tables.index') }}" class="btn btn-outline-success d-inline-flex align-items-center gap-2 fw-semibold px-3 py-2 rounded-pill shadow-sm" style="border-color: #10B981; color: #059669; min-height: 42px;">
-                <i class="bi bi-grid-3x3-gap fs-5"></i>
-                <span>Mapa de Mesas</span>
+        <div class="califit-header-actions">
+            <a href="{{ route('restaurant.tables.index') }}" class="btn btn-outline-success btn-sm rounded-pill px-3 shadow-sm">
+                <i class="bi bi-grid-3x3-gap"></i> Mapa de Mesas
             </a>
         </div>
     </div>
@@ -54,9 +50,9 @@
                     <label class="form-label small fw-bold text-muted mb-1 text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">Canal</label>
                     <select name="channel" class="form-select form-select-sm">
                         <option value="">Todos los canales</option>
-                        <option value="table" {{ request('channel') === 'table' ? 'selected' : '' }}>🍽️ Salón / Mesa</option>
-                        <option value="delivery" {{ request('channel') === 'delivery' ? 'selected' : '' }}>🛵 Domicilio</option>
-                        <option value="takeout" {{ request('channel') === 'takeout' ? 'selected' : '' }}>🛍️ Para Llevar</option>
+                        <option value="table" {{ request('channel') === 'table' ? 'selected' : '' }}>Salón / Mesa</option>
+                        <option value="delivery" {{ request('channel') === 'delivery' ? 'selected' : '' }}>Domicilio</option>
+                        <option value="takeout" {{ request('channel') === 'takeout' ? 'selected' : '' }}>Para Llevar</option>
                     </select>
                 </div>
 
@@ -64,10 +60,10 @@
                     <label class="form-label small fw-bold text-muted mb-1 text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">Estado</label>
                     <select name="status" class="form-select form-select-sm">
                         <option value="">Todos los estados</option>
-                        <option value="open" {{ request('status') === 'open' ? 'selected' : '' }}>🟡 En Cocina</option>
-                        <option value="billed" {{ request('status') === 'billed' ? 'selected' : '' }}>🟡 En Cobro / Pre-cuenta</option>
-                        <option value="closed" {{ request('status') === 'closed' ? 'selected' : '' }}>🟢 Cerrada / Pagada</option>
-                        <option value="cancelled" {{ request('status') === 'cancelled' ? 'selected' : '' }}>🔴 Anulada (Auditoría)</option>
+                        <option value="open" {{ request('status') === 'open' ? 'selected' : '' }}>En Cocina</option>
+                        <option value="billed" {{ request('status') === 'billed' ? 'selected' : '' }}>En Cobro / Pre-cuenta</option>
+                        <option value="closed" {{ request('status') === 'closed' ? 'selected' : '' }}>Cerrada / Pagada</option>
+                        <option value="cancelled" {{ request('status') === 'cancelled' ? 'selected' : '' }}>Anulada (Auditoría)</option>
                     </select>
                 </div>
 
@@ -90,6 +86,7 @@
         </div>
     </div>
 
+    <div id="ordersLiveRegion">
     {{-- SELECTOR DE PESTAÑAS TIPO PÍLDORA ANCHA (SEGMENTED CONTROL) --}}
     <div class="d-flex justify-content-start mb-3">
         <div class="p-1.5 rounded-pill bg-light border shadow-sm d-inline-flex gap-1" role="tablist">
@@ -425,6 +422,7 @@
             </div>
         </div>
     </div>
+    </div>
 </div>
 
 @push('scripts')
@@ -494,6 +492,22 @@ function switchOrdersTab(tab) {
         window.history.replaceState({}, '', url);
     } catch (e) {}
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof window.califitStartLiveSectionRefresh === 'function') {
+        window.califitStartLiveSectionRefresh('ordersLiveRegion', {
+            intervalMs: 4000,
+            beforeSwap: function() {
+                return document.getElementById('activeTabInput')?.value || 'today';
+            },
+            afterSwap: function(_region, tab) {
+                if (tab && typeof window.switchOrdersTab === 'function') {
+                    window.switchOrdersTab(tab);
+                }
+            }
+        });
+    }
+});
 </script>
 @endpush
 @endsection

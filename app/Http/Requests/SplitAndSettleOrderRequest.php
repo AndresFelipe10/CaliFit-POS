@@ -101,10 +101,10 @@ class SplitAndSettleOrderRequest extends FormRequest
             'customer_name' => ['nullable', 'string', 'max:150'],
             'customer_document' => ['nullable', 'string', 'max:30'],
             'discount_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'discount' => ['nullable', 'numeric', 'min:0'],
-            'service_fee' => ['nullable', 'numeric', 'min:0'],
-            'tax_inc' => ['nullable', 'numeric', 'min:0'],
-            'tip' => ['nullable', 'numeric', 'min:0'],
+            'discount' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'service_fee' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'tax_inc' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'tip' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'notes' => ['nullable', 'string', 'max:255'],
             'print_receipt' => ['nullable', 'boolean'],
             'skip_print' => ['nullable', 'boolean'],
@@ -115,9 +115,9 @@ class SplitAndSettleOrderRequest extends FormRequest
         } else {
             $rules['payments'] = ['required', 'array', 'min:1', 'max:5'];
             $rules['payments.*.method'] = ['required', 'in:cash,card,transfer,other'];
-            $rules['payments.*.amount'] = ['required', 'numeric', 'min:0.01'];
+            $rules['payments.*.amount'] = ['required', 'numeric', 'min:0.01', 'max:9999999999.99'];
             $rules['payments.*.reference'] = ['nullable', 'string', 'max:60'];
-            $rules['payments.*.cash_received'] = ['nullable', 'numeric', 'min:0'];
+            $rules['payments.*.cash_received'] = ['nullable', 'numeric', 'min:0', 'max:9999999999.99'];
         }
 
         return $rules;

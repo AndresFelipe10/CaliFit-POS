@@ -25,6 +25,31 @@ class StoreCreditPaymentRequest extends FormRequest
         if ($this->has('cash_received')) {
             $merge['cash_received'] = $this->normalizeCurrency($this->input('cash_received'));
         }
+        if (is_array($this->input('payments')) && count($this->input('payments')) > 0) {
+            $normPayments = [];
+            $sum = 0.0;
+            foreach ($this->input('payments') as $line) {
+                $amt = $this->normalizeCurrency($line['amount'] ?? 0);
+                $recv = isset($line['cash_received']) && $line['cash_received'] !== '' && $line['cash_received'] !== null
+                    ? $this->normalizeCurrency($line['cash_received'])
+                    : null;
+                $sum += (float) $amt;
+                $normPayments[] = [
+                    'method' => $line['method'] ?? 'cash',
+                    'amount' => $amt,
+                    'cash_received' => $recv,
+                    'reference' => $line['reference'] ?? null,
+                ];
+            }
+            $merge['payments'] = $normPayments;
+            if (! isset($merge['amount']) || (float) $merge['amount'] <= 0) {
+                $merge['amount'] = round($sum, 2);
+            }
+            if (! $this->filled('method')) {
+                $firstM = strtolower((string) ($normPayments[0]['method'] ?? 'cash'));
+                $merge['method'] = in_array($firstM, ['nequi', 'daviplata'], true) ? 'transfer' : $firstM;
+            }
+        }
         if (! empty($merge)) {
             $this->merge($merge);
         }
@@ -34,11 +59,16 @@ class StoreCreditPaymentRequest extends FormRequest
     {
         return [
             'sale_id' => ['nullable', 'exists:sales,id'],
-            'amount' => ['required', 'numeric', 'min:0.01'],
-            'method' => ['required', 'in:cash,card,transfer,other'],
-            'cash_received' => ['nullable', 'numeric', 'min:0'],
-            'reference' => ['nullable', 'string', 'max:60'],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
+            'method' => ['required', 'in:cash,card,transfer,nequi,daviplata,other'],
+            'cash_received' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'reference' => ['nullable', 'string', 'max:80'],
             'notes' => ['nullable', 'string', 'max:255'],
+            'payments' => ['nullable', 'array', 'min:1', 'max:5'],
+            'payments.*.method' => ['required_with:payments', 'in:cash,card,transfer,nequi,daviplata,other'],
+            'payments.*.amount' => ['required_with:payments', 'numeric', 'min:0.01', 'max:9999999999.99'],
+            'payments.*.cash_received' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'payments.*.reference' => ['nullable', 'string', 'max:80'],
         ];
     }
 

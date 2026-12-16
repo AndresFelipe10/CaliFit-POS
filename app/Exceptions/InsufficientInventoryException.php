@@ -19,8 +19,8 @@ class InsufficientInventoryException extends InsufficientStockException
         $formattedMissing = $this->formatNumber($missing);
 
         if (empty($message)) {
-            $message = "Inventario insuficiente para el ingrediente/producto '{$productName}'. "
-                . "Stock actual: {$formattedAvail} {$unit}, Requerido: {$formattedReq} {$unit} (Faltante: {$formattedMissing} {$unit}).";
+            $message = "No disponible: falta stock de {$productName} (Inventario insuficiente — "
+                . "Stock actual: {$formattedAvail} {$unit}, Requerido: {$formattedReq} {$unit}, Faltante: {$formattedMissing} {$unit}).";
         }
 
         parent::__construct($message, $availableStock, $requiredQuantity, $code, $previous);

@@ -480,4 +480,88 @@ class CustomerCreditManagementTest extends TestCase
         $response->assertSee('50.000');
         $response->assertSee($this->clienteValido->name);
     }
+
+    /**
+     * Test 8: Permite liquidar cartera (individual y múltiple) usando pagos mixtos (Efectivo + Nequi/Daviplata).
+     */
+    public function test_credit_pay_and_bulk_pay_support_mixed_payment_methods(): void
+    {
+        $this->actingAs($this->cajero);
+
+        // Crear 2 facturas fiadas de $25.000 c/u ($50.000 total)
+        $res1 = $this->postJson(route('pos.store'), [
+            'customer_id' => $this->clienteValido->id,
+            'customer_name' => $this->clienteValido->name,
+            'customer_document' => $this->clienteValido->document,
+            'is_credit' => true,
+            'items' => [['product_id' => $this->platoFit->id, 'quantity' => 1]],
+            'payments' => [],
+        ])->assertStatus(201);
+        $saleId1 = $res1->json('sale_id');
+
+        $res2 = $this->postJson(route('pos.store'), [
+            'customer_id' => $this->clienteValido->id,
+            'customer_name' => $this->clienteValido->name,
+            'customer_document' => $this->clienteValido->document,
+            'is_credit' => true,
+            'items' => [['product_id' => $this->platoFit->id, 'quantity' => 1]],
+            'payments' => [],
+        ])->assertStatus(201);
+        $saleId2 = $res2->json('sale_id');
+
+        // 1. Cobro mixto individual sobre Factura 1 ($12.500 Efectivo con $20.000 + $12.500 Nequi)
+        $paySingle = $this->post(route('credit.pay'), [
+            'sale_id' => $saleId1,
+            'amount' => '25.000',
+            'payments' => [
+                ['method' => 'cash', 'amount' => '12.500', 'cash_received' => '20.000'],
+                ['method' => 'nequi', 'amount' => '12.500', 'reference' => '9021'],
+            ],
+        ]);
+        $paySingle->assertRedirect();
+        $paySingle->assertSessionHasNoErrors();
+
+        $sale1 = Sale::findOrFail($saleId1);
+        $this->assertEquals('paid', $sale1->credit_status);
+        $this->assertCount(2, $sale1->creditPayments);
+        $this->assertDatabaseHas('customer_credit_payments', [
+            'sale_id' => $saleId1,
+            'method' => 'cash',
+            'amount' => 12500.00,
+            'cash_received' => 20000.00,
+            'change_given' => 7500.00,
+        ]);
+        $this->assertDatabaseHas('customer_credit_payments', [
+            'sale_id' => $saleId1,
+            'method' => 'transfer',
+            'amount' => 12500.00,
+            'reference' => 'Nequi: 9021',
+        ]);
+
+        // 2. Cobro mixto múltiple sobre Factura 2 ($10.000 Efectivo + $15.000 Daviplata)
+        $payBulk = $this->post(route('credit.bulk-pay'), [
+            'sale_ids' => [$saleId2],
+            'amount' => '25.000',
+            'payments' => [
+                ['method' => 'cash', 'amount' => '10.000', 'cash_received' => '10.000'],
+                ['method' => 'daviplata', 'amount' => '15.000', 'reference' => '8812'],
+            ],
+        ]);
+        $payBulk->assertRedirect();
+        $payBulk->assertSessionHasNoErrors();
+
+        $sale2 = Sale::findOrFail($saleId2);
+        $this->assertEquals('paid', $sale2->credit_status);
+        $this->assertDatabaseHas('customer_credit_payments', [
+            'sale_id' => $saleId2,
+            'method' => 'cash',
+            'amount' => 10000.00,
+        ]);
+        $this->assertDatabaseHas('customer_credit_payments', [
+            'sale_id' => $saleId2,
+            'method' => 'transfer',
+            'amount' => 15000.00,
+            'reference' => 'Daviplata: 8812',
+        ]);
+    }
 }

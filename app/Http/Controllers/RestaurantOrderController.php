@@ -17,8 +17,10 @@ use App\Models\RestaurantOrderItem;
 use App\Models\RestaurantOrderItemAddition;
 use App\Models\RestaurantTable;
 use App\Services\Inventory\InventoryService;
+use App\Services\Kitchen\RecipeService;
 use App\Services\Restaurant\RestaurantOrderService;
 use App\Services\Sales\SaleService;
+use App\Traits\NormalizesCurrencyInputs;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,6 +29,7 @@ use Illuminate\View\View;
 
 class RestaurantOrderController extends Controller
 {
+    use NormalizesCurrencyInputs;
     public function __construct(
         protected SaleService $saleService,
         protected InventoryService $inventoryService,
@@ -156,6 +159,7 @@ class RestaurantOrderController extends Controller
             }
 
             if (! empty($rawItems) && is_array($rawItems)) {
+                $this->validateOrderItemsStock($rawItems);
                 foreach ($rawItems as $itemData) {
                     if (empty($itemData['product_id'])) {
                         continue;
@@ -221,6 +225,11 @@ class RestaurantOrderController extends Controller
 
             return $order;
         });
+        } catch (\App\Exceptions\InsufficientInventoryException $e) {
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            }
+            return back()->with('error', $e->getMessage());
         } catch (\DomainException $e) {
             if ($request->wantsJson() || $request->ajax()) {
                 return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
@@ -269,7 +278,7 @@ class RestaurantOrderController extends Controller
         ]);
         $batches = $order->items->groupBy('batch_number');
 
-        $products = Product::sellable()
+        $products = Product::visibleInTables()
             ->with([
                 'category:id,name',
                 'adiciones' => function ($q) {
@@ -278,9 +287,12 @@ class RestaurantOrderController extends Controller
                 'optionGroups.options' => function ($q) {
                     $q->where('activo', true);
                 },
+                'optionGroups.options.ingredients.ingrediente:id,nombre',
             ])
             ->orderBy('nombre')
             ->get();
+
+        app(RecipeService::class)->annotateProductOptionsCompatibility($products);
 
         $platos = $products->filter(fn ($p) => $p->usesRecipe())->values();
         $suplementos = $products->filter(fn ($p) => $p->isSupplement())->values();
@@ -334,6 +346,11 @@ class RestaurantOrderController extends Controller
             ->orderBy('name')
             ->get();
 
+        $disposableProduct = Product::findActiveDisposablePackagingProduct();
+        $disposableUnitPrice = ($disposableProduct && (float) $disposableProduct->precio_venta > 0)
+            ? (float) $disposableProduct->precio_venta
+            : 2000.0;
+
         return view('restaurant.orders.show', compact(
             'order',
             'batches',
@@ -346,7 +363,9 @@ class RestaurantOrderController extends Controller
             'splitUnitRows',
             'availableTables',
             'pendingSubtotal',
-            'pendingTotal'
+            'pendingTotal',
+            'disposableProduct',
+            'disposableUnitPrice'
         ));
     }
 
@@ -382,22 +401,24 @@ class RestaurantOrderController extends Controller
      */
     public function addItems(AddOrderItemsRequest $request, RestaurantOrder $order): JsonResponse
     {
-        return DB::transaction(function () use ($request, $order) {
-            /** @var RestaurantOrder $lockedOrder */
-            $lockedOrder = RestaurantOrder::where('id', $order->id)->lockForUpdate()->firstOrFail();
+        try {
+            return DB::transaction(function () use ($request, $order) {
+                /** @var RestaurantOrder $lockedOrder */
+                $lockedOrder = RestaurantOrder::where('id', $order->id)->lockForUpdate()->firstOrFail();
 
-            if (in_array($lockedOrder->status, ['closed', 'cancelled'], true)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'No se pueden agregar productos a una comanda cerrada o cancelada.',
-                ], 422);
-            }
+                if (in_array($lockedOrder->status, ['closed', 'cancelled'], true)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'No se pueden agregar productos a una comanda cerrada o cancelada.',
+                    ], 422);
+                }
 
-            $maxBatch = (int) ($lockedOrder->items()->max('batch_number') ?? 0);
-            $batchNumber = $maxBatch + 1;
+                $maxBatch = (int) ($lockedOrder->items()->max('batch_number') ?? 0);
+                $batchNumber = $maxBatch + 1;
 
-            $itemsData = $request->validated()['items'];
-            foreach ($itemsData as $itemData) {
+                $itemsData = $request->validated()['items'];
+                $this->validateOrderItemsStock($itemsData);
+                foreach ($itemsData as $itemData) {
                 $product = Product::findOrFail($itemData['product_id']);
                 $quantity = round((float) $itemData['quantity'], 3);
                 $unitPrice = round((float) $product->precio_venta, 2);
@@ -440,16 +461,146 @@ class RestaurantOrderController extends Controller
                 }
             }
 
-            $lockedOrder->recalculateTotals();
+                $lockedOrder->recalculateTotals();
 
-            app(\App\Services\Printing\PrintQueueService::class)->enqueueKitchenTicket($lockedOrder, $batchNumber, false);
+                app(\App\Services\Printing\PrintQueueService::class)->enqueueKitchenTicket($lockedOrder, $batchNumber, false);
 
+                return response()->json([
+                    'success' => true,
+                    'batch_number' => $batchNumber,
+                    'message' => 'Tanda agregada a la orden exitosamente',
+                ]);
+            });
+        } catch (\App\Exceptions\InsufficientInventoryException $e) {
             return response()->json([
-                'success' => true,
-                'batch_number' => $batchNumber,
-                'message' => 'Tanda agregada a la orden exitosamente',
-            ]);
-        });
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    /**
+     * Agrega empaques desechables adicionales a una comanda activa (ej. para llevar sobrante de mesa).
+     */
+    public function addDisposable(Request $request, RestaurantOrder $order): JsonResponse
+    {
+        if ($request->has('unit_price')) {
+            $normalizedPrice = $this->normalizeCurrency($request->input('unit_price'));
+            if ($normalizedPrice !== null) {
+                $request->merge(['unit_price' => $normalizedPrice]);
+            }
+        }
+
+        $validated = $request->validate([
+            'quantity' => 'required|numeric|min:0.001|max:999',
+            'unit_price' => 'required|numeric|min:0|max:9999999999.99',
+            'notes' => 'nullable|string|max:200',
+        ]);
+
+        try {
+            return DB::transaction(function () use ($validated, $order) {
+                /** @var RestaurantOrder $lockedOrder */
+                $lockedOrder = RestaurantOrder::where('id', $order->id)->lockForUpdate()->firstOrFail();
+
+                if (in_array($lockedOrder->status, ['closed', 'cancelled'], true)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'No se pueden agregar desechables a una comanda cerrada o cancelada.',
+                    ], 422);
+                }
+
+                $disposableProduct = Product::findActiveDisposablePackagingProduct();
+                if (! $disposableProduct) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Primero crea un producto activo llamado 'Desechable' en Productos/Inventario con stock en Unidades para poder cobrarlo y descontarlo.",
+                    ], 422);
+                }
+
+                $disposableProduct = Product::where('id', $disposableProduct->id)->lockForUpdate()->firstOrFail();
+                $qty = round((float) $validated['quantity'], 3);
+                $unitPrice = round((float) $validated['unit_price'], 2);
+
+                if ($disposableProduct->tracksOwnStock()) {
+                    $alreadyPendingQty = (float) $lockedOrder->items()
+                        ->where('product_id', $disposableProduct->id)
+                        ->where('status', '!=', 'cancelled')
+                        ->where('is_paid', false)
+                        ->get()
+                        ->sum('pending_quantity');
+
+                    $this->inventoryService->checkAvailability([
+                        $disposableProduct->id => round($alreadyPendingQty + $qty, 3),
+                    ]);
+                }
+
+                $targetBatch = max(1, (int) ($lockedOrder->items()->max('batch_number') ?? 1));
+                $note = trim((string) ($validated['notes'] ?? ''));
+
+                RestaurantOrderItem::create([
+                    'order_id' => $lockedOrder->id,
+                    'product_id' => $disposableProduct->id,
+                    'quantity' => $qty,
+                    'unit_price' => $unitPrice,
+                    'subtotal' => round($qty * $unitPrice, 2),
+                    'notes' => $note !== '' ? $note : 'Empaque desechable para llevar',
+                    'status' => 'served',
+                    'printed_to_kitchen' => true,
+                    'batch_number' => $targetBatch,
+                ]);
+
+                $lockedOrder->recalculateTotals();
+
+                return response()->json([
+                    'success' => true,
+                    'order_total' => (float) $lockedOrder->total,
+                    'message' => "Desechable agregado ({$qty} ud.) y sumado a la cuenta.",
+                ], 201);
+            });
+        } catch (\App\Exceptions\InsufficientInventoryException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    /**
+     * Valida bajo bloqueo pesimista si los insumos/productos de la tanda tienen stock disponible (D1/D2/D3).
+     */
+    protected function validateOrderItemsStock(array $rawItems): void
+    {
+        $recipeService = app(\App\Services\Kitchen\RecipeService::class);
+        $inventoryService = app(\App\Services\Inventory\InventoryService::class);
+        $consolidated = [];
+
+        foreach ($rawItems as $itemData) {
+            if (empty($itemData['product_id'])) {
+                continue;
+            }
+            $product = Product::find($itemData['product_id']);
+            if (! $product) {
+                continue;
+            }
+            try {
+                $consumption = $recipeService->calculateItemConsumption(
+                    $product,
+                    (float) ($itemData['quantity'] ?? 1),
+                    is_array($itemData['additions'] ?? null) ? $itemData['additions'] : [],
+                    is_array($itemData['options'] ?? null) ? $itemData['options'] : []
+                );
+                foreach ($consumption['consolidated_ingredients'] as $ingId => $qty) {
+                    $consolidated[$ingId] = round(($consolidated[$ingId] ?? 0.0) + (float) $qty, 3);
+                }
+            } catch (\RuntimeException $e) {
+                // Platos heredados sin receta configurada todavía no bloquean apertura manual de mesa
+                continue;
+            }
+        }
+
+        if (! empty($consolidated)) {
+            $inventoryService->checkAvailability($consolidated);
+        }
     }
 
     /**
@@ -625,6 +776,11 @@ class RestaurantOrderController extends Controller
 
         try {
             $this->orderService->cancelOrder($order, $reason, $user);
+        } catch (\App\Exceptions\InsufficientInventoryException $e) {
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            }
+            return back()->with('error', $e->getMessage());
         } catch (\DomainException $e) {
             if ($request->wantsJson() || $request->ajax()) {
                 return response()->json([
@@ -655,6 +811,11 @@ class RestaurantOrderController extends Controller
 
         try {
             $cancelledItem = $this->orderService->cancelOrderItem($order, $item, $reason, $user);
+        } catch (\App\Exceptions\InsufficientInventoryException $e) {
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            }
+            return back()->with('error', $e->getMessage());
         } catch (\DomainException $e) {
             if ($request->wantsJson() || $request->ajax()) {
                 return response()->json([

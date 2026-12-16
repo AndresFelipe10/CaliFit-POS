@@ -40,6 +40,31 @@
             </div>
         @endif
 
+        @if (!empty($templateDishes) && count($templateDishes) > 0)
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-3 mb-4 border-start border-4 border-primary">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-8">
+                        <label for="cloneTemplateSelect" class="form-label small fw-bold text-dark mb-1">
+                            <i class="bi bi-copy text-primary me-1"></i>Copiar fórmula y grupos de opciones desde otro plato
+                        </label>
+                        <select id="cloneTemplateSelect" class="form-select form-select-sm">
+                            <option value="">-- Seleccionar un plato ya configurado para copiar --</option>
+                            @foreach ($templateDishes as $tpl)
+                                <option value="{{ $tpl['id'] }}">
+                                    {{ $tpl['nombre'] }} ({{ $tpl['sku'] }}) — {{ count($tpl['items']) }} base, {{ count($tpl['option_groups']) }} grupos
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <button type="button" id="applyTemplateBtn" class="btn btn-sm btn-outline-primary rounded-pill w-100 fw-semibold">
+                            <i class="bi bi-magic me-1"></i> Importar Fórmula y Opciones
+                        </button>
+                    </div>
+                </div>
+            </div>
+        @endif
+
         <form action="{{ route('recipes.store') }}" method="POST" id="recipeCreateForm">
             @csrf
 
@@ -204,16 +229,19 @@
                     </span>
                 </div>
 
+                @include('recipes.partials.option-groups-builder', [
+                    'insumos' => $insumos,
+                    'templateDishes' => $templateDishes ?? [],
+                    'showTemplatePicker' => false,
+                ])
+
                 <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top flex-wrap gap-2">
                     <a href="{{ route('recipes.index') }}" class="btn btn-light rounded-pill px-4 fw-semibold text-muted">
                         Cancelar
                     </a>
                     <div class="d-flex gap-2 flex-wrap">
-                        <button type="submit" name="go_to_edit" value="1" class="btn btn-outline-primary rounded-pill px-4 fw-semibold">
-                            <i class="bi bi-list-check me-1"></i> Guardar y Configurar Opciones
-                        </button>
                         <button type="submit" class="btn text-white rounded-pill px-4 fw-semibold shadow-sm" id="saveRecipeBtn" style="background-color: #10B981; border-color: #10B981;">
-                            <i class="bi bi-check2-circle me-1"></i> Guardar Fórmula de Receta
+                            <i class="bi bi-check2-circle me-1"></i> Guardar Fórmula y Opciones
                         </button>
                     </div>
                 </div>
@@ -364,22 +392,34 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         deleteBtn.addEventListener('click', () => {
-            if (tableBody.querySelectorAll('.ingredient-row').length > 1) {
+            const groupsCount = window._createOptBuilder ? window._createOptBuilder.getGroupCount() : 0;
+            if (tableBody.querySelectorAll('.ingredient-row').length > 1 || groupsCount > 0) {
                 row.remove();
+                reindexBaseRows();
                 checkMutualExclusion();
             } else {
-                alert('La receta debe contener al menos un ingrediente por porción.');
+                alert('La receta debe contener al menos un ingrediente base o un grupo de opciones.');
             }
         });
 
         updateUnits(row);
     }
 
+    function reindexBaseRows() {
+        tableBody.querySelectorAll('.ingredient-row').forEach((r, idx) => {
+            const sel = r.querySelector('.ingredient-select');
+            const qty = r.querySelector('.quantity-input');
+            if (sel) sel.name = `items[${idx}][ingrediente_id]`;
+            if (qty) qty.name = `items[${idx}][cantidad_por_porcion]`;
+            updateUnits(r);
+        });
+    }
+
     tableBody.querySelectorAll('.ingredient-row').forEach(initRowEvents);
     checkMutualExclusion();
 
     addRowBtn.addEventListener('click', () => {
-        const index = tableBody.querySelectorAll('.ingredient-row').length + Date.now();
+        const index = tableBody.querySelectorAll('.ingredient-row').length;
         const newRowHtml = rowTemplate.replace(/__INDEX__/g, index);
         const tempDiv = document.createElement('tbody');
         tempDiv.innerHTML = newRowHtml;
@@ -387,10 +427,56 @@ document.addEventListener('DOMContentLoaded', () => {
 
         tableBody.appendChild(newRow);
         initRowEvents(newRow);
+        reindexBaseRows();
+    });
+
+    @php
+        $insumosJsList = $insumos->map(function ($i) {
+            return [
+                'id' => $i->id,
+                'nombre' => $i->nombre,
+                'unidad_base' => $i->unidad_base ?? 'GRAMO',
+                'formatted_stock' => $i->formatted_stock,
+            ];
+        })->values()->all();
+        $oldOptionGroups = old('option_groups', []);
+        $tplDishesList = $templateDishes ?? [];
+    @endphp
+
+    window._createOptBuilder = window.initRecipeOptionGroupsBuilder({
+        formId: 'recipeCreateForm',
+        tableBodyId: 'ingredientsBody',
+        insumosList: @json($insumosJsList),
+        initialOptionGroups: @json($oldOptionGroups),
+        templateDishes: @json($tplDishesList),
+        applyTemplateItems: (items) => {
+            tableBody.innerHTML = '';
+            (items || []).forEach((it, idx) => {
+                const newRowHtml = rowTemplate.replace(/__INDEX__/g, idx);
+                const tempDiv = document.createElement('tbody');
+                tempDiv.innerHTML = newRowHtml;
+                const newRow = tempDiv.firstElementChild;
+                newRow.querySelector('.ingredient-select').value = String(it.ingrediente_id || '');
+                newRow.querySelector('.quantity-input').value = it.cantidad_por_porcion ?? '';
+                tableBody.appendChild(newRow);
+                initRowEvents(newRow);
+            });
+            reindexBaseRows();
+            checkMutualExclusion();
+        }
     });
 
     form.addEventListener('submit', (e) => {
+        reindexBaseRows();
+        if (window._createOptBuilder) window._createOptBuilder.reindex();
         checkMutualExclusion();
+        const baseCount = tableBody.querySelectorAll('.ingredient-row').length;
+        const grpCount = window._createOptBuilder ? window._createOptBuilder.getGroupCount() : 0;
+        if (baseCount === 0 && grpCount === 0) {
+            e.preventDefault();
+            alert('Debes configurar al menos un ingrediente base o un grupo de opciones seleccionables.');
+            return;
+        }
         if (saveRecipeBtn.disabled) {
             e.preventDefault();
             alert('Por favor resuelva el conflicto de exclusión mutua (frijoles vs lentejas) antes de guardar.');

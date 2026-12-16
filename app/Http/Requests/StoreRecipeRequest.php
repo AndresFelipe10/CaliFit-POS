@@ -16,12 +16,12 @@ class StoreRecipeRequest extends FormRequest
 
     public function rules(): array
     {
-        $rules = [
+        $rules = array_merge([
             'dish_mode' => ['required', 'in:existing,new'],
-            'items' => ['required', 'array', 'min:1'],
+            'items' => ['nullable', 'array'],
             'items.*.ingrediente_id' => ['required', 'distinct', 'exists:products,id'],
             'items.*.cantidad_por_porcion' => ['required', 'numeric', 'min:0.01'],
-        ];
+        ], UpdateRecipeRequest::optionGroupRules());
 
         if ($this->input('dish_mode') === 'existing') {
             $rules['product_id'] = ['required', 'exists:products,id'];
@@ -39,7 +39,7 @@ class StoreRecipeRequest extends FormRequest
 
     public function messages(): array
     {
-        return [
+        return array_merge([
             'dish_mode.required' => 'Debe indicar si la receta es para un plato existente o nuevo.',
             'product_id.required' => 'Debe seleccionar un plato existente de la carta.',
             'product_id.exists' => 'El plato seleccionado no existe en el catálogo.',
@@ -49,42 +49,47 @@ class StoreRecipeRequest extends FormRequest
             'category_id.exists' => 'La categoría seleccionada no existe.',
             'precio_venta.required' => 'El precio de venta en carta es obligatorio.',
             'precio_venta.min' => 'El precio de venta no puede ser negativo.',
-            'items.required' => 'Debe agregar al menos un ingrediente por porción a la receta.',
-            'items.min' => 'La receta debe contener al menos un ingrediente configurado.',
             'items.*.ingrediente_id.required' => 'Debe seleccionar un insumo válido.',
             'items.*.ingrediente_id.distinct' => 'No puede repetir el mismo ingrediente en la receta.',
             'items.*.ingrediente_id.exists' => 'El insumo seleccionado no existe.',
             'items.*.cantidad_por_porcion.required' => 'Debe ingresar la cantidad por porción.',
             'items.*.cantidad_por_porcion.min' => 'La cantidad por porción debe ser al menos 0.01.',
-        ];
+        ], UpdateRecipeRequest::optionGroupMessages());
     }
 
     public function after(): array
     {
         return [
             function (Validator $validator) {
+                $targetDish = null;
                 // Si es producto existente, validar que use receta (PLATO o PREPARACION)
                 if ($this->input('dish_mode') === 'existing') {
                     $prodId = $this->input('product_id');
                     if ($prodId) {
-                        $dish = Product::find($prodId);
-                        if ($dish && ! $dish->usesRecipe()) {
-                            $validator->errors()->add('product_id', "El producto seleccionado ('{$dish->nombre}') no es de tipo Plato ni Batido/Preparación con receta.");
+                        $targetDish = Product::find($prodId);
+                        if ($targetDish && ! $targetDish->usesRecipe()) {
+                            $validator->errors()->add('product_id', "El producto seleccionado ('{$targetDish->nombre}') no es de tipo Plato ni Batido/Preparación con receta.");
                         }
                     }
                 }
 
-                $rawItems = $this->input('items', []);
-                if (! is_array($rawItems) || empty($rawItems)) {
+                $rawItems = is_array($this->input('items', [])) ? $this->input('items', []) : [];
+                $rawGroups = is_array($this->input('option_groups', [])) ? $this->input('option_groups', []) : [];
+
+                if (empty($rawItems) && empty($rawGroups)) {
+                    $validator->errors()->add('items', 'Debe configurar al menos un ingrediente base o un grupo de opciones seleccionables.');
                     return;
                 }
 
-                $ingIds = array_filter(array_column($rawItems, 'ingrediente_id'));
-                if (empty($ingIds)) {
+                $allIngIds = array_values(array_unique(array_filter(array_merge(
+                    array_column($rawItems, 'ingrediente_id'),
+                    UpdateRecipeRequest::collectIngredientIdsFromGroups($rawGroups)
+                ))));
+                if (empty($allIngIds)) {
                     return;
                 }
 
-                $products = Product::whereIn('id', $ingIds)->get()->keyBy('id');
+                $products = Product::whereIn('id', $allIngIds)->get()->keyBy('id');
 
                 $hasFrijoles = false;
                 $hasLentejas = false;
@@ -139,6 +144,8 @@ class StoreRecipeRequest extends FormRequest
                 if ($hasFrijoles && $hasLentejas) {
                     $validator->errors()->add('items', 'Una receta base no puede incluir frijoles y lentejas simultáneamente (regla de exclusión mutua de SaborCaliFit).');
                 }
+
+                UpdateRecipeRequest::validateOptionGroups($validator, $rawGroups, $targetDish, $products);
             },
         ];
     }

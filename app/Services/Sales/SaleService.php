@@ -47,6 +47,43 @@ class SaleService
                 throw new InvalidArgumentException('La venta debe contener al menos un producto o plato.');
             }
 
+            $orderType = $saleData['order_type'] ?? 'retail';
+            if (in_array($orderType, ['delivery', 'takeout'], true)) {
+                $disposableProduct = Product::findActiveDisposablePackagingProduct();
+                if ($disposableProduct) {
+                    $alreadyHasDisposable = collect($items)->contains(
+                        fn ($it) => (int) ($it['product_id'] ?? 0) === (int) $disposableProduct->id
+                    );
+                    if (! $alreadyHasDisposable) {
+                        if (array_key_exists('disposable_quantity', $saleData) && $saleData['disposable_quantity'] !== null) {
+                            $disposableUnits = round(max(0.0, (float) $saleData['disposable_quantity']), 3);
+                        } else {
+                            $prodMapDisp = Product::with('category:id,name')
+                                ->whereIn('id', array_filter(array_map(fn ($it) => (int) ($it['product_id'] ?? 0), $items)))
+                                ->get()
+                                ->keyBy('id');
+                            $disposableUnits = 0.0;
+                            foreach ($items as $itDisp) {
+                                $pDisp = $prodMapDisp->get((int) ($itDisp['product_id'] ?? 0));
+                                if ($pDisp && $pDisp->requiresDisposablePackaging()) {
+                                    $disposableUnits = round($disposableUnits + max(0.0, (float) ($itDisp['quantity'] ?? 1)), 3);
+                                }
+                            }
+                        }
+                        if ($disposableUnits > 0) {
+                            $items[] = [
+                                'product_id'                => $disposableProduct->id,
+                                'quantity'                  => $disposableUnits,
+                                'additions'                 => [],
+                                'options'                   => [],
+                                'unit_price_override'       => 0.0,
+                                'force_unit_price_override' => true,
+                            ];
+                        }
+                    }
+                }
+            }
+
             // 1. Consolidar requerimientos totales de inventario (receta base + adiciones + suplementos)
             $totalConsumptions = $this->recipeService->calculateOrderTotalConsumptions($items);
 
@@ -67,8 +104,10 @@ class SaleService
 
                 /** @var Product $product */
                 $product = Product::lockForUpdate()->findOrFail($productId);
-                $unitPrice = round((float) $product->precio_venta, 2);
-                if (! empty($saleData['allow_external_price_fallback']) && $unitPrice <= 0 && (float) ($item['unit_price_override'] ?? 0) > 0) {
+                $unitPrice = ! empty($item['force_unit_price_override'])
+                    ? round((float) ($item['unit_price_override'] ?? 0.0), 2)
+                    : round((float) $product->precio_venta, 2);
+                if (empty($item['force_unit_price_override']) && ! empty($saleData['allow_external_price_fallback']) && $unitPrice <= 0 && (float) ($item['unit_price_override'] ?? 0) > 0) {
                     $unitPrice = round((float) $item['unit_price_override'], 2);
                 }
                 $itemSubtotal = round($unitPrice * $quantity, 2);
@@ -95,7 +134,11 @@ class SaleService
 
                 $resolvedOptions = [];
                 $rawOptions = $item['options'] ?? [];
-                foreach ($this->recipeService->normalizeOptionIdsInput(is_array($rawOptions) ? $rawOptions : []) as $optionId) {
+                $normalizedOptIds = $this->recipeService->normalizeOptionIdsInput(is_array($rawOptions) ? $rawOptions : []);
+                if (! empty($normalizedOptIds)) {
+                    $this->recipeService->assertOptionsCompatibility($product, $normalizedOptIds);
+                }
+                foreach ($normalizedOptIds as $optionId) {
                     /** @var ProductOption $option */
                     $option = ProductOption::with(['group', 'ingredients'])->findOrFail($optionId);
 

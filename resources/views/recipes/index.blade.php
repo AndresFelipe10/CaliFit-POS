@@ -3,24 +3,24 @@
 @section('title', 'Fórmulas de Recetas por Porción')
 
 @section('content')
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-3">
     <div>
-        <h3 class="fw-bold mb-1" style="color: #111827;">
-            <i class="bi bi-journal-text me-2" style="color: #10B981;"></i>Fórmulas de Recetas por Porción
-        </h3>
-        <p class="text-muted small mb-0">
+        <h1 class="califit-page-title">
+            <i class="bi bi-journal-text text-success"></i> Fórmulas de Recetas por Porción
+        </h1>
+        <p class="califit-page-subtitle">
             Control de despiece e ingeniería de menú: aquí aparecen los productos clasificados como <strong>Plato (Carta)</strong> y <strong>Batido / Preparación</strong> (en g, ml o unidades).
         </p>
     </div>
-    <div class="d-flex gap-2 flex-wrap">
-        <a href="{{ route('recipes.create') }}" class="btn text-white rounded-pill px-3 fw-semibold shadow-sm" style="background-color: #10B981; border-color: #10B981;">
-            <i class="bi bi-plus-circle-fill me-1"></i> Crear Receta
+    <div class="califit-header-actions">
+        <a href="{{ route('recipes.create') }}" class="btn btn-califit rounded-pill px-3 shadow-sm">
+            <i class="bi bi-plus-circle-fill"></i> Crear Receta
         </a>
-        <a href="{{ route('products.index', ['tipo' => 'PLATO']) }}" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold">
-            <i class="bi bi-egg-fried me-1"></i> Ver Platos en Carta
+        <a href="{{ route('products.index', ['tipo' => 'PLATO']) }}" class="btn btn-outline-secondary rounded-pill px-3">
+            <i class="bi bi-egg-fried"></i> Ver Platos en Carta
         </a>
-        <a href="{{ route('additions.index') }}" class="btn btn-outline-primary rounded-pill px-3 fw-semibold">
-            <i class="bi bi-plus-square-fill me-1"></i> Adiciones y Extras
+        <a href="{{ route('additions.index') }}" class="btn btn-outline-primary rounded-pill px-3">
+            <i class="bi bi-plus-square-fill"></i> Adiciones y Extras
         </a>
     </div>
 </div>

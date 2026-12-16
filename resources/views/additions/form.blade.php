@@ -67,12 +67,15 @@
                     </div>
                 </div>
 
-                {{-- Sección: Insumos Consumidos por Porción --}}
+                {{-- Sección: Insumos Consumidos por Porción (Opcional) --}}
                 <div class="border rounded-4 p-3 bg-light bg-opacity-50 mb-4">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h6 class="fw-bold text-dark mb-0">
-                            <i class="bi bi-basket2 me-2" style="color: #10B981;"></i>Insumos Consumidos por la Adición <span class="text-danger">*</span>
-                        </h6>
+                    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                        <div>
+                            <h6 class="fw-bold text-dark mb-0">
+                                <i class="bi bi-basket2 me-2" style="color: #10B981;"></i>Insumos Consumidos por la Adición <span class="badge bg-secondary-subtle text-secondary ms-1">Opcional</span>
+                            </h6>
+                            <small class="text-muted">Si no agregas insumos, la adición sumará su precio al plato sin descontar inventario físico.</small>
+                        </div>
                         <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold" id="addIngRowBtn">
                             <i class="bi bi-plus-circle me-1"></i> Agregar Insumo
                         </button>
@@ -304,12 +307,8 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         removeBtn.addEventListener('click', function () {
-            if (tableBody.querySelectorAll('.addition-ing-row').length > 1) {
-                row.remove();
-                reindexRows();
-            } else {
-                califitNotify('La adición debe consumir al menos un insumo.', 'warning', 'Insumo Requerido');
-            }
+            row.remove();
+            reindexRows();
         });
     }
 

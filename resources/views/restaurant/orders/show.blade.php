@@ -42,6 +42,49 @@
     #splitBillModal .split-touch-btn {
         min-height: 44px;
     }
+    @media (max-width: 575.98px) {
+        .califit-tanda-table thead {
+            display: none;
+        }
+        .califit-tanda-table,
+        .califit-tanda-table tbody {
+            display: block;
+            width: 100%;
+        }
+        .califit-tanda-table tbody tr {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.35rem 0.5rem;
+            padding: 0.65rem 0.75rem;
+            border-bottom: 1px solid #E5E7EB;
+        }
+        .califit-tanda-table tbody tr td {
+            display: block;
+            width: auto !important;
+            padding: 0 !important;
+            border: 0 !important;
+            background: transparent !important;
+        }
+        .califit-tanda-table tbody tr td.tanda-col-item {
+            flex: 1 1 100%;
+        }
+        .califit-tanda-table tbody tr td.tanda-col-qty::before {
+            content: 'Cant: ';
+            color: #6B7280;
+            font-weight: 500;
+            font-size: 0.75rem;
+        }
+        .califit-tanda-table tbody tr td.tanda-col-unit::before {
+            content: 'c/u ';
+            color: #6B7280;
+            font-size: 0.74rem;
+        }
+        .califit-tanda-table tbody tr td.tanda-col-action {
+            margin-left: auto;
+        }
+    }
     @media (max-width: 767.98px) {
         #splitBillModal .modal-body {
             padding: 1rem !important;
@@ -129,7 +172,7 @@
                     <i class="bi bi-arrow-left me-1"></i> Salón
                 </a>
                 <div>
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex align-items-center flex-wrap gap-2">
                         <h4 class="fw-bold mb-0 text-dark">Comanda <span class="text-success">{{ $order->order_number }}</span></h4>
                         @if($order->table)
                             <span class="badge bg-dark rounded-pill px-3 py-1.5"><i class="bi bi-aspect-ratio me-1"></i> {{ $order->table->name }}</span>
@@ -171,35 +214,42 @@
                 </div>
             </div>
 
-            <div class="d-flex flex-wrap gap-2">
+            <div class="califit-header-actions">
+                {{-- 0. Ver Comanda 80mm / Imprimir Cocina --}}
+                @if($order->items->where('status', '!=', 'cancelled')->isNotEmpty())
+                    <button type="button" class="btn btn-dark btn-sm rounded-pill px-3 fw-semibold" onclick="openKitchenPreviewModal('all')">
+                        <i class="bi bi-printer-fill text-warning"></i> Ver Comanda 80mm
+                    </button>
+                @endif
+
                 {{-- 1. Botón Cancelar Comanda --}}
                 @if(!in_array($order->status, ['closed', 'cancelled']))
-                    <button type="button" class="btn btn-outline-danger btn-sm py-2 px-3" data-bs-toggle="modal" data-bs-target="#cancelOrderModal">
-                        <i class="bi bi-x-circle me-1"></i> Cancelar Comanda
+                    <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#cancelOrderModal">
+                        <i class="bi bi-x-circle"></i> Cancelar Comanda
                     </button>
                 @endif
 
                 {{-- 2. Botón Pre-cuenta --}}
                 @if(!in_array($order->status, ['closed', 'cancelled']))
-                    <form action="{{ route('restaurant.orders.pre-bill', $order) }}" method="POST" onsubmit="handlePreBillSubmit(event, this)">
+                    <form action="{{ route('restaurant.orders.pre-bill', $order) }}" method="POST" class="m-0" onsubmit="handlePreBillSubmit(event, this)">
                         @csrf
-                        <button type="submit" class="btn btn-outline-warning text-dark fw-bold btn-sm py-2 px-3">
-                            <i class="bi bi-receipt me-1"></i> Pre-cuenta
+                        <button type="submit" class="btn btn-outline-warning text-dark btn-sm rounded-pill px-3 fw-semibold">
+                            <i class="bi bi-receipt"></i> Pre-cuenta
                         </button>
                     </form>
                 @endif
 
                 {{-- 3. Botón Dividir Cuenta por Platos --}}
                 @if(!in_array($order->status, ['closed', 'cancelled']))
-                    <button type="button" class="btn btn-outline-success btn-sm py-2 px-3 fw-bold rounded-pill" onclick="openSplitBillModal()">
-                        <i class="bi bi-pie-chart me-1"></i> Dividir Cuenta por Platos
+                    <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 fw-semibold" onclick="openSplitBillModal()">
+                        <i class="bi bi-pie-chart"></i> Dividir Cuenta por Platos
                     </button>
                 @endif
 
                 {{-- 4. Botón Cobrar / Liquidar Total --}}
                 @if(!in_array($order->status, ['closed', 'cancelled']))
-                    <button type="button" class="btn btn-califit btn-sm py-2 px-4 shadow-sm fw-bold" onclick="openSettlementModal()">
-                        <i class="bi bi-wallet2 me-1"></i> Cobrar Total
+                    <button type="button" class="btn btn-califit btn-sm rounded-pill px-3 shadow-sm fw-bold" onclick="openSettlementModal()">
+                        <i class="bi bi-wallet2"></i> Cobrar Total
                     </button>
                 @endif
             </div>
@@ -237,12 +287,17 @@
     <div class="row g-3">
         {{-- COLUMNA IZQUIERDA: TANDAS DE PREPARACIÓN DE LA COMANDA --}}
         <div class="col-lg-8">
-            <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <h5 class="fw-bold mb-0 text-dark"><i class="bi bi-clock-history text-success me-2"></i>Tandas de Cocina</h5>
                 @if(!in_array($order->status, ['closed', 'cancelled']))
-                    <button type="button" class="btn btn-success btn-sm fw-bold px-3" data-bs-toggle="modal" data-bs-target="#newBatchModal" style="background-color: #10B981; border: none;">
-                        <i class="bi bi-plus-lg me-1"></i> Agregar Nueva Tanda
-                    </button>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-outline-warning text-dark btn-sm fw-bold px-3" data-bs-toggle="modal" data-bs-target="#addDisposableModal">
+                            <i class="bi bi-box-seam me-1"></i> Desechable (Para Llevar)
+                        </button>
+                        <button type="button" class="btn btn-success btn-sm fw-bold px-3" data-bs-toggle="modal" data-bs-target="#newBatchModal" style="background-color: #10B981; border: none;">
+                            <i class="bi bi-plus-lg me-1"></i> Agregar Nueva Tanda
+                        </button>
+                    </div>
                 @endif
             </div>
 
@@ -259,19 +314,22 @@
             @else
                 @foreach($batches as $batchNumber => $items)
                     <div class="card border-0 shadow-sm rounded-3 mb-3">
-                        <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center border-bottom">
+                        <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
                             <div>
                                 <span class="fw-bold text-dark fs-6"><i class="bi bi-fire text-danger me-1"></i> Tanda #{{ $batchNumber }}</span>
                                 <small class="text-muted ms-2">{{ $items->first()->created_at->format('H:i:s') }}</small>
                             </div>
-                            <div class="d-flex align-items-center gap-2">
-                                <a href="{{ route('prints.orders.kitchen', ['order' => $order, 'batch' => $batchNumber, 'reprint' => 1]) }}" target="_blank" class="btn btn-outline-dark btn-sm py-0 px-2" title="Imprimir Comanda de Cocina para esta Tanda">
-                                    <i class="bi bi-printer me-1"></i> Ticket Cocina
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <button type="button" onclick="openKitchenPreviewModal({{ (int) $batchNumber }})" class="btn btn-dark btn-sm py-1 px-2.5 fw-semibold" title="Ver Vista Previa Comanda 80mm de esta Tanda">
+                                    <i class="bi bi-eye me-1 text-warning"></i> Ver 80mm
+                                </button>
+                                <a href="{{ route('prints.orders.kitchen', ['order' => $order, 'batch' => $batchNumber, 'reprint' => 1]) }}" target="_blank" class="btn btn-outline-dark btn-sm py-1 px-2.5 fw-semibold" title="Imprimir Comanda de Cocina 80mm para esta Tanda">
+                                    <i class="bi bi-printer me-1"></i> Imprimir 80mm
                                 </a>
                             </div>
                         </div>
                         <div class="table-responsive">
-                            <table class="table align-middle mb-0">
+                            <table class="table align-middle mb-0 califit-tanda-table">
                                 <thead class="table-light small">
                                     <tr>
                                         <th class="ps-3">Plato / Suplemento</th>
@@ -285,7 +343,7 @@
                                     @foreach($items as $item)
                                         @if($item->status === 'cancelled')
                                             <tr class="table-light" style="opacity: 0.7;">
-                                                <td class="ps-3">
+                                                <td class="ps-3 tanda-col-item">
                                                     <div class="text-decoration-line-through text-muted fw-bold d-flex align-items-center">
                                                         {{ $item->product->nombre }}
                                                         <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-2 py-0.5" style="font-size: 0.72rem;">
@@ -302,18 +360,23 @@
                                                         @endif
                                                     </div>
                                                 </td>
-                                                <td class="text-center text-muted text-decoration-line-through small">{{ (float)$item->quantity }}</td>
-                                                <td class="text-end text-muted text-decoration-line-through small">${{ number_format($item->unit_price, 0, ',', '.') }}</td>
-                                                <td class="text-end text-muted text-decoration-line-through small">$0</td>
-                                                <td class="text-center pe-3">
+                                                <td class="text-center text-muted text-decoration-line-through small tanda-col-qty">{{ (float)$item->quantity }}</td>
+                                                <td class="text-end text-muted text-decoration-line-through small tanda-col-unit">${{ number_format($item->unit_price, 0, ',', '.') }}</td>
+                                                <td class="text-end text-muted text-decoration-line-through small tanda-col-sub">$0</td>
+                                                <td class="text-center pe-3 tanda-col-action">
                                                     <span class="badge bg-secondary-subtle text-secondary small py-1 px-2" style="font-size: 0.7rem;">Cancelado</span>
                                                 </td>
                                             </tr>
                                         @else
                                             <tr>
-                                                <td class="ps-3">
+                                                <td class="ps-3 tanda-col-item">
                                                     <div class="fw-bold text-dark d-flex align-items-center flex-wrap gap-1">
                                                         {{ $item->product->nombre }}
+                                                        @if((!empty($disposableProduct) && (int)$item->product_id === (int)$disposableProduct->id) || str_contains(strtolower($item->notes ?? ''), 'desechable'))
+                                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle py-0.5" style="font-size: 0.7rem;">
+                                                                <i class="bi bi-box-seam me-1"></i>Para llevar
+                                                            </span>
+                                                        @endif
                                                         @if($item->is_paid)
                                                             <span class="badge bg-success-subtle text-success border border-success border-opacity-25 ms-1 py-0.5" style="font-size: 0.72rem;">
                                                                 <i class="bi bi-check2-all me-1"></i>Pagado
@@ -328,13 +391,17 @@
                                                         <div class="d-flex flex-wrap gap-1 mt-1">
                                                             @foreach($item->options as $opt)
                                                                 <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">
-                                                                    {{ $opt->option_name }}@if((float)$opt->extra_price > 0) +${{ number_format($opt->extra_price, 0, ',', '.') }}@endif
+                                                                    @if((float)$opt->extra_price > 0 && $opt->group_name)
+                                                                        {{ $opt->group_name }}: {{ $opt->option_name }} +${{ number_format($opt->extra_price, 0, ',', '.') }}
+                                                                    @else
+                                                                        {{ $opt->option_name }}@if((float)$opt->extra_price > 0) +${{ number_format($opt->extra_price, 0, ',', '.') }}@endif
+                                                                    @endif
                                                                 </span>
                                                             @endforeach
                                                         </div>
                                                     @endif
-                                                    @if($item->notes)
-                                                        <div class="text-muted fst-italic small"><i class="bi bi-chat-left-text me-1"></i>{{ $item->notes }}</div>
+                                                    @if($item->clean_note !== '')
+                                                        <div class="text-muted fst-italic small"><i class="bi bi-chat-left-text me-1"></i>{{ $item->clean_note }}</div>
                                                     @endif
 
                                                     {{-- Adiciones seleccionadas --}}
@@ -349,10 +416,14 @@
                                                         </div>
                                                     @endif
                                                 </td>
-                                                <td class="text-center fw-bold">{{ (float)$item->quantity }}</td>
-                                                <td class="text-end text-muted small">${{ number_format($item->unit_price, 0, ',', '.') }}</td>
-                                                <td class="text-end fw-bold text-dark">${{ number_format($item->subtotal, 0, ',', '.') }}</td>
-                                                <td class="text-center pe-3">
+                                                <td class="text-center fw-bold tanda-col-qty">{{ (float)$item->quantity }}</td>
+                                                <td class="text-end text-muted small tanda-col-unit">
+                                                    <span class="fw-semibold text-dark">${{ number_format($item->unit_price, 0, ',', '.') }}</span>
+                                                </td>
+                                                <td class="text-end fw-bold text-dark tanda-col-sub">
+                                                    ${{ number_format($item->subtotal, 0, ',', '.') }}
+                                                </td>
+                                                <td class="text-center pe-3 tanda-col-action">
                                                     @if($item->is_paid)
                                                         <span class="badge bg-success-subtle text-success border border-success border-opacity-25 py-1 px-2 small" style="font-size: 0.7rem;">
                                                             <i class="bi bi-check2-all me-0.5"></i>Pagado
@@ -470,15 +541,111 @@
         </div>
 
         {{-- COLUMNA DERECHA: RESUMEN MONETARIO --}}
-        <div class="col-lg-4">
-            <div class="card border-0 shadow-sm rounded-3 position-sticky" style="top: 80px;">
+        <div class="col-lg-4" id="cobro">
+            <div class="card border-0 shadow-sm rounded-3 position-lg-sticky" style="top: 80px;">
                 <div class="card-header bg-white py-3 border-bottom">
                     <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-calculator text-success me-1"></i> Resumen de Cuenta</h6>
                 </div>
                 <div class="card-body p-3">
+                    @php
+                        $resumenActiveItems = $order->items->where('status', '!=', 'cancelled');
+                        $resumenPlatosBase = 0.0;
+                        $resumenAgrandados = 0.0;
+                        $resumenAdiciones = 0.0;
+                        $resumenDesechables = 0.0;
+                        $resumenDesechablesQty = 0.0;
+                        $resumenOpcionesDetalle = [];
+                        $resumenAdicionesDetalle = [];
+                        foreach ($resumenActiveItems as $rIt) {
+                            $rQty = (float) $rIt->quantity;
+                            $esDesechableItem = (!empty($disposableProduct) && (int) $rIt->product_id === (int) $disposableProduct->id)
+                                || str_contains(strtolower((string) ($rIt->notes ?? '')), 'desechable');
+                            if ($esDesechableItem) {
+                                $resumenDesechables += ((float) $rIt->unit_price) * $rQty;
+                                $resumenDesechablesQty += $rQty;
+                                continue;
+                            }
+                            $resumenPlatosBase += ((float) $rIt->unit_price) * $rQty;
+                            foreach (($rIt->options ?? collect()) as $rOpt) {
+                                $rOptExtra = (float) ($rOpt->extra_price ?? 0);
+                                if ($rOptExtra > 0) {
+                                    $rOptTotal = $rOptExtra * $rQty;
+                                    $resumenAgrandados += $rOptTotal;
+                                    $rLabel = ($rOpt->group_name ? ($rOpt->group_name . ': ') : '') . $rOpt->option_name;
+                                    $resumenOpcionesDetalle[] = ['label' => ($rQty > 1 ? ((float)$rQty . 'x ') : '') . $rLabel, 'total' => $rOptTotal];
+                                }
+                            }
+                            foreach (($rIt->additions ?? collect()) as $rAdd) {
+                                $rAddSub = (float) ($rAdd->subtotal ?? 0);
+                                $resumenAdiciones += $rAddSub;
+                                $resumenAdicionesDetalle[] = [
+                                    'label' => ($rAdd->addition->nombre ?? 'Adición') . ' x' . (float) ($rAdd->quantity ?? 1),
+                                    'total' => $rAddSub,
+                                ];
+                            }
+                        }
+                    @endphp
+
+                    <div class="rounded-3 bg-light border p-2.5 mb-2.5">
+                        <div class="d-flex justify-content-between align-items-center small mb-1.5">
+                            <span class="text-muted">Platos / Productos base:</span>
+                            <span class="fw-semibold text-dark font-monospace">${{ number_format($resumenPlatosBase, 0, ',', '.') }}</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-start small {{ count($resumenOpcionesDetalle) > 0 ? 'mb-1' : 'mb-1.5' }}">
+                            <div class="pe-2 min-w-0">
+                                <span class="text-muted d-block">Agrandados / Opciones:</span>
+                                @if(count($resumenOpcionesDetalle) === 1)
+                                    <span class="text-success d-block text-truncate" style="font-size: 0.72rem;">{{ $resumenOpcionesDetalle[0]['label'] }}</span>
+                                @endif
+                            </div>
+                            <span class="fw-semibold font-monospace text-nowrap {{ $resumenAgrandados > 0 ? 'text-success' : 'text-muted' }}">
+                                {{ $resumenAgrandados > 0 ? '+' : '' }}${{ number_format($resumenAgrandados, 0, ',', '.') }}
+                            </span>
+                        </div>
+                        @if(count($resumenOpcionesDetalle) > 1)
+                            <div class="ps-2 border-start border-2 border-success mb-1.5">
+                                @foreach($resumenOpcionesDetalle as $od)
+                                    <div class="d-flex justify-content-between text-muted" style="font-size: 0.72rem;">
+                                        <span class="text-truncate pe-2">{{ $od['label'] }}</span>
+                                        <span class="text-success fw-semibold font-monospace text-nowrap">+${{ number_format($od['total'], 0, ',', '.') }}</span>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+                        <div class="d-flex justify-content-between align-items-start small">
+                            <div class="pe-2 min-w-0">
+                                <span class="text-muted d-block">Adiciones y Extras:</span>
+                                @if(count($resumenAdicionesDetalle) === 1)
+                                    <span class="text-success d-block text-truncate" style="font-size: 0.72rem;">+ {{ $resumenAdicionesDetalle[0]['label'] }}</span>
+                                @endif
+                            </div>
+                            <span class="fw-semibold font-monospace text-nowrap {{ $resumenAdiciones > 0 ? 'text-success' : 'text-muted' }}">
+                                {{ $resumenAdiciones > 0 ? '+' : '' }}${{ number_format($resumenAdiciones, 0, ',', '.') }}
+                            </span>
+                        </div>
+                        @if(count($resumenAdicionesDetalle) > 1)
+                            <div class="ps-2 border-start border-2 border-success mt-1">
+                                @foreach($resumenAdicionesDetalle as $adDet)
+                                    <div class="d-flex justify-content-between text-muted" style="font-size: 0.72rem;">
+                                        <span class="text-truncate pe-2">+ {{ $adDet['label'] }}</span>
+                                        <span class="text-success fw-semibold font-monospace text-nowrap">+${{ number_format($adDet['total'], 0, ',', '.') }}</span>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+                        @if($resumenDesechables > 0)
+                            <div class="d-flex justify-content-between align-items-center small mt-1.5 pt-1.5 border-top border-warning-subtle">
+                                <span class="text-warning-emphasis fw-semibold">
+                                    <i class="bi bi-box-seam me-1"></i>Desechables ({{ (float)$resumenDesechablesQty }}x):
+                                </span>
+                                <span class="fw-bold text-warning-emphasis font-monospace text-nowrap">+${{ number_format($resumenDesechables, 0, ',', '.') }}</span>
+                            </div>
+                        @endif
+                    </div>
+
                     <div class="d-flex justify-content-between mb-2">
-                        <span class="text-muted">Subtotal Consumo:</span>
-                        <span class="fw-bold text-dark">${{ number_format($order->subtotal, 0, ',', '.') }}</span>
+                        <span class="text-muted fw-semibold">Subtotal Consumo:</span>
+                        <span class="fw-bold text-dark font-monospace">${{ number_format($order->subtotal, 0, ',', '.') }}</span>
                     </div>
                     @if($order->order_type === 'delivery')
                         <div class="d-flex justify-content-between mb-2">
@@ -517,6 +684,9 @@
                             </button>
                             <button type="button" class="btn btn-outline-dark w-100 py-2.5 fw-bold rounded-pill shadow-sm" onclick="openSplitBillModal()">
                                 <i class="bi bi-pie-chart text-primary me-1"></i> Dividir Cuenta por Platos
+                            </button>
+                            <button type="button" class="btn btn-outline-warning text-dark w-100 py-2 fw-semibold rounded-pill" data-bs-toggle="modal" data-bs-target="#addDisposableModal">
+                                <i class="bi bi-box-seam me-1"></i> Agregar Desechable (Para Llevar)
                             </button>
                         </div>
                     @else
@@ -791,101 +961,144 @@
 
 {{-- MODAL AGREGAR NUEVA TANDA DE PLATOS --}}
 <div class="modal fade" id="newBatchModal" tabindex="-1" aria-labelledby="newBatchModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-dark text-white py-2">
-                <h6 class="modal-title fw-bold" id="newBatchModalLabel">
+    <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-dark text-white py-2.5 px-4">
+                <h6 class="modal-title fw-bold mb-0" id="newBatchModalLabel">
                     <i class="bi bi-plus-circle text-success me-1"></i> Agregar Platos / Suplementos (Nueva Tanda)
                 </h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
-            <div class="modal-body p-3">
-                <div class="mb-2">
-                    @include('restaurant.partials.product-picker', [
-                        'prefix' => 'batch',
-                        'products' => $products ?? collect(),
-                        'categories' => $categories ?? collect(),
-                        'onChangeFn' => 'onBatchProductChange',
-                        'placeholder' => 'Buscar plato, batido, suplemento o categoría...',
-                    ])
-                </div>
-                <div class="row g-2 mb-3 align-items-end">
-                    <div class="col-md-3">
-                        <label class="form-label small fw-semibold">Cantidad:</label>
-                        <input type="number" id="batchProductQty" class="form-control form-control-sm text-center fw-bold no-spinners" value="1" min="1" step="1">
-                    </div>
-                    <div class="col-md-9">
-                        <label class="form-label small fw-semibold">Notas / Preparación:</label>
-                        <input type="text" id="batchProductNotes" class="form-control form-control-sm" placeholder="Ej: Término 3/4, sin salsa, etc.">
-                    </div>
-                </div>
+            <div class="modal-body p-3 p-lg-4 bg-light bg-opacity-50">
+                <div class="row g-3 align-items-start">
+                    {{-- COLUMNA IZQUIERDA: SELECCIÓN Y CONFIGURACIÓN DEL PLATO --}}
+                    <div class="col-lg-7">
+                        <div class="bg-white border rounded-4 p-3 shadow-xs">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-bold text-dark">
+                                    <i class="bi bi-1-circle-fill text-success me-1"></i>Elige y Personaliza tu Plato / Producto
+                                </span>
+                                <span class="badge bg-light text-secondary border" style="font-size: 0.72rem;">Paso 1</span>
+                            </div>
 
-                {{-- Sección de Opciones Seleccionables (Proteína, Grano, Bebida) --}}
-                <div id="batchOptionsSection" class="border rounded p-2 mb-3 bg-white d-none"></div>
+                            @include('restaurant.partials.product-picker', [
+                                'prefix' => 'batch',
+                                'products' => $products ?? collect(),
+                                'categories' => $categories ?? collect(),
+                                'onChangeFn' => 'onBatchProductChange',
+                                'placeholder' => 'Buscar plato, batido, suplemento o categoría...',
+                            ])
 
-                {{-- Sección de Adiciones para Platos --}}
-                <div id="batchAdditionsSection" class="border rounded p-2 mb-3 bg-light d-none">
-                    <label class="form-label small fw-semibold text-success mb-2">Adiciones Permitidas para el Plato:</label>
-                    <div class="row row-cols-2 g-2" id="batchAdditionsList">
-                        @foreach($adiciones as $add)
-                            <div class="col">
-                                <div class="d-flex justify-content-between align-items-center bg-white p-2 rounded border">
-                                    <div>
-                                        <div class="small fw-semibold text-dark">{{ $add->nombre }}</div>
-                                        <small class="text-success fw-bold">+${{ number_format($add->precio, 0, ',', '.') }}</small>
+                            {{-- Tarjeta contextual de configuración cuando hay un producto elegido --}}
+                            <div id="batchSelectedConfigCard" class="mt-3 p-3 rounded-4 border border-success border-opacity-50 bg-success bg-opacity-10 d-none">
+                                <div class="d-flex justify-content-between align-items-center gap-2 pb-2 mb-2 border-bottom border-success border-opacity-25">
+                                    <div class="min-w-0">
+                                        <span class="badge bg-success text-white mb-1" style="font-size: 0.68rem;">Configurando para la Tanda</span>
+                                        <h6 class="fw-bold text-dark mb-0 text-truncate" id="batchConfigDishTitle">Producto</h6>
                                     </div>
-                                    <div class="d-flex align-items-center gap-1">
-                                        <button type="button" class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;" onclick="adjustBatchAddQty({{ $add->id }}, -1)">-</button>
-                                        <span class="small fw-bold px-1 batch-add-qty" id="batchAddQty_{{ $add->id }}" data-id="{{ $add->id }}" data-name="{{ $add->nombre }}" data-price="{{ $add->precio }}">0</span>
-                                        <button type="button" class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;" onclick="adjustBatchAddQty({{ $add->id }}, 1)">+</button>
+                                    <div class="d-flex align-items-center gap-2 shrink-0">
+                                        <span class="fw-black text-success font-monospace" id="batchConfigDishBasePrice">$0</span>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-2.5 py-0" style="font-size: 0.74rem;" onclick="clearBatchProductSearch()">
+                                            <i class="bi bi-x-lg me-1"></i>Cambiar
+                                        </button>
                                     </div>
                                 </div>
+
+                                <div class="row g-2 mb-2 align-items-end">
+                                    <div class="col-5 col-sm-4">
+                                        <label class="form-label small fw-semibold text-dark mb-1">Cantidad:</label>
+                                        <div class="input-group input-group-sm">
+                                            <button type="button" class="btn btn-outline-secondary fw-bold" onclick="window.CALIFIT_STAGE_UX.adjustQty('batch', -1)">-</button>
+                                            <input type="number" id="batchProductQty" class="form-control text-center fw-bold no-spinners bg-white" value="1" min="1" step="1" oninput="window.CALIFIT_STAGE_UX.syncSelectedCard('batch')">
+                                            <button type="button" class="btn btn-outline-secondary fw-bold" onclick="window.CALIFIT_STAGE_UX.adjustQty('batch', 1)">+</button>
+                                        </div>
+                                    </div>
+                                    <div class="col-7 col-sm-8">
+                                        <label class="form-label small fw-semibold text-dark mb-1">Notas / Preparación:</label>
+                                        <input type="text" id="batchProductNotes" class="form-control form-control-sm bg-white" placeholder="Ej: Término 3/4, sin salsa, etc.">
+                                    </div>
+                                </div>
+
+                                {{-- Sección de Opciones Seleccionables (Proteína, Grano, Bebida) --}}
+                                <div id="batchOptionsSection" class="border rounded-3 p-2 mb-2 bg-white d-none"></div>
+
+                                {{-- Sección de Adiciones para Platos --}}
+                                <div id="batchAdditionsSection" class="border rounded-3 p-2 mb-2 bg-white d-none">
+                                    <label class="form-label small fw-semibold text-success mb-2">Adiciones Permitidas para el Plato:</label>
+                                    <div class="row row-cols-1 row-cols-sm-2 g-2" id="batchAdditionsList" style="max-height: 155px; overflow-y: auto;">
+                                        @foreach($adiciones as $add)
+                                            <div class="col">
+                                                <div class="d-flex justify-content-between align-items-center bg-light p-2 rounded border">
+                                                    <div class="min-w-0 pe-1">
+                                                        <div class="small fw-semibold text-dark text-truncate">{{ $add->nombre }}</div>
+                                                        <small class="text-success fw-bold">+${{ number_format($add->precio, 0, ',', '.') }}</small>
+                                                    </div>
+                                                    <div class="d-flex align-items-center gap-1 shrink-0">
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;" onclick="adjustBatchAddQty({{ $add->id }}, -1)">-</button>
+                                                        <span class="small fw-bold px-1 batch-add-qty" id="batchAddQty_{{ $add->id }}" data-id="{{ $add->id }}" data-name="{{ $add->nombre }}" data-price="{{ $add->precio }}">0</span>
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;" onclick="adjustBatchAddQty({{ $add->id }}, 1)">+</button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                </div>
+
+                                <button type="button" id="btnAddBatchItem" class="btn btn-success w-100 py-2.5 fw-bold rounded-3 shadow-sm d-flex align-items-center justify-content-between gap-2 px-3 mt-2 text-start lh-sm" onclick="addStagedBatchItem()">
+                                    <span class="min-w-0"><i class="bi bi-plus-circle-fill me-1.5"></i>Añadir "<span id="batchAddBtnDishName">Plato</span>" a la Tanda</span>
+                                    <span class="badge bg-white text-success font-monospace fs-6 px-2.5 py-1 shrink-0" id="batchAddBtnLivePrice">$0</span>
+                                </button>
                             </div>
-                        @endforeach
+                        </div>
+                    </div>
+
+                    {{-- COLUMNA DERECHA: RESUMEN DE LA TANDA A ENVIAR --}}
+                    <div class="col-lg-5">
+                        <div class="bg-white border rounded-4 p-3 shadow-xs">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-bold text-dark">
+                                    <i class="bi bi-2-circle-fill text-success me-1"></i>Platos a Enviar en esta Tanda
+                                </span>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle" id="batchStagedCountBadge">0 ítems</span>
+                            </div>
+                            <div class="table-responsive border rounded-3 bg-white" style="max-height: 390px; overflow-y: auto;">
+                                <table class="table table-sm align-middle mb-0" id="stagedBatchTable">
+                                    <thead class="table-light small sticky-top">
+                                        <tr>
+                                            <th>Ítem</th>
+                                            <th class="text-center">Cant.</th>
+                                            <th>Adiciones</th>
+                                            <th>Notas</th>
+                                            <th class="text-end">Quitar</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="stagedBatchTbody">
+                                        <tr>
+                                            <td colspan="5" class="text-center text-muted py-4 small">Aún no has añadido ítems a la tanda.</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
                     </div>
                 </div>
-
-                <div class="text-end mb-3">
-                    <button type="button" class="btn btn-outline-success btn-sm px-3" onclick="addStagedBatchItem()">
-                        <i class="bi bi-plus-lg me-1"></i> Añadir a la Tanda
+            </div>
+            <div class="modal-footer bg-white py-2.5 px-4 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span id="batchStageFooterStatus" class="badge bg-light text-secondary border px-2.5 py-1.5">Selecciona productos a la izquierda y pulsa + Añadir</span>
+                <div class="d-flex gap-2 ms-auto">
+                    <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-califit btn-sm px-4 fw-bold shadow-sm" id="btnSubmitBatch" onclick="submitBatch()">
+                        <i class="bi bi-send-fill me-1"></i> Enviar Tanda a Cocina
                     </button>
                 </div>
-
-                <hr class="my-2 border-secondary opacity-25">
-
-                <h6 class="fw-bold small text-dark mb-2">Platos a enviar en esta tanda:</h6>
-                <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0" id="stagedBatchTable">
-                        <thead class="table-light small">
-                            <tr>
-                                <th>Ítem</th>
-                                <th class="text-center">Cant.</th>
-                                <th>Adiciones</th>
-                                <th>Notas</th>
-                                <th class="text-end">Acción</th>
-                            </tr>
-                        </thead>
-                        <tbody id="stagedBatchTbody">
-                            <tr>
-                                <td colspan="5" class="text-center text-muted py-3 small">Aún no has añadido ítems a la tanda.</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <div class="modal-footer bg-light py-2">
-                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-califit btn-sm px-4" id="btnSubmitBatch" onclick="submitBatch()">
-                    <i class="bi bi-send-fill me-1"></i> Enviar Tanda a Cocina
-                </button>
             </div>
         </div>
     </div>
 </div>
 
-{{-- MODAL DE COBRO / LIQUIDACIÓN (RESTAURANT ORDER SETTLE - ESTILO IMAGEN 1) --}}
+{{-- MODAL DE COBRO / LIQUIDACIÓN (RESTAURANT ORDER SETTLE - CON DETALLE VISIBLE DE LO QUE SE COBRA) --}}
 <div class="modal fade" id="settlementModal" tabindex="-1" aria-labelledby="settlementModalLabel" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             {{-- Cabecera Limpia y Ergonómica --}}
             <div class="modal-header d-flex align-items-start justify-content-between pb-3 border-bottom bg-white py-3 px-4">
@@ -909,8 +1122,15 @@
             </div>
 
             <div class="modal-body p-4 bg-white">
+                @php
+                    $unpaidSettleItems = $order->items
+                        ->where('status', '!=', 'cancelled')
+                        ->filter(fn ($it) => !$it->is_paid && (float) ($it->pending_quantity ?? $it->quantity) > 0.0001)
+                        ->values();
+                    $settleOrderNotes = trim((string) ($order->clean_notes ?: ($order->notes ?? '')));
+                @endphp
                 <div class="row g-4">
-                    {{-- COLUMNA IZQUIERDA: MÉTODOS DE PAGO Y CRÉDITO --}}
+                    {{-- COLUMNA IZQUIERDA: VENTA A CRÉDITO / FIADO + MÉTODOS DE PAGO --}}
                     <div class="col-lg-7">
                         {{-- Opción Venta a Crédito / Fiado --}}
                         <div class="card p-3 border rounded-3 mb-3 bg-light">
@@ -927,7 +1147,7 @@
                                         <strong>Aislamiento de Caja:</strong> El inventario se descontará inmediatamente, pero no sumará dinero en caja hoy.
                                     </div>
                                 </div>
-                                
+
                                 <div class="mb-2">
                                     <label class="form-label small fw-bold text-dark mb-1">Cliente Registrado Obligatorio: <span class="text-danger">*</span></label>
                                     <div class="input-group input-group-sm mb-1">
@@ -975,66 +1195,118 @@
 
                         {{-- Sección de Pagos Inmediatos --}}
                         <div id="settleStandardPaymentsSection">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <div>
-                                    <label class="form-label small fw-semibold text-muted mb-0">
-                                        <i class="bi bi-wallet2 me-1"></i>Métodos de Pago
-                                    </label>
-                                    <small class="text-muted d-block" style="font-size: 0.73rem;">El sistema calcula automáticamente el saldo restante para pagos mixtos.</small>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <label class="form-label small fw-bold text-dark mb-0">
+                                    <i class="bi bi-wallet2 text-success me-1"></i>Métodos de Pago
+                                </label>
+                                <div class="d-flex gap-1.5 flex-wrap">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary py-0.5 px-2.5 rounded-pill fw-semibold text-nowrap" style="font-size: 0.75rem;" onclick="splitSettlePaymentHalf()">
+                                        <i class="bi bi-columns-gap me-1"></i>50/50
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-success py-0.5 px-2.5 rounded-pill fw-semibold text-nowrap" style="font-size: 0.75rem;" onclick="addSettlePaymentLine()" id="btnSettleAddPayment">
+                                        <i class="bi bi-plus-circle me-1"></i>Agregar método
+                                    </button>
                                 </div>
-                                <button type="button" class="btn btn-sm btn-outline-success py-1 px-3 rounded-pill fw-semibold" onclick="addSettlePaymentLine()" id="btnSettleAddPayment">
-                                    <i class="bi bi-plus-circle me-1"></i>Agregar método
-                                </button>
                             </div>
 
-                        {{-- Encabezados de columnas --}}
-                        <div class="row g-2 text-muted fw-bold px-2 mb-1" style="font-size: 0.72rem; letter-spacing: 0.5px;">
-                            <div class="col-4 text-uppercase">1. Método</div>
-                            <div class="col-4 text-uppercase">2. Monto a Cobrar</div>
-                            <div class="col-3 text-uppercase">3. Recibido / Soporte</div>
-                            <div class="col-1 text-center"></div>
-                        </div>
+                            <div id="settlePaymentLinesContainer" class="vstack gap-1.5 mb-2"></div>
 
-                        <div id="settlePaymentLinesContainer" class="vstack gap-2 mb-2"></div>
-
-                        {{-- Indicador dinámico de saldo / balance --}}
-                        <div class="p-2 bg-light rounded-3 border text-center small mb-3">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <span class="text-muted">Total cubierto: <strong id="settleModalCovered" class="text-dark font-monospace">$0</strong></span>
-                                <div id="settleModalDiff"><span class="fw-bold text-success font-monospace">$0 (Exacto)</span></div>
+                            {{-- Indicador dinámico de saldo / balance --}}
+                            <div class="py-1.5 px-2.5 bg-light rounded-3 border small mb-2">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="text-muted">Cubierto: <strong id="settleModalCovered" class="text-dark font-monospace">$0</strong></span>
+                                    <div id="settleModalDiff"><span class="fw-bold text-success font-monospace">$0 (Exacto)</span></div>
+                                </div>
                             </div>
-                        </div>
 
-                        {{-- Atajos rápidos de efectivo --}}
-                        <div class="pt-2 border-top">
-                            <span class="small text-muted d-block mb-1.5 fw-semibold"><i class="bi bi-lightning-charge me-1"></i>Atajos Rápidos de Efectivo:</span>
-                            <div class="d-flex flex-wrap gap-1.5">
-                                <button type="button" class="btn btn-sm btn-outline-secondary px-2.5 py-1 fw-semibold rounded-2" onclick="setSettleCashQuick('exact')">Exacto</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary px-2.5 py-1 fw-semibold rounded-2" onclick="setSettleCashQuick(10000)">$10.000</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary px-2.5 py-1 fw-semibold rounded-2" onclick="setSettleCashQuick(20000)">$20.000</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary px-2.5 py-1 fw-semibold rounded-2" onclick="setSettleCashQuick(50000)">$50.000</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary px-2.5 py-1 fw-semibold rounded-2" onclick="setSettleCashQuick(100000)">$100.000</button>
+                            {{-- Atajos rápidos de efectivo --}}
+                            <div class="d-flex flex-wrap align-items-center gap-1.5 pt-1.5 border-top mb-2">
+                                <span class="small text-muted fw-semibold me-1" style="font-size: 0.73rem;"><i class="bi bi-lightning-charge text-warning me-1"></i>Efectivo:</span>
+                                <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.73rem;" onclick="setSettleCashQuick('exact')">Exacto</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.73rem;" onclick="setSettleCashQuick(10000)">$10.000</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.73rem;" onclick="setSettleCashQuick(20000)">$20.000</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.73rem;" onclick="setSettleCashQuick(50000)">$50.000</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.73rem;" onclick="setSettleCashQuick(100000)">$100.000</button>
                             </div>
-                        </div>
 
-                        {{-- Caja destacada de Cambio / Vuelto --}}
-                        <div class="p-3 rounded-3 mt-3" id="settleChangeBox" style="background-color: #ecfdf5; border: 1px solid #a7f3d0; transition: all 0.2s ease;">
-                            <div id="settleChangeAmount">
-                                <div class="small fw-bold text-muted mb-1 text-uppercase">Cambio / Vuelto al Cliente</div>
-                                <h4 class="fw-black mb-0 text-success font-monospace">$0</h4>
+                            {{-- Caja destacada de Cambio / Vuelto --}}
+                            <div class="py-2 px-3 rounded-3" id="settleChangeBox" style="background-color: #ecfdf5; border: 1px solid #a7f3d0; transition: all 0.2s ease;">
+                                <div id="settleChangeAmount" class="d-flex justify-content-between align-items-center">
+                                    <span class="small fw-bold text-muted text-uppercase mb-0" style="font-size: 0.7rem;">Cambio / Vuelto al Cliente</span>
+                                    <h5 class="fw-black mb-0 text-success font-monospace">$0</h5>
+                                </div>
                             </div>
-                        </div>
                         </div>
                     </div>
 
-                    {{-- COLUMNA DERECHA: RESUMEN Y ACCIÓN DE LIQUIDACIÓN --}}
+                    {{-- COLUMNA DERECHA: DETALLE DE PLATOS, CLIENTE, MESA, RESUMEN DE COBRO Y ACCIÓN --}}
                     <div class="col-lg-5">
                         <div class="card p-3 border rounded-3 bg-light h-100 d-flex flex-column justify-content-between">
                             <div>
+                                {{-- Detalle Visible de lo que estás cobrando --}}
+                                <div class="card border rounded-3 bg-white mb-3 shadow-sm">
+                                    <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center gap-2">
+                                        <span class="fw-bold text-dark small text-uppercase mb-0">
+                                            <i class="bi bi-bag-check-fill text-success me-1"></i>Detalle que estás cobrando
+                                        </span>
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">
+                                            {{ $unpaidSettleItems->count() }} ítem(s)
+                                        </span>
+                                    </div>
+                                    <div class="card-body p-2.5" style="max-height: 175px; overflow-y: auto;">
+                                        @forelse($unpaidSettleItems as $sItem)
+                                            @php
+                                                $sPendingQty = (float) ($sItem->pending_quantity ?? $sItem->quantity);
+                                                $sPendingSubtotal = (float) ($sItem->pending_subtotal ?? $sItem->subtotal);
+                                                $sNoteClean = $sItem->clean_note;
+                                            @endphp
+                                            <div class="py-1.5 {{ !$loop->last ? 'border-bottom' : '' }}">
+                                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                                    <div class="small fw-bold text-dark lh-sm">
+                                                        <span class="text-success font-monospace">{{ $sPendingQty }}x</span>
+                                                        {{ $sItem->product->nombre ?? 'Plato' }}
+                                                    </div>
+                                                    <span class="small fw-bold text-dark font-monospace text-nowrap">
+                                                        ${{ number_format($sPendingSubtotal, 0, ',', '.') }}
+                                                    </span>
+                                                </div>
+                                                @if($sItem->options && $sItem->options->count() > 0)
+                                                    <div class="d-flex flex-wrap gap-1 mt-1">
+                                                        @foreach($sItem->options as $sOpt)
+                                                            <span class="badge bg-light text-secondary border fw-normal" style="font-size: 0.68rem;">
+                                                                {{ $sOpt->group_name ? $sOpt->group_name . ': ' : '' }}{{ $sOpt->option_name }}@if((float)$sOpt->extra_price > 0) (+${{ number_format($sOpt->extra_price, 0, ',', '.') }})@endif
+                                                            </span>
+                                                        @endforeach
+                                                    </div>
+                                                @endif
+                                                @if($sItem->additions && $sItem->additions->count() > 0)
+                                                    <div class="mt-0.5 ps-2 text-muted" style="font-size: 0.72rem;">
+                                                        @foreach($sItem->additions as $sAdd)
+                                                            <div>+ {{ $sAdd->addition->nombre ?? 'Adición' }} (x{{ (float)($sAdd->pending_quantity ?? $sAdd->quantity) }})</div>
+                                                        @endforeach
+                                                    </div>
+                                                @endif
+                                                @if($sNoteClean !== '')
+                                                    <div class="mt-1 px-2 py-0.5 rounded bg-warning-subtle text-dark border border-warning-subtle" style="font-size: 0.72rem;">
+                                                        <strong>Nota:</strong> {{ $sNoteClean }}
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        @empty
+                                            <div class="text-center text-muted small py-2">No hay ítems pendientes por cobrar.</div>
+                                        @endforelse
+                                        @if($settleOrderNotes !== '')
+                                            <div class="mt-2 pt-2 border-top small text-dark bg-warning-subtle px-2 py-1.5 rounded">
+                                                <strong><i class="bi bi-chat-square-text me-1"></i>Nota general:</strong> {{ $settleOrderNotes }}
+                                            </div>
+                                        @endif
+                                    </div>
+                                </div>
+
                                 <div class="border-bottom pb-3 mb-3">
                                     <h6 class="fw-bold text-uppercase text-muted small mb-2"><i class="bi bi-calculator me-1"></i>Resumen de Cobro</h6>
 
-                                    {{-- Selector Triple Unificado de Cliente --}}
+                                    {{-- Cliente Facturación --}}
                                     <div class="mb-2">
                                         <label class="form-label small fw-bold text-dark mb-1">
                                             <i class="bi bi-person text-success me-1"></i>Cliente Facturación:
@@ -1128,6 +1400,60 @@
                                     </div>
 
                                     {{-- Desglose Numérico --}}
+                                    @php
+                                        $settlePlatosBase = 0.0;
+                                        $settleAgrandados = 0.0;
+                                        $settleAdiciones = 0.0;
+                                        $settleDesechables = 0.0;
+                                        $settleDesechablesQty = 0.0;
+                                        foreach ($unpaidSettleItems as $uIt) {
+                                            $uQty = (float) ($uIt->pending_quantity ?? $uIt->quantity);
+                                            $esDesechableSettle = (!empty($disposableProduct) && (int) $uIt->product_id === (int) $disposableProduct->id)
+                                                || str_contains(strtolower((string) ($uIt->notes ?? '')), 'desechable');
+                                            if ($esDesechableSettle) {
+                                                $settleDesechables += ((float) $uIt->unit_price) * $uQty;
+                                                $settleDesechablesQty += $uQty;
+                                                continue;
+                                            }
+                                            $settlePlatosBase += ((float) $uIt->unit_price) * $uQty;
+                                            if ($uIt->options) {
+                                                $settleAgrandados += ((float) $uIt->options->sum('extra_price')) * $uQty;
+                                            }
+                                            if ($uIt->additions) {
+                                                foreach ($uIt->additions as $uAdd) {
+                                                    $uAddQty = (float) ($uAdd->pending_quantity ?? $uAdd->quantity ?? 0);
+                                                    $settleAdiciones += ((float) ($uAdd->unit_price ?? 0)) * $uAddQty;
+                                                }
+                                            }
+                                        }
+                                    @endphp
+                                    @if($settleAgrandados > 0 || $settleAdiciones > 0 || $settleDesechables > 0)
+                                        <div class="rounded-3 bg-white border p-2 mb-2 small">
+                                            <div class="d-flex justify-content-between text-muted mb-0.5">
+                                                <span>Platos base:</span>
+                                                <span class="fw-semibold text-dark font-monospace">${{ number_format($settlePlatosBase, 0, ',', '.') }}</span>
+                                            </div>
+                                            @if($settleAgrandados > 0)
+                                                <div class="d-flex justify-content-between text-success mb-0.5">
+                                                    <span>Agrandados / opciones:</span>
+                                                    <span class="fw-semibold font-monospace">+${{ number_format($settleAgrandados, 0, ',', '.') }}</span>
+                                                </div>
+                                            @endif
+                                            @if($settleAdiciones > 0)
+                                                <div class="d-flex justify-content-between text-success mb-0.5">
+                                                    <span>Adiciones / extras:</span>
+                                                    <span class="fw-semibold font-monospace">+${{ number_format($settleAdiciones, 0, ',', '.') }}</span>
+                                                </div>
+                                            @endif
+                                            @if($settleDesechables > 0)
+                                                <div class="d-flex justify-content-between text-warning-emphasis fw-semibold pt-1 mt-1 border-top border-warning-subtle">
+                                                    <span><i class="bi bi-box-seam me-1"></i>Desechables ({{ (float)$settleDesechablesQty }}x):</span>
+                                                    <span class="font-monospace">+${{ number_format($settleDesechables, 0, ',', '.') }}</span>
+                                                </div>
+                                            @endif
+                                        </div>
+                                    @endif
+
                                     <div class="d-flex justify-content-between align-items-center mb-1">
                                         <span class="text-muted small">Subtotal Consumo:</span>
                                         <span class="fw-semibold font-monospace" id="settleSummarySubtotal">${{ number_format($pendingSubtotal ?? $order->subtotal, 0, ',', '.') }}</span>
@@ -1156,7 +1482,7 @@
                                     </div>
 
                                     {{-- Caja Destacada de Total a Cobrar --}}
-                                    <div class="bg-white p-3 rounded-3 border mt-3 text-center shadow-sm">
+                                    <div class="bg-white p-3 rounded-3 border mt-2 text-center shadow-sm">
                                         <span class="text-muted small d-block text-uppercase fw-bold" style="font-size: 0.72rem; letter-spacing: 0.5px;">TOTAL A COBRAR</span>
                                         <span class="fw-black fs-2 font-monospace d-block" id="settleModalTotal" style="color: #10B981;">${{ number_format($pendingTotal ?? $order->total, 0, ',', '.') }}</span>
                                     </div>
@@ -1172,6 +1498,9 @@
                                     <i class="bi bi-check2-circle fs-5"></i>
                                     <span class="fs-6">Cerrar Venta (Sin Factura)</span>
                                 </button>
+                                <button type="button" class="btn btn-outline-warning text-dark w-100 py-2 rounded-pill fw-semibold small" onclick="openDisposableFromSettlement()">
+                                    <i class="bi bi-box-seam me-1"></i> ¿Pidió desechable para llevar? Agregar
+                                </button>
                                 <small class="text-muted text-center d-block mt-1" style="font-size: 0.72rem;">
                                     Libera la mesa al instante; elige si deseas emitir la factura de 80 mm o cerrar sin imprimir.
                                 </small>
@@ -1179,6 +1508,35 @@
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- MODAL VISTA PREVIA COMANDA TÉRMICA 80MM --}}
+<div class="modal fade" id="kitchenPreviewModal" tabindex="-1" aria-labelledby="kitchenPreviewModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 410px;">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-dark text-white py-2.5 px-3 border-bottom border-secondary">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-receipt-cutoff text-warning fs-5"></i>
+                    <div>
+                        <h6 class="modal-title fw-bold mb-0" id="kitchenPreviewModalLabel">Comanda Cocina / Barra (80mm)</h6>
+                        <small class="text-white-50" id="kitchenPreviewSubtitle" style="font-size: 0.74rem;">{{ $order->order_number }} &bull; Papel Térmico 80mm</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-2 bg-secondary-subtle d-flex justify-content-center">
+                <div class="bg-white shadow-sm border rounded-2 overflow-hidden" style="width: 328px; max-width: 100%;">
+                    <iframe id="kitchenPreviewIframe" src="about:blank" title="Vista Previa Comanda 80mm" style="width: 100%; height: 470px; border: 0;"></iframe>
+                </div>
+            </div>
+            <div class="modal-footer bg-white py-2 px-3 d-flex justify-content-between">
+                <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" data-bs-dismiss="modal">Cerrar</button>
+                <a id="kitchenPreviewPrintBtn" href="{{ route('prints.orders.kitchen', ['order' => $order, 'batch' => 'all', 'reprint' => 1]) }}" target="_blank" class="btn btn-califit btn-sm rounded-pill px-3 fw-bold">
+                    <i class="bi bi-printer-fill me-1"></i> Imprimir en 80mm
+                </a>
             </div>
         </div>
     </div>
@@ -1533,14 +1891,19 @@
                                 </div>
 
                                 {{-- 4. Métodos de Pago Mixtos y Atajos de Efectivo --}}
-                                <div class="mb-3" id="splitStandardPaymentsSection">
+                                <div class="mb-2" id="splitStandardPaymentsSection">
                                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                                         <label class="form-label small fw-bold text-dark mb-0">
-                                            <i class="bi bi-wallet2 text-success me-1"></i>Métodos de Pago:
+                                            <i class="bi bi-wallet2 text-success me-1"></i>Métodos de Pago
                                         </label>
-                                        <button type="button" class="btn btn-sm btn-outline-success py-1 px-2.5 rounded-pill fw-semibold flex-shrink-0" onclick="addSplitPaymentLine()" id="btnSplitAddPayment" style="font-size: 0.74rem; white-space: nowrap;">
-                                            <i class="bi bi-plus-circle me-1"></i>Agregar otro medio
-                                        </button>
+                                        <div class="d-flex gap-1.5 flex-wrap">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary py-0.5 px-2.5 rounded-pill fw-semibold" onclick="splitPartialHalf()" style="font-size: 0.74rem; white-space: nowrap;">
+                                                <i class="bi bi-columns-gap me-1"></i>50/50
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-outline-success py-0.5 px-2.5 rounded-pill fw-semibold flex-shrink-0" onclick="addSplitPaymentLine()" id="btnSplitAddPayment" style="font-size: 0.74rem; white-space: nowrap;">
+                                                <i class="bi bi-plus-circle me-1"></i>Agregar método
+                                            </button>
+                                        </div>
                                     </div>
 
                                     {{-- Alerta informativa cuando no hay platos seleccionados --}}
@@ -1549,32 +1912,30 @@
                                         <span>Seleccione al menos un plato en la lista.</span>
                                     </div>
 
-                                    <div id="splitPaymentLinesContainer" class="vstack gap-2 mb-2"></div>
+                                    <div id="splitPaymentLinesContainer" class="vstack gap-1.5 mb-2"></div>
 
                                     {{-- Barra de Resumen en Tiempo Real y Atajos Rápidos de Efectivo --}}
-                                    <div class="pt-2 border-top" id="splitCashShortcuts">
-                                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                                            <span class="small text-muted fw-semibold" style="font-size: 0.75rem;">
-                                                <i class="bi bi-shield-check text-success me-1"></i>Total cubierto: <strong class="text-dark font-monospace split-total-num" id="splitCoveredText">$0</strong>
+                                    <div class="pt-1.5 border-top" id="splitCashShortcuts">
+                                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1.5 py-1 px-2 bg-light rounded-3 border">
+                                            <span class="small text-muted fw-semibold" style="font-size: 0.74rem;">
+                                                Cubierto: <strong class="text-dark font-monospace split-total-num" id="splitCoveredText">$0</strong>
                                             </span>
-                                            <span class="badge bg-light text-muted border font-monospace px-2 py-1 text-wrap text-start" id="splitCoveredBadge" style="font-size: 0.72rem;">$0 (Exacto)</span>
+                                            <span class="badge bg-light text-muted border font-monospace px-2 py-0.5 text-wrap text-start" id="splitCoveredBadge" style="font-size: 0.71rem;">$0 (Exacto)</span>
                                         </div>
-                                        <div class="d-flex align-items-center justify-content-between mb-1.5">
-                                            <span class="small text-muted fw-semibold" style="font-size: 0.72rem;"><i class="bi bi-lightning-charge text-warning me-1"></i>Atajos Efectivo:</span>
-                                        </div>
-                                        <div class="d-flex flex-wrap gap-1.5">
-                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2.5 py-1 fw-semibold rounded-2" style="font-size: 0.75rem; min-height: 36px;" onclick="setSplitCashQuick('exact')">✓ Exacto</button>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2.5 py-1 fw-semibold rounded-2" style="font-size: 0.75rem; min-height: 36px;" onclick="setSplitCashQuick(10000)">$10.000</button>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2.5 py-1 fw-semibold rounded-2" style="font-size: 0.75rem; min-height: 36px;" onclick="setSplitCashQuick(20000)">$20.000</button>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2.5 py-1 fw-semibold rounded-2" style="font-size: 0.75rem; min-height: 36px;" onclick="setSplitCashQuick(50000)">$50.000</button>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2.5 py-1 fw-semibold rounded-2" style="font-size: 0.75rem; min-height: 36px;" onclick="setSplitCashQuick(100000)">$100.000</button>
+                                        <div class="d-flex flex-wrap align-items-center gap-1 mb-1.5">
+                                            <span class="small text-muted fw-semibold me-1" style="font-size: 0.72rem;"><i class="bi bi-lightning-charge text-warning me-1"></i>Efectivo:</span>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.72rem;" onclick="setSplitCashQuick('exact')">Exacto</button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.72rem;" onclick="setSplitCashQuick(10000)">$10.000</button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.72rem;" onclick="setSplitCashQuick(20000)">$20.000</button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.72rem;" onclick="setSplitCashQuick(50000)">$50.000</button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.72rem;" onclick="setSplitCashQuick(100000)">$100.000</button>
                                         </div>
                                     </div>
 
                                     {{-- Caja Destacada de Cambio / Vuelto al Cliente --}}
-                                    <div class="p-2.5 rounded-3 mt-2.5" id="splitChangeBox" style="background-color: #ecfdf5; border: 1px solid #a7f3d0; transition: all 0.2s ease;">
+                                    <div class="py-2 px-2.5 rounded-3 mt-1.5" id="splitChangeBox" style="background-color: #ecfdf5; border: 1px solid #a7f3d0; transition: all 0.2s ease;">
                                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                            <span class="small fw-bold text-muted text-uppercase" style="font-size: 0.72rem;">Cambio / Vuelto:</span>
+                                            <span class="small fw-bold text-muted text-uppercase" style="font-size: 0.7rem;">Cambio / Vuelto:</span>
                                             <h5 class="fw-black mb-0 text-success font-monospace split-total-num" id="splitChangeDisplay">$0</h5>
                                         </div>
                                     </div>
@@ -1651,6 +2012,78 @@
     </div>
 </div>
 
+{{-- MODAL AGREGAR DESECHABLE PARA LLEVAR --}}
+<div class="modal fade" id="addDisposableModal" tabindex="-1" aria-labelledby="addDisposableModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form id="addDisposableForm" onsubmit="submitAddDisposable(event)" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            @csrf
+            <div class="modal-header py-2.5 px-3 text-white" style="background-color: #111827; border-bottom: 3px solid #F59E0B;">
+                <h6 class="modal-title fw-bold mb-0" id="addDisposableModalLabel">
+                    <i class="bi bi-box-seam text-warning me-1"></i>Agregar Desechable (Para Llevar)
+                </h6>
+                <button type="button" class="btn-close btn-close-white btn-sm" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-3 bg-white">
+                @if(!empty($disposableProduct))
+                    <div class="alert alert-light border rounded-3 py-2 px-3 mb-3 d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-bold text-dark small">{{ $disposableProduct->nombre }}</div>
+                            <small class="text-muted" style="font-size: 0.72rem;">Se suma a la cuenta de esta mesa y descuenta del inventario al cobrar.</small>
+                        </div>
+                        <span class="badge {{ (float) $disposableProduct->stock > 0 ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle' }} rounded-pill px-2.5 py-1 text-nowrap">
+                            Stock: {{ (float) $disposableProduct->stock }} {{ $disposableProduct->unidad_corta }}
+                        </span>
+                    </div>
+
+                    <div class="row g-2.5 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-bold text-dark mb-1">Cantidad de empaques:</label>
+                            <div class="input-group input-group-sm">
+                                <button type="button" class="btn btn-outline-secondary px-2.5" onclick="adjustModalDisposableQty(-1)">-</button>
+                                <input type="number" id="disposableQtyInput" class="form-control text-center fw-bold font-monospace no-spinners" min="1" step="1" value="1" oninput="updateDisposableModalPreview()" required>
+                                <button type="button" class="btn btn-outline-secondary px-2.5" onclick="adjustModalDisposableQty(1)">+</button>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-bold text-dark mb-1">Valor unitario ($):</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-light fw-bold">$</span>
+                                <input type="number" id="disposablePriceInput" class="form-control text-end fw-bold font-monospace no-spinners" min="0" step="500" value="{{ (int) round($disposableUnitPrice ?? 2000) }}" oninput="updateDisposableModalPreview()" required>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-dark mb-1">Motivo / Nota en comanda:</label>
+                        <input type="text" id="disposableNotesInput" class="form-control form-control-sm" maxlength="200" value="Empaque desechable para llevar" placeholder="Ej: Para llevar sobrante de almuerzo">
+                    </div>
+
+                    <div class="p-2.5 rounded-3 bg-light border d-flex justify-content-between align-items-center">
+                        <span class="small fw-semibold text-muted">Subtotal adicional a cargar:</span>
+                        <span class="fs-5 fw-black font-monospace text-success" id="disposablePreviewTotal">+$2.000</span>
+                    </div>
+                @else
+                    <div class="alert alert-warning border-warning rounded-3 mb-0 small">
+                        <div class="fw-bold text-dark mb-1"><i class="bi bi-exclamation-triangle me-1"></i>Falta crear el producto "Desechable"</div>
+                        <p class="mb-2 text-muted">Para poder cobrar desechables y descontarlos del inventario, crea primero un producto activo llamado <strong>Desechable</strong> en Productos/Inventario con unidad en <strong>Unidades</strong>.</p>
+                        <a href="{{ route('products.create') }}" class="btn btn-sm btn-warning fw-bold text-dark">
+                            <i class="bi bi-plus-circle me-1"></i> Crear producto Desechable
+                        </a>
+                    </div>
+                @endif
+            </div>
+            <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-light btn-sm border px-3" data-bs-dismiss="modal">Cancelar</button>
+                @if(!empty($disposableProduct))
+                    <button type="submit" class="btn btn-warning btn-sm px-3 fw-bold text-dark" id="btnSubmitDisposable">
+                        <i class="bi bi-check2-circle me-1"></i> Agregar a la Cuenta
+                    </button>
+                @endif
+            </div>
+        </form>
+    </div>
+</div>
+
 @include('restaurant.partials.dish-options-helper', ['products' => $products ?? collect()])
 
 <script>
@@ -1666,7 +2099,81 @@ let splitPaymentLines = [];
 
 let allBatchOptions = [];
 
+function adjustModalDisposableQty(delta) {
+    const inp = document.getElementById('disposableQtyInput');
+    if (!inp) return;
+    const cur = parseInt(inp.value, 10) || 1;
+    inp.value = String(Math.max(1, cur + delta));
+    updateDisposableModalPreview();
+}
+
+function updateDisposableModalPreview() {
+    const qty = Math.max(0, parseFloat(document.getElementById('disposableQtyInput')?.value) || 0);
+    const price = Math.max(0, parseFloat(document.getElementById('disposablePriceInput')?.value) || 0);
+    const total = Math.round(qty * price);
+    const out = document.getElementById('disposablePreviewTotal');
+    if (out) out.textContent = '+$' + total.toLocaleString('es-CO');
+}
+
+function openDisposableFromSettlement() {
+    const settleEl = document.getElementById('settlementModal');
+    const settleModal = settleEl ? bootstrap.Modal.getInstance(settleEl) : null;
+    if (settleModal) {
+        settleModal.hide();
+    }
+    setTimeout(() => {
+        const dispEl = document.getElementById('addDisposableModal');
+        if (dispEl) {
+            bootstrap.Modal.getOrCreateInstance(dispEl).show();
+        }
+    }, 220);
+}
+
+async function submitAddDisposable(event) {
+    event.preventDefault();
+    const qty = parseFloat(document.getElementById('disposableQtyInput')?.value || '1');
+    const unitPrice = parseFloat(document.getElementById('disposablePriceInput')?.value || '0');
+    const notes = document.getElementById('disposableNotesInput')?.value || 'Empaque desechable para llevar';
+    const btn = document.getElementById('btnSubmitDisposable');
+    if (btn) btn.disabled = true;
+
+    try {
+        const res = await fetch("{{ route('restaurant.orders.add-disposable', $order) }}", {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': "{{ csrf_token() }}"
+            },
+            body: JSON.stringify({
+                quantity: qty,
+                unit_price: unitPrice,
+                notes: notes
+            })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            if (typeof califitNotify === 'function') {
+                califitNotify(data.message || 'Desechable agregado a la comanda.', 'success', 'Empaque Agregado');
+            }
+            window.location.reload();
+        } else {
+            if (typeof califitNotify === 'function') {
+                califitNotify(data.message || 'No se pudo agregar el desechable.', 'danger', 'Error');
+            }
+            if (btn) btn.disabled = false;
+        }
+    } catch (err) {
+        console.error(err);
+        if (typeof califitNotify === 'function') {
+            califitNotify('Error de comunicación al agregar el desechable.', 'danger', 'Error');
+        }
+        if (btn) btn.disabled = false;
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+    updateDisposableModalPreview();
     const sel = document.getElementById('batchProductSelect');
     if (sel) {
         allBatchOptions = Array.from(sel.querySelectorAll('option')).map(opt => ({
@@ -1720,6 +2227,9 @@ function onBatchProductChange(syncInput = true) {
     if (typeof window.renderDishOptionGroupsUI === 'function') {
         window.renderDishOptionGroupsUI('batchOptionsSection', opt ? opt.value : '', 'batch');
     }
+    if (window.CALIFIT_STAGE_UX) {
+        window.CALIFIT_STAGE_UX.syncSelectedCard('batch');
+    }
 }
 
 function adjustBatchAddQty(id, delta) {
@@ -1728,6 +2238,7 @@ function adjustBatchAddQty(id, delta) {
     let qty = parseInt(el.textContent) || 0;
     qty = Math.max(0, qty + delta);
     el.textContent = qty;
+    if (window.CALIFIT_STAGE_UX) window.CALIFIT_STAGE_UX.syncSelectedCard('batch');
 }
 
 function addStagedBatchItem() {
@@ -1760,11 +2271,13 @@ function addStagedBatchItem() {
         }
     });
 
+    const combinedNotes = [optRes.skipNote, notes].filter(Boolean).join(' | ');
+
     stagedBatchItems.push({
         product_id: productId,
         name: productName,
         quantity: qty,
-        notes: notes || null,
+        notes: combinedNotes || null,
         additions: selectedAdds,
         options: optRes.optionIds,
         optionLabels: optRes.labels
@@ -1795,10 +2308,16 @@ function escapeHtml(text) {
 
 function renderStagedBatchTable() {
     const tbody = document.getElementById('stagedBatchTbody');
+    const countBadge = document.getElementById('batchStagedCountBadge');
     tbody.innerHTML = '';
 
+    if (countBadge) {
+        countBadge.textContent = `${stagedBatchItems.length} ítem(s)`;
+    }
+
     if (stagedBatchItems.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3 small">Aún no has añadido ítems a la tanda.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4 small">Aún no has añadido ítems a la tanda.</td></tr>';
+        if (window.CALIFIT_STAGE_UX) window.CALIFIT_STAGE_UX.syncFooterBadge('batch', 0);
         return;
     }
 
@@ -1819,6 +2338,8 @@ function renderStagedBatchTable() {
         `;
         tbody.appendChild(tr);
     });
+
+    if (window.CALIFIT_STAGE_UX) window.CALIFIT_STAGE_UX.syncFooterBadge('batch', stagedBatchItems.length);
 }
 
 function removeStagedBatchItem(index) {
@@ -1827,6 +2348,9 @@ function removeStagedBatchItem(index) {
 }
 
 async function submitBatch() {
+    if (window.CALIFIT_STAGE_UX && !window.CALIFIT_STAGE_UX.guardBeforeSubmit('batch', 'btnAddBatchItem', 'la tanda')) {
+        return;
+    }
     if (stagedBatchItems.length === 0) {
         califitNotify('Debes agregar al menos un plato a la tanda para enviar a cocina.', 'warning', 'Tanda Vacía');
         return;
@@ -2043,6 +2567,29 @@ async function submitQuickCustomer(e) {
     }
 }
 
+function openKitchenPreviewModal(batch = 'all') {
+    const iframe = document.getElementById('kitchenPreviewIframe');
+    const printBtn = document.getElementById('kitchenPreviewPrintBtn');
+    const sub = document.getElementById('kitchenPreviewSubtitle');
+    const baseUrl = @json(route('prints.orders.kitchen', ['order' => $order, 'batch' => '__BATCH__']));
+    const batchStr = String(batch ?? 'all');
+    const urlPreview = baseUrl.replace('__BATCH__', encodeURIComponent(batchStr)) + '?preview=1';
+    const urlPrint = baseUrl.replace('__BATCH__', encodeURIComponent(batchStr)) + '?reprint=1';
+
+    if (iframe) iframe.src = urlPreview;
+    if (printBtn) printBtn.href = urlPrint;
+    if (sub) {
+        sub.textContent = batchStr === 'all'
+            ? '{{ $order->order_number }} • Todas las tandas (80mm)'
+            : `{{ $order->order_number }} • Tanda #${batchStr} (80mm)`;
+    }
+
+    const modalEl = document.getElementById('kitchenPreviewModal');
+    if (modalEl) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+}
+
 // ==========================================
 // LIQUIDACIÓN TOTAL (COBRAR TOTAL / SETTLEMENT)
 // ==========================================
@@ -2105,7 +2652,7 @@ function toggleSettleTip(checked) {
         if (container) container.classList.remove('d-none');
         settleTipAmount = Math.round(ORDER_PENDING_SUBTOTAL * 0.10);
         const amtInput = document.getElementById('settleTipAmount');
-        if (amtInput) amtInput.value = settleTipAmount;
+        if (amtInput) amtInput.value = window.CalifitPayUI ? window.CalifitPayUI.fmtInput(settleTipAmount) : settleTipAmount;
     } else {
         if (container) container.classList.add('d-none');
         settleTipAmount = 0;
@@ -2114,7 +2661,8 @@ function toggleSettleTip(checked) {
 }
 
 function onSettleTipAmountChange() {
-    const val = parseFloat(document.getElementById('settleTipAmount').value) || 0;
+    const raw = document.getElementById('settleTipAmount').value;
+    const val = window.parseCopNumber ? window.parseCopNumber(raw) : (parseFloat(raw) || 0);
     settleTipAmount = Math.max(0, val);
     recalculateSettleOrderTotal();
 }
@@ -2184,161 +2732,69 @@ function recalculateSettleOrderTotal() {
 function renderSettlePaymentLines() {
     const container = document.getElementById('settlePaymentLinesContainer');
     if (!container) return;
-    container.innerHTML = '';
 
     const covered = settlePaymentLines.reduce((acc, p) => acc + (parseFloat(p.amount) || 0), 0);
     const diff = ORDER_TOTAL - covered;
 
-    settlePaymentLines.forEach((line, idx) => {
-        const div = document.createElement('div');
-        div.className = 'p-2.5 bg-white rounded-3 border shadow-sm';
-
-        let thirdFieldHtml = '';
-        if (line.method === 'cash') {
-            thirdFieldHtml = `
-                <label class="form-label d-block text-muted mb-1 text-truncate" style="font-size: 0.7rem; font-weight: 600;" title="Dinero en efectivo entregado por el cliente">
-                    CLIENTE ENTREGA
-                </label>
-                <div class="input-group">
-                    <span class="input-group-text bg-light text-muted fw-semibold">$</span>
-                    <input type="number" class="form-control text-end fw-bold text-dark font-monospace no-spinners" 
-                           style="min-width: 90px;"
-                           placeholder="Entregado" 
-                           value="${line.cash_received !== null && line.cash_received !== undefined ? line.cash_received : ''}" 
-                           oninput="updateSettleCashReceived(${idx}, this.value)" 
-                           title="Dinero entregado por el cliente (para calcular vuelto)">
-                </div>
-            `;
-        } else if (line.method === 'card') {
-            thirdFieldHtml = `
-                <label class="form-label d-block text-muted mb-1 text-truncate" style="font-size: 0.7rem; font-weight: 600;" title="N° de Aprobación o Voucher del datáfono">
-                    N° VOUCHER / APROB.
-                </label>
-                <input type="text" class="form-control form-control-sm" 
-                       placeholder="Ej. Aprob. 4589" 
-                       value="${escapeHtml(line.reference || '')}" 
-                       oninput="updateSettleRef(${idx}, this.value)" 
-                       title="Número de comprobante o aprobación del datáfono">
-            `;
-        } else if (line.method === 'transfer') {
-            thirdFieldHtml = `
-                <label class="form-label d-block text-muted mb-1 text-truncate" style="font-size: 0.7rem; font-weight: 600;" title="N° de Comprobante / Transacción Nequi o Bancolombia">
-                    N° COMPROBANTE
-                </label>
-                <input type="text" class="form-control form-control-sm" 
-                       placeholder="Ej. Nequi #9021" 
-                       value="${escapeHtml(line.reference || '')}" 
-                       oninput="updateSettleRef(${idx}, this.value)" 
-                       title="Número de comprobante o referencia de transferencia">
-            `;
-        } else {
-            thirdFieldHtml = `
-                <label class="form-label d-block text-muted mb-1 text-truncate" style="font-size: 0.7rem; font-weight: 600;" title="N° de Soporte o Detalle del pago">
-                    N° SOPORTE / DETALLE
-                </label>
-                <input type="text" class="form-control form-control-sm" 
-                       placeholder="Ej. Bono / Vale #12" 
-                       value="${escapeHtml(line.reference || '')}" 
-                       oninput="updateSettleRef(${idx}, this.value)" 
-                       title="Detalle o soporte del pago">
-            `;
-        }
-
-        div.innerHTML = `
-            <div class="row g-2 align-items-end">
-                <div class="col-12 col-sm-4">
-                    <label class="form-label d-block text-muted mb-1" style="font-size: 0.7rem; font-weight: 600;">MÉTODO DE PAGO</label>
-                    <select class="form-select fw-semibold" onchange="updateSettleMethod(${idx}, this.value)">
-                        <option value="cash" ${line.method === 'cash' ? 'selected' : ''}>💵 Efectivo</option>
-                        <option value="transfer" ${line.method === 'transfer' ? 'selected' : ''}>📲 Transferencia / Nequi</option>
-                        <option value="card" ${line.method === 'card' ? 'selected' : ''}>💳 Tarjeta / Datáfono</option>
-                        <option value="other" ${line.method === 'other' ? 'selected' : ''}>📄 Otro Medio</option>
-                    </select>
-                </div>
-                <div class="col-6 col-sm-4">
-                    <label class="form-label d-block text-muted mb-1" style="font-size: 0.7rem; font-weight: 600;">MONTO A COBRAR</label>
-                    <div class="input-group">
-                        <span class="input-group-text bg-light fw-bold text-success">$</span>
-                        <input type="number" class="form-control text-end fw-bold text-dark font-monospace no-spinners settle-amount-input" 
-                               style="min-width: 90px;"
-                               data-idx="${idx}"
-                               value="${line.amount}" step="0.01" min="0" placeholder="0" 
-                               oninput="updateSettleAmount(${idx}, this.value)" 
-                               title="Monto a cobrar con este método">
-                    </div>
-                </div>
-                <div class="col-6 col-sm-4">
-                    <div class="d-flex justify-content-between align-items-center mb-1 gap-1">
-                        <span class="flex-grow-1"></span>
-                        ${settlePaymentLines.length > 1 ? `
-                            <button type="button" class="btn btn-outline-danger btn-sm p-0 rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 24px; height: 24px;" onclick="removeSettleLine(${idx})" title="Eliminar método">
-                                <i class="bi bi-trash" style="font-size: 0.75rem;"></i>
-                            </button>
-                        ` : ''}
-                    </div>
-                    ${thirdFieldHtml}
-                </div>
-            </div>
-            ${diff > 0.01 && line.amount < ORDER_TOTAL ? `
-                <div class="mt-1 pt-1 border-top border-light d-flex justify-content-end">
-                    <button type="button" class="btn btn-link btn-xs p-0 text-success text-decoration-none fw-semibold" style="font-size: 0.72rem;" onclick="assignRemainingToSettleLine(${idx})">
-                        <i class="bi bi-magic me-1"></i> Asignar restante ($${diff.toLocaleString('es-CO')}) a este método
-                    </button>
-                </div>
-            ` : ''}
-        `;
-        container.appendChild(div);
-    });
+    container.innerHTML = settlePaymentLines.map((line, idx) => window.CalifitPayUI.buildPaymentCardHtml({
+        line: line,
+        idx: idx,
+        lines: settlePaymentLines,
+        targetTotal: ORDER_TOTAL,
+        remaining: diff,
+        canRemove: settlePaymentLines.length > 1,
+        amountInputClass: 'settle-amount-input',
+        cashInputClass: 'settle-cash-input',
+        onMethodChange: 'updateSettleMethod',
+        onAmountInput: 'updateSettleAmount',
+        onCashInput: 'updateSettleCashReceived',
+        onRemove: 'removeSettleLine',
+        onAssignRemaining: 'assignRemainingToSettleLine',
+        onExactCash: 'setSettleRowExactCash'
+    })).join('');
 
     const addBtn = document.getElementById('btnSettleAddPayment');
-    if (addBtn) addBtn.disabled = settlePaymentLines.length >= 5;
+    if (addBtn) addBtn.disabled = !window.CalifitPayUI.pickNextAvailableMethod(settlePaymentLines);
     recalculateSettleSummary();
 }
 
-function addSettlePaymentLine() {
-    if (settlePaymentLines.length >= 5) return;
-    const covered = settlePaymentLines.reduce((acc, p) => acc + (parseFloat(p.amount) || 0), 0);
-    const remaining = Math.max(0, ORDER_TOTAL - covered);
-    const hasCash = settlePaymentLines.some(p => p.method === 'cash');
-    const newMethod = hasCash ? 'transfer' : 'cash';
+function splitSettlePaymentHalf() {
+    if (ORDER_TOTAL <= 0) return;
+    const h1 = Math.round(ORDER_TOTAL / 2);
+    const h2 = ORDER_TOTAL - h1;
+    const m1 = settlePaymentLines[0]?.method || 'cash';
+    const m2 = (settlePaymentLines[1]?.method && settlePaymentLines[1].method !== m1)
+        ? settlePaymentLines[1].method
+        : (window.CalifitPayUI.pickNextAvailableMethod([{ method: m1 }]) || 'transfer');
+    settlePaymentLines = [
+        { method: m1, amount: h1, cash_received: m1 === 'cash' ? h1 : null, reference: '', _baseCashTarget: h1 },
+        { method: m2, amount: h2, cash_received: m2 === 'cash' ? h2 : null, reference: '', _baseCashTarget: h2 }
+    ];
+    renderSettlePaymentLines();
+}
 
-    if (remaining > 0.01) {
-        settlePaymentLines.push({
-            method: newMethod,
-            amount: remaining,
-            cash_received: newMethod === 'cash' ? remaining : null,
-            reference: ''
-        });
+function setSettleRowExactCash(idx) {
+    if (!settlePaymentLines[idx] || settlePaymentLines[idx].method !== 'cash') return;
+    if (settlePaymentLines.length === 1) {
+        settlePaymentLines[idx].amount = ORDER_TOTAL;
+        settlePaymentLines[idx].cash_received = ORDER_TOTAL;
     } else {
-        if (settlePaymentLines.length === 1) {
-            const half1 = Math.round(ORDER_TOTAL / 2);
-            const half2 = ORDER_TOTAL - half1;
-            settlePaymentLines[0].amount = half1;
-            if (settlePaymentLines[0].method === 'cash') {
-                settlePaymentLines[0].cash_received = half1;
-            }
-            settlePaymentLines.push({
-                method: newMethod,
-                amount: half2,
-                cash_received: newMethod === 'cash' ? half2 : null,
-                reference: ''
-            });
-        } else {
-            settlePaymentLines.push({
-                method: newMethod,
-                amount: 0,
-                cash_received: newMethod === 'cash' ? 0 : null,
-                reference: ''
-            });
-        }
+        settlePaymentLines[idx].cash_received = parseFloat(settlePaymentLines[idx].amount) || 0;
     }
     renderSettlePaymentLines();
+}
+
+function addSettlePaymentLine() {
+    if (window.CalifitPayUI.pushSmartLine(settlePaymentLines, ORDER_TOTAL)) {
+        renderSettlePaymentLines();
+    }
 }
 
 function removeSettleLine(idx) {
     settlePaymentLines.splice(idx, 1);
     if (settlePaymentLines.length === 1) {
         settlePaymentLines[0].amount = ORDER_TOTAL;
+        settlePaymentLines[0]._baseCashTarget = ORDER_TOTAL;
         if (settlePaymentLines[0].method === 'cash') {
             settlePaymentLines[0].cash_received = ORDER_TOTAL;
         }
@@ -2347,57 +2803,22 @@ function removeSettleLine(idx) {
 }
 
 function updateSettleMethod(idx, method) {
-    if (method === 'cash' && settlePaymentLines.filter((p, i) => i !== idx && p.method === 'cash').length > 0) {
-        califitNotify('Solo se permite una sola línea de pago en efectivo.', 'warning', 'Método de Pago');
-        renderSettlePaymentLines();
-        return;
-    }
-    settlePaymentLines[idx].method = method;
-    settlePaymentLines[idx].cash_received = method === 'cash' ? settlePaymentLines[idx].amount : null;
+    window.CalifitPayUI.changeLineMethod(settlePaymentLines, idx, method);
     renderSettlePaymentLines();
 }
 
 function updateSettleAmount(idx, val) {
-    const newAmt = parseFloat(window.unformatCOP ? window.unformatCOP(val) : val) || 0;
-    settlePaymentLines[idx].amount = newAmt;
-
-    if (settlePaymentLines[idx].method === 'cash') {
-        if (!settlePaymentLines[idx].cash_received || settlePaymentLines[idx].cash_received < newAmt) {
-            settlePaymentLines[idx].cash_received = newAmt;
-        }
-    }
-
-    if (settlePaymentLines.length === 2) {
-        const otherIdx = idx === 0 ? 1 : 0;
-        const otherRemaining = Math.max(0, ORDER_TOTAL - newAmt);
-        settlePaymentLines[otherIdx].amount = otherRemaining;
-        if (settlePaymentLines[otherIdx].method === 'cash') {
-            settlePaymentLines[otherIdx].cash_received = otherRemaining;
-        }
-
-        const inputs = document.querySelectorAll('.settle-amount-input');
-        inputs.forEach(inp => {
-            if (parseInt(inp.dataset.idx) === otherIdx) {
-                inp.value = otherRemaining;
-            }
-        });
-    }
-
+    window.CalifitPayUI.applyAmountChange(settlePaymentLines, idx, val, ORDER_TOTAL, '.settle-amount-input', '.settle-cash-input');
     recalculateSettleSummary();
 }
 
 function assignRemainingToSettleLine(idx) {
-    const otherCovered = settlePaymentLines.reduce((acc, p, i) => i !== idx ? acc + (parseFloat(p.amount) || 0) : acc, 0);
-    const needed = Math.max(0, ORDER_TOTAL - otherCovered);
-    settlePaymentLines[idx].amount = needed;
-    if (settlePaymentLines[idx].method === 'cash') {
-        settlePaymentLines[idx].cash_received = needed;
-    }
+    window.CalifitPayUI.applyRemainingToLine(settlePaymentLines, idx, ORDER_TOTAL);
     renderSettlePaymentLines();
 }
 
 function updateSettleCashReceived(idx, val) {
-    settlePaymentLines[idx].cash_received = parseFloat(window.unformatCOP ? window.unformatCOP(val) : val) || 0;
+    window.CalifitPayUI.applyCashDeliveredChange(settlePaymentLines, idx, val, ORDER_TOTAL, '.settle-amount-input');
     recalculateSettleSummary();
 }
 
@@ -2406,14 +2827,9 @@ function updateSettleRef(idx, val) {
 }
 
 function setSettleCashQuick(val) {
-    const cashLine = settlePaymentLines.find(p => p.method === 'cash');
-    if (!cashLine) return;
-    if (val === 'exact') {
-        cashLine.cash_received = cashLine.amount;
-    } else {
-        cashLine.cash_received = parseFloat(val);
+    if (window.CalifitPayUI.applyCashQuick(settlePaymentLines, val, ORDER_TOTAL, '.settle-amount-input')) {
+        renderSettlePaymentLines();
     }
-    renderSettlePaymentLines();
 }
 
 function recalculateSettleSummary() {
@@ -2442,7 +2858,8 @@ function recalculateSettleSummary() {
         if (cashLine) {
             const received = parseFloat(cashLine.cash_received) || 0;
             const toPay = parseFloat(cashLine.amount) || 0;
-            const change = received - toPay;
+            const missingSingle = settlePaymentLines.length === 1 && diff > 0.01 ? diff : 0;
+            const change = missingSingle > 0 ? -missingSingle : (received - toPay);
 
             if (change >= 0) {
                 changeAmountEl.innerHTML = `
@@ -2452,9 +2869,13 @@ function recalculateSettleSummary() {
                 changeBox.style.backgroundColor = '#ecfdf5';
                 changeBox.style.borderColor = '#a7f3d0';
             } else {
+                const extraBtn = window.CalifitPayUI && window.CalifitPayUI.buildInsufficientCashBtnHtml
+                    ? window.CalifitPayUI.buildInsufficientCashBtnHtml(settlePaymentLines, Math.abs(change), 'addSettlePaymentLine()')
+                    : '';
                 changeAmountEl.innerHTML = `
-                    <div class="small fw-bold text-danger mb-1 text-uppercase"><i class="bi bi-exclamation-triangle me-1"></i>Efectivo Insuficiente</div>
+                    <div class="small fw-bold text-danger mb-1 text-uppercase"><i class="bi bi-exclamation-triangle me-1"></i>Saldo Faltante</div>
                     <h4 class="fw-black mb-0 text-danger font-monospace">Faltan $${Math.abs(change).toLocaleString('es-CO')}</h4>
+                    ${extraBtn}
                 `;
                 changeBox.style.backgroundColor = '#fef2f2';
                 changeBox.style.borderColor = '#fca5a5';
@@ -2568,12 +2989,7 @@ async function submitSettle(shouldPrintSettle = true) {
         }
 
         payload.is_credit = false;
-        payload.payments = settlePaymentLines.map(p => ({
-            method: p.method,
-            amount: p.amount,
-            reference: p.reference || null,
-            cash_received: p.method === 'cash' ? p.cash_received : null
-        }));
+        payload.payments = settlePaymentLines.map(p => window.CalifitPayUI.mapLineForBackend(p));
     }
 
     const btnPrint = document.getElementById('btnSubmitSettlePrint');
@@ -2857,7 +3273,7 @@ function toggleSplitTip(checked) {
         if (container) container.classList.remove('d-none');
         splitTipAmount = Math.round(splitSubtotal * 0.10);
         const amtInput = document.getElementById('splitItemTipAmount');
-        if (amtInput) amtInput.value = splitTipAmount;
+        if (amtInput) amtInput.value = window.CalifitPayUI ? window.CalifitPayUI.fmtInput(splitTipAmount) : splitTipAmount;
     } else {
         if (container) container.classList.add('d-none');
         splitTipAmount = 0;
@@ -2866,7 +3282,8 @@ function toggleSplitTip(checked) {
 }
 
 function onSplitTipAmountChange() {
-    const val = parseFloat(document.getElementById('splitItemTipAmount').value) || 0;
+    const raw = document.getElementById('splitItemTipAmount').value;
+    const val = window.parseCopNumber ? window.parseCopNumber(raw) : (parseFloat(raw) || 0);
     splitTipAmount = Math.max(0, val);
     calculateItemSplitTotal();
 }
@@ -2910,7 +3327,7 @@ function calculateItemSplitTotal() {
     if (splitTipActive && splitTipAmount === 0 && subtotal > 0) {
         splitTipAmount = Math.round(subtotal * 0.10);
         const amtInp = document.getElementById('splitItemTipAmount');
-        if (amtInp) amtInp.value = splitTipAmount;
+        if (amtInp) amtInp.value = window.CalifitPayUI ? window.CalifitPayUI.fmtInput(splitTipAmount) : splitTipAmount;
     }
     splitTip = splitTipActive ? splitTipAmount : 0;
     const tipRow = document.getElementById('splitSummaryTipRow');
@@ -2980,136 +3397,69 @@ function calculateItemSplitTotal() {
 function renderSplitPaymentLines() {
     const container = document.getElementById('splitPaymentLinesContainer');
     if (!container) return;
-    container.innerHTML = '';
 
     const covered = splitPaymentLines.reduce((acc, p) => acc + (parseFloat(p.amount) || 0), 0);
     const diff = splitFinalTotal - covered;
 
-    splitPaymentLines.forEach((line, idx) => {
-        const div = document.createElement('div');
-        div.className = 'p-2.5 bg-white rounded-3 border shadow-xs mb-2';
-
-        let thirdFieldHtml = '';
-        if (line.method === 'cash') {
-            thirdFieldHtml = `
-                <div class="input-group input-group-sm">
-                    <span class="input-group-text bg-light text-muted fw-semibold">$</span>
-                    <input type="number" class="form-control text-end fw-bold text-dark no-spinners" 
-                           placeholder="Entregado" 
-                           value="${line.cash_received !== null && line.cash_received !== undefined ? line.cash_received : ''}" 
-                           oninput="updateSplitCashReceived(${idx}, this.value)" 
-                           title="Efectivo entregado por el cliente">
-                </div>
-            `;
-        } else {
-            thirdFieldHtml = `
-                <input type="text" class="form-control form-control-sm" 
-                       placeholder="Voucher / Ref." 
-                       value="${line.reference || ''}" 
-                       oninput="updateSplitRef(${idx}, this.value)" 
-                       title="Referencia o soporte de pago">
-            `;
-        }
-
-        div.innerHTML = `
-            <div class="row g-2 align-items-end">
-                {{-- Columna 1: Método de Pago --}}
-                <div class="col-12 col-sm-4 min-w-0">
-                    <label class="form-label d-block text-muted mb-1 text-uppercase" style="font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em;">MÉTODO</label>
-                    <select class="form-select form-select-sm fw-semibold" style="min-height: 38px;" onchange="updateSplitMethod(${idx}, this.value)">
-                        <option value="cash" ${line.method === 'cash' ? 'selected' : ''}>💵 Efectivo</option>
-                        <option value="nequi" ${line.method === 'nequi' || (line.method === 'transfer' && (!line.reference || !line.reference.includes('Daviplata'))) ? 'selected' : ''}>📲 Nequi</option>
-                        <option value="daviplata" ${line.method === 'daviplata' || (line.reference && line.reference.includes('Daviplata')) ? 'selected' : ''}>📱 Daviplata</option>
-                        <option value="card" ${line.method === 'card' ? 'selected' : ''}>💳 Tarjeta</option>
-                        <option value="transfer" ${line.method === 'transfer' && line.reference && !line.reference.includes('Nequi') && !line.reference.includes('Daviplata') ? 'selected' : ''}>📄 Transferencia</option>
-                        <option value="other" ${line.method === 'other' ? 'selected' : ''}>📄 Otro</option>
-                    </select>
-                </div>
-
-                {{-- Columna 2: Monto a Cobrar --}}
-                <div class="col-6 col-sm-4 min-w-0">
-                    <label class="form-label d-block text-muted mb-1 text-uppercase" style="font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em;">MONTO</label>
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text bg-light fw-bold text-success">$</span>
-                        <input type="number" class="form-control text-end fw-bold text-dark split-amount-input no-spinners" style="min-height: 38px;"
-                               data-idx="${idx}"
-                               value="${line.amount}" step="0.01" min="0" placeholder="0" 
-                               oninput="updateSplitAmount(${idx}, this.value)" 
-                               title="Monto a cobrar con este método">
-                    </div>
-                </div>
-
-                {{-- Columna 3: Recibido / Soporte + Botón Eliminar --}}
-                <div class="col-6 col-sm-4 min-w-0">
-                    <div class="d-flex justify-content-between align-items-center mb-1 gap-1">
-                        <label class="form-label text-muted mb-0 text-uppercase text-truncate" style="font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em;">RECIBIDO / REF.</label>
-                        ${splitPaymentLines.length > 1 ? `
-                            <button type="button" class="btn btn-outline-danger btn-xs p-0 rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 24px; height: 24px;" onclick="removeSplitLine(${idx})" title="Eliminar método">
-                                <i class="bi bi-trash" style="font-size: 0.7rem;"></i>
-                            </button>
-                        ` : ''}
-                    </div>
-                    ${thirdFieldHtml}
-                </div>
-            </div>
-            ${diff > 0.01 && line.amount < splitFinalTotal ? `
-                <div class="mt-1.5 pt-1 border-top border-light d-flex justify-content-end">
-                    <button type="button" class="btn btn-link btn-xs p-0 text-success text-decoration-none fw-semibold" style="font-size: 0.72rem;" onclick="assignRemainingToSplitLine(${idx})">
-                        <i class="bi bi-magic me-1"></i> Asignar restante ($${diff.toLocaleString('es-CO')})
-                    </button>
-                </div>
-            ` : ''}
-        `;
-        container.appendChild(div);
-    });
+    container.innerHTML = splitPaymentLines.map((line, idx) => window.CalifitPayUI.buildPaymentCardHtml({
+        line: line,
+        idx: idx,
+        lines: splitPaymentLines,
+        targetTotal: splitFinalTotal,
+        remaining: diff,
+        canRemove: splitPaymentLines.length > 1,
+        amountInputClass: 'split-amount-input',
+        cashInputClass: 'split-cash-input',
+        onMethodChange: 'updateSplitMethod',
+        onAmountInput: 'updateSplitAmount',
+        onCashInput: 'updateSplitCashReceived',
+        onRemove: 'removeSplitLine',
+        onAssignRemaining: 'assignRemainingToSplitLine',
+        onExactCash: 'setSplitRowExactCash'
+    })).join('');
 
     const addBtn = document.getElementById('btnSplitAddPayment');
-    if (addBtn) addBtn.disabled = splitPaymentLines.length >= 5;
+    if (addBtn) addBtn.disabled = !window.CalifitPayUI.pickNextAvailableMethod(splitPaymentLines);
     recalculateSplitPaymentSummary();
 }
 
-function addSplitPaymentLine() {
-    if (splitPaymentLines.length >= 5) return;
-    const covered = splitPaymentLines.reduce((acc, p) => acc + (parseFloat(p.amount) || 0), 0);
-    const remaining = Math.max(0, splitFinalTotal - covered);
-    const hasCash = splitPaymentLines.some(p => p.method === 'cash');
-    const newMethod = hasCash ? 'transfer' : 'cash';
+function splitPartialHalf() {
+    if (splitFinalTotal <= 0) return;
+    const h1 = Math.round(splitFinalTotal / 2);
+    const h2 = splitFinalTotal - h1;
+    const m1 = splitPaymentLines[0]?.method || 'cash';
+    const m2 = (splitPaymentLines[1]?.method && splitPaymentLines[1].method !== m1)
+        ? splitPaymentLines[1].method
+        : (window.CalifitPayUI.pickNextAvailableMethod([{ method: m1 }]) || 'transfer');
+    splitPaymentLines = [
+        { method: m1, amount: h1, cash_received: m1 === 'cash' ? h1 : null, reference: '', _baseCashTarget: h1 },
+        { method: m2, amount: h2, cash_received: m2 === 'cash' ? h2 : null, reference: '', _baseCashTarget: h2 }
+    ];
+    renderSplitPaymentLines();
+}
 
-    if (remaining > 0.01) {
-        splitPaymentLines.push({
-            method: newMethod,
-            amount: remaining,
-            cash_received: newMethod === 'cash' ? remaining : null,
-            reference: ''
-        });
+function setSplitRowExactCash(idx) {
+    if (!splitPaymentLines[idx] || splitPaymentLines[idx].method !== 'cash') return;
+    if (splitPaymentLines.length === 1) {
+        splitPaymentLines[idx].amount = splitFinalTotal;
+        splitPaymentLines[idx].cash_received = splitFinalTotal;
     } else {
-        if (splitPaymentLines.length === 1) {
-            const half1 = Math.round(splitFinalTotal / 2);
-            const half2 = splitFinalTotal - half1;
-            splitPaymentLines[0].amount = half1;
-            if (splitPaymentLines[0].method === 'cash') splitPaymentLines[0].cash_received = half1;
-            splitPaymentLines.push({
-                method: newMethod,
-                amount: half2,
-                cash_received: newMethod === 'cash' ? half2 : null,
-                reference: ''
-            });
-        } else {
-            splitPaymentLines.push({
-                method: newMethod,
-                amount: 0,
-                cash_received: newMethod === 'cash' ? 0 : null,
-                reference: ''
-            });
-        }
+        splitPaymentLines[idx].cash_received = parseFloat(splitPaymentLines[idx].amount) || 0;
     }
     renderSplitPaymentLines();
+}
+
+function addSplitPaymentLine() {
+    if (window.CalifitPayUI.pushSmartLine(splitPaymentLines, splitFinalTotal)) {
+        renderSplitPaymentLines();
+    }
 }
 
 function removeSplitLine(idx) {
     splitPaymentLines.splice(idx, 1);
     if (splitPaymentLines.length === 1) {
         splitPaymentLines[0].amount = splitFinalTotal;
+        splitPaymentLines[0]._baseCashTarget = splitFinalTotal;
         if (splitPaymentLines[0].method === 'cash') {
             splitPaymentLines[0].cash_received = splitFinalTotal;
         }
@@ -3118,57 +3468,22 @@ function removeSplitLine(idx) {
 }
 
 function updateSplitMethod(idx, method) {
-    if (method === 'cash' && splitPaymentLines.filter((p, i) => i !== idx && p.method === 'cash').length > 0) {
-        califitNotify('Solo se permite una línea de pago en efectivo.', 'warning', 'Método');
-        renderSplitPaymentLines();
-        return;
-    }
-    splitPaymentLines[idx].method = method;
-    splitPaymentLines[idx].cash_received = method === 'cash' ? splitPaymentLines[idx].amount : null;
+    window.CalifitPayUI.changeLineMethod(splitPaymentLines, idx, method);
     renderSplitPaymentLines();
 }
 
 function updateSplitAmount(idx, val) {
-    const newAmt = parseFloat(window.unformatCOP ? window.unformatCOP(val) : val) || 0;
-    splitPaymentLines[idx].amount = newAmt;
-
-    if (splitPaymentLines[idx].method === 'cash') {
-        if (!splitPaymentLines[idx].cash_received || splitPaymentLines[idx].cash_received < newAmt) {
-            splitPaymentLines[idx].cash_received = newAmt;
-        }
-    }
-
-    if (splitPaymentLines.length === 2) {
-        const otherIdx = idx === 0 ? 1 : 0;
-        const otherRemaining = Math.max(0, splitFinalTotal - newAmt);
-        splitPaymentLines[otherIdx].amount = otherRemaining;
-        if (splitPaymentLines[otherIdx].method === 'cash') {
-            splitPaymentLines[otherIdx].cash_received = otherRemaining;
-        }
-
-        const inputs = document.querySelectorAll('.split-amount-input');
-        inputs.forEach(inp => {
-            if (parseInt(inp.dataset.idx) === otherIdx) {
-                inp.value = otherRemaining;
-            }
-        });
-    }
-
+    window.CalifitPayUI.applyAmountChange(splitPaymentLines, idx, val, splitFinalTotal, '.split-amount-input', '.split-cash-input');
     recalculateSplitPaymentSummary();
 }
 
 function assignRemainingToSplitLine(idx) {
-    const otherCovered = splitPaymentLines.reduce((acc, p, i) => i !== idx ? acc + (parseFloat(p.amount) || 0) : acc, 0);
-    const needed = Math.max(0, splitFinalTotal - otherCovered);
-    splitPaymentLines[idx].amount = needed;
-    if (splitPaymentLines[idx].method === 'cash') {
-        splitPaymentLines[idx].cash_received = needed;
-    }
+    window.CalifitPayUI.applyRemainingToLine(splitPaymentLines, idx, splitFinalTotal);
     renderSplitPaymentLines();
 }
 
 function updateSplitCashReceived(idx, val) {
-    splitPaymentLines[idx].cash_received = parseFloat(window.unformatCOP ? window.unformatCOP(val) : val) || 0;
+    window.CalifitPayUI.applyCashDeliveredChange(splitPaymentLines, idx, val, splitFinalTotal, '.split-amount-input');
     recalculateSplitPaymentSummary();
 }
 
@@ -3177,14 +3492,9 @@ function updateSplitRef(idx, val) {
 }
 
 function setSplitCashQuick(val) {
-    const cashLine = splitPaymentLines.find(p => p.method === 'cash');
-    if (!cashLine) return;
-    if (val === 'exact') {
-        cashLine.cash_received = cashLine.amount;
-    } else {
-        cashLine.cash_received = parseFloat(val);
+    if (window.CalifitPayUI.applyCashQuick(splitPaymentLines, val, splitFinalTotal, '.split-amount-input')) {
+        renderSplitPaymentLines();
     }
-    renderSplitPaymentLines();
 }
 
 function recalculateSplitPaymentSummary() {
@@ -3214,27 +3524,41 @@ function recalculateSplitPaymentSummary() {
 
     if (!changeBox || !changeDisplay) return;
 
+    let splitActionWrap = document.getElementById('splitInsufficientCashWrap');
+    if (!splitActionWrap) {
+        splitActionWrap = document.createElement('div');
+        splitActionWrap.id = 'splitInsufficientCashWrap';
+        changeBox.appendChild(splitActionWrap);
+    }
+
     if (cashLine) {
         const received = parseFloat(cashLine.cash_received) || 0;
         const toPay = parseFloat(cashLine.amount) || 0;
-        const change = received - toPay;
+        const splitDiff = splitFinalTotal - covered;
+        const missingSingle = splitPaymentLines.length === 1 && splitDiff > 0.01 ? splitDiff : 0;
+        const change = missingSingle > 0 ? -missingSingle : (received - toPay);
 
         if (change >= 0) {
             changeDisplay.textContent = '$' + change.toLocaleString('es-CO');
             changeDisplay.className = 'fw-black mb-0 text-success font-monospace';
             changeBox.style.backgroundColor = '#ecfdf5';
             changeBox.style.borderColor = '#a7f3d0';
+            splitActionWrap.innerHTML = '';
         } else {
             changeDisplay.textContent = 'Faltan $' + Math.abs(change).toLocaleString('es-CO');
             changeDisplay.className = 'fw-black mb-0 text-danger font-monospace';
             changeBox.style.backgroundColor = '#fef2f2';
             changeBox.style.borderColor = '#fca5a5';
+            splitActionWrap.innerHTML = window.CalifitPayUI && window.CalifitPayUI.buildInsufficientCashBtnHtml
+                ? window.CalifitPayUI.buildInsufficientCashBtnHtml(splitPaymentLines, Math.abs(change), 'addSplitPaymentLine()')
+                : '';
         }
     } else {
         changeDisplay.textContent = '$0 (Sin vuelto)';
         changeDisplay.className = 'fw-black mb-0 text-secondary font-monospace';
         changeBox.style.backgroundColor = '#f8fafc';
         changeBox.style.borderColor = '#e2e8f0';
+        splitActionWrap.innerHTML = '';
     }
 }
 
@@ -3353,23 +3677,7 @@ async function submitItemSplit(shouldPrintSplit = true) {
         payload.customer_id = custIdVal;
         payload.customer_name = custOpt ? custOpt.dataset.name : 'Consumidor Final';
         payload.customer_document = custIdVal ? ((custOpt?.dataset.doc || '').trim() || null) : '222222222222';
-        payload.payments = splitPaymentLines.map(p => {
-            let method = p.method;
-            let ref = p.reference ? p.reference.trim() : null;
-            if (method === 'nequi') {
-                method = 'transfer';
-                ref = ref ? `Nequi: ${ref}` : 'Nequi';
-            } else if (method === 'daviplata') {
-                method = 'transfer';
-                ref = ref ? `Daviplata: ${ref}` : 'Daviplata';
-            }
-            return {
-                method: method,
-                amount: p.amount,
-                reference: ref,
-                cash_received: method === 'cash' ? p.cash_received : null
-            };
-        });
+        payload.payments = splitPaymentLines.map(p => window.CalifitPayUI.mapLineForBackend(p));
     }
 
     const btnPrint = document.getElementById('btnSubmitItemSplitPrint');

@@ -19,6 +19,9 @@ class StoreExpenseRequest extends FormRequest
         if ($this->has('amount')) {
             $this->merge(['amount' => $this->normalizeCurrency($this->input('amount'))]);
         }
+        if ($this->has('purchase_quantity') && $this->input('purchase_quantity') !== null && $this->input('purchase_quantity') !== '') {
+            $this->merge(['purchase_quantity' => $this->normalizeCurrency($this->input('purchase_quantity'))]);
+        }
 
         if ($this->input('status') === 'paid') {
             if (! $this->filled('paid_at')) {
@@ -34,7 +37,10 @@ class StoreExpenseRequest extends FormRequest
     {
         return [
             'category' => ['required', 'in:merchandise,utilities,rent,supplies,payroll,other'],
-            'amount' => ['required', 'numeric', 'min:0.01'],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
+            'inventory_product_id' => ['nullable', 'exists:products,id'],
+            'purchase_quantity' => ['required_with:inventory_product_id', 'nullable', 'numeric', 'min:0.001', 'max:999999999.999'],
+            'purchase_unit' => ['required_with:inventory_product_id', 'nullable', 'in:g,kg,ml,l,unidad,gramo,libra,kilo,litro,mililitro'],
             'issue_date' => ['required', 'date'],
             'due_date' => ['nullable', 'date', 'after_or_equal:issue_date'],
             'description' => ['nullable', 'string', 'max:255'],
@@ -65,6 +71,14 @@ class StoreExpenseRequest extends FormRequest
                 $detectedMime = $file->getMimeType();
                 if (! in_array($detectedMime, $allowedMimes, true)) {
                     $validator->errors()->add('attachment', 'El archivo no corresponde a un tipo MIME de documento o imagen permitido.');
+                }
+            }
+
+            if ($this->filled('inventory_product_id')) {
+                $invProd = \App\Models\Product::find($this->input('inventory_product_id'));
+                $unit = strtolower((string) $this->input('purchase_unit', ''));
+                if ($invProd && ! \App\Support\CatalogClassification::isPurchaseUnitCompatible($invProd->unidad_base, $unit)) {
+                    $validator->errors()->add('purchase_unit', "La unidad '{$unit}' no es compatible con {$invProd->nombre} ({$invProd->unidad_base}).");
                 }
             }
         });

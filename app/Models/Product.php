@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\CatalogClassification;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -30,13 +31,23 @@ class Product extends Model
         'nombre',
         'descripcion',
         'tipo_producto',
+        'tipo',
+        'controla_stock',
+        'visible_en_mesas',
+        'visible_en_mostrador',
+        'visible_en_kova',
+        'usable_en_recetas',
+        'descuenta_en_receta',
         'unidad_base',
+        'unidad',
         'category_id',
         'stock',
         'stock_minimo',
         'precio_compra',
         'precio_venta',
         'activo',
+        'clasificacion_revision',
+        'clasificacion_nota',
         'requiere_desechable',
     ];
 
@@ -48,8 +59,48 @@ class Product extends Model
             'precio_compra' => 'decimal:2',
             'precio_venta' => 'decimal:2',
             'activo' => 'boolean',
+            'controla_stock' => 'boolean',
+            'visible_en_mesas' => 'boolean',
+            'visible_en_mostrador' => 'boolean',
+            'visible_en_kova' => 'boolean',
+            'usable_en_recetas' => 'boolean',
+            'descuenta_en_receta' => 'boolean',
+            'clasificacion_revision' => 'boolean',
             'requiere_desechable' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Product $product) {
+            $attrs = $product->getAttributes();
+
+            if (! array_key_exists('tipo', $attrs)) {
+                $product->tipo = CatalogClassification::defaultTipoFromLegacy(
+                    $attrs['tipo_producto'] ?? null,
+                    $attrs['nombre'] ?? null
+                );
+            }
+
+            if (! array_key_exists('tipo_producto', $attrs)) {
+                $product->tipo_producto = CatalogClassification::legacyTipoFromTipo((string) $product->tipo);
+            }
+
+            if (! array_key_exists('unidad', $attrs)) {
+                $product->unidad = CatalogClassification::unitFromLegacy($attrs['unidad_base'] ?? null);
+            }
+
+            if (! array_key_exists('unidad_base', $attrs)) {
+                $product->unidad_base = CatalogClassification::legacyUnidadFromUnidad((string) $product->unidad);
+            }
+
+            $defaults = CatalogClassification::defaultsForType((string) $product->tipo, (string) $product->unidad);
+            foreach (['controla_stock', 'visible_en_mesas', 'visible_en_mostrador', 'visible_en_kova', 'usable_en_recetas', 'descuenta_en_receta'] as $flag) {
+                if (! array_key_exists($flag, $attrs)) {
+                    $product->{$flag} = $defaults[$flag];
+                }
+            }
+        });
     }
 
     /**
@@ -65,11 +116,15 @@ class Product extends Model
         $cat = Str::lower(Str::ascii((string) ($this->relationLoaded('category') ? $this->category?->name : ($this->category()->value('name') ?? ''))));
         $nom = Str::lower(Str::ascii((string) ($this->nombre ?? '')));
 
-        if (preg_match('/\b(agua|aguas)\b/', $cat . ' ' . $nom)) {
+        if (($this->tipo ?? null) === 'agua' || preg_match('/\b(agua|aguas)\b/', $cat . ' ' . $nom)) {
             return false;
         }
 
-        if ($this->tipo_producto === 'INSUMO') {
+        if (($this->tipo ?? null) === 'insumo' || $this->tipo_producto === 'INSUMO') {
+            return false;
+        }
+
+        if (in_array($this->tipo ?? null, ['suplemento', 'bebida'], true) && ! str_contains($cat, 'batido') && ! str_contains($nom, 'batido')) {
             return false;
         }
 
@@ -110,21 +165,62 @@ class Product extends Model
      */
     public function usesRecipe(): bool
     {
+        if (in_array($this->tipo, ['plato', 'batido'], true)) {
+            return true;
+        }
+
         return in_array($this->tipo_producto, self::RECIPE_TYPES, true);
     }
 
     /**
-     * Productos que controlan existencias físicas propias (materia prima y venta directa).
+     * Productos que controlan existencias físicas propias (bebidas, aguas, suplementos e insumos con stock).
      */
     public function tracksOwnStock(): bool
     {
+        if ($this->usesRecipe()) {
+            return false;
+        }
+
+        if ($this->getAttribute('controla_stock') !== null) {
+            return (bool) $this->controla_stock;
+        }
+
         return in_array($this->tipo_producto, self::STOCK_TYPES, true);
     }
 
     public function scopeSellable($query)
     {
         return $query->where('activo', true)
-            ->whereIn('tipo_producto', self::SELLABLE_TYPES);
+            ->where('tipo', '!=', 'insumo')
+            ->where('tipo_producto', '!=', 'INSUMO')
+            ->where(function ($q) {
+                $q->where('visible_en_mesas', true)
+                    ->orWhere('visible_en_mostrador', true);
+            });
+    }
+
+    public function scopeVisibleInTables($query)
+    {
+        return $query->where('activo', true)
+            ->where('tipo', '!=', 'insumo')
+            ->where('tipo_producto', '!=', 'INSUMO')
+            ->where('visible_en_mesas', true);
+    }
+
+    public function scopeVisibleInCounter($query)
+    {
+        return $query->where('activo', true)
+            ->where('tipo', '!=', 'insumo')
+            ->where('tipo_producto', '!=', 'INSUMO')
+            ->where('visible_en_mostrador', true);
+    }
+
+    public function scopeVisibleInKova($query)
+    {
+        return $query->where('activo', true)
+            ->where('tipo', '!=', 'insumo')
+            ->where('tipo_producto', '!=', 'INSUMO')
+            ->where('visible_en_kova', true);
     }
 
     public function scopeRecipeBacked($query)
@@ -135,25 +231,56 @@ class Product extends Model
     public function scopeInventoryTracked($query)
     {
         return $query->where('activo', true)
-            ->whereIn('tipo_producto', self::STOCK_TYPES);
+            ->where('controla_stock', true)
+            ->whereNotIn('tipo', ['plato', 'batido']);
+    }
+
+    public function scopeUsableInRecipes($query)
+    {
+        return $query->where('activo', true)
+            ->where(function ($q) {
+                $q->where('usable_en_recetas', true)
+                    ->orWhere('tipo', 'insumo')
+                    ->orWhere('tipo_producto', 'INSUMO');
+            });
     }
 
     public function getTipoLabelAttribute(): string
     {
-        return match ($this->tipo_producto) {
-            'PLATO' => 'Plato (Con Receta)',
-            'PREPARACION' => 'Batido / Prep. (Con Receta)',
-            'SUPLEMENTO' => 'Venta Directa (Stock)',
-            'INSUMO' => 'Insumo / Materia Prima',
-            default => (string) $this->tipo_producto,
+        return match ($this->tipo) {
+            'plato' => 'Plato (Con Receta)',
+            'batido' => 'Batido / Prep. (Con Receta)',
+            'bebida' => 'Bebida (Con Stock)',
+            'agua' => 'Agua (Con Stock)',
+            'suplemento' => 'Suplemento (Con Stock)',
+            'insumo' => 'Insumo / Materia Prima',
+            default => match ($this->tipo_producto) {
+                'PLATO' => 'Plato (Con Receta)',
+                'PREPARACION' => 'Batido / Prep. (Con Receta)',
+                'SUPLEMENTO' => 'Venta Directa (Stock)',
+                'INSUMO' => 'Insumo / Materia Prima',
+                default => (string) $this->tipo_producto,
+            },
         };
+    }
+
+    /**
+     * Formatea cantidades de inventario en formato colombiano claro:
+     * enteros sin decimales parásitos (5 -> "5", 5000 -> "5.000") y decimales reales con coma (2.5 -> "2,5").
+     */
+    public static function formatQuantity(float|int|string|null $value): string
+    {
+        $num = round((float) ($value ?? 0), 3);
+        if (abs($num - round($num)) < 0.0005) {
+            return number_format((float) round($num), 0, ',', '.');
+        }
+
+        return rtrim(rtrim(number_format($num, 3, ',', '.'), '0'), ',');
     }
 
     public function getFormattedStockAttribute(): string
     {
-        return (float) $this->stock == (int) $this->stock
-            ? (string) (int) $this->stock
-            : rtrim(rtrim(number_format((float) $this->stock, 3, '.', ''), '0'), '.');
+        return static::formatQuantity($this->stock);
     }
 
     // Accessors y mutators de compatibilidad
@@ -275,10 +402,14 @@ class Product extends Model
      */
     public static function generateUniqueSku(string $tipoProducto = 'SUPLEMENTO'): string
     {
-        $prefix = match ($tipoProducto) {
-            'PLATO' => 'PLA-',
-            'INSUMO' => 'INS-',
-            'PREPARACION' => 'PREP-',
+        $key = strtolower(trim($tipoProducto));
+        $prefix = match ($key) {
+            'plato' => 'PLA-',
+            'bebida' => 'BEB-',
+            'agua' => 'AGU-',
+            'batido' => 'BAT-',
+            'preparacion' => 'PREP-',
+            'insumo' => 'INS-',
             default => 'SUP-',
         };
 
@@ -292,5 +423,39 @@ class Product extends Model
         } while ($exists);
 
         return $candidateSku;
+    }
+
+    /**
+     * Localiza el producto activo con control de stock que representa el "Desechable" para domicilios/para llevar.
+     */
+    public static function findActiveDisposablePackagingProduct(): ?self
+    {
+        $candidates = static::where('activo', true)
+            ->with('category:id,name')
+            ->get()
+            ->filter(fn (self $p) => $p->tracksOwnStock());
+
+        foreach ($candidates as $p) {
+            if (in_array(mb_strtoupper(trim((string) $p->sku)), ['DESECHABLE', 'EMPAQUE', 'EMPAQUE-01'], true)) {
+                return $p;
+            }
+        }
+
+        $normalize = fn (string $s): string => trim((string) preg_replace('/\s+/', ' ', Str::lower(Str::ascii($s))));
+        foreach ($candidates as $p) {
+            $n = $normalize((string) $p->nombre);
+            if (in_array($n, ['desechable', 'desechables', 'empaque desechable'], true)) {
+                return $p;
+            }
+        }
+
+        foreach ($candidates as $p) {
+            $n = $normalize((string) $p->nombre);
+            if (str_starts_with($n, 'desechable')) {
+                return $p;
+            }
+        }
+
+        return null;
     }
 }

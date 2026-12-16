@@ -174,6 +174,7 @@
             margin: 0 auto !important;
             padding: 2mm 1.5mm !important;
         }
+        .no-print { display: none !important; }
     }
     </style>
     <script>
@@ -183,6 +184,20 @@
     </script>
 </head>
 <body class="thermal-ticket">
+    <div class="no-print" style="display:flex;justify-content:center;gap:6px;padding:6px;background:#f3f4f6;border-bottom:1px solid #d1d5db;font-family:sans-serif;font-size:12px;">
+        <button type="button" onclick="window.print()" style="padding:4px 10px;border:1px solid #111827;background:#111827;color:#fff;border-radius:999px;cursor:pointer;">Imprimir</button>
+        <button type="button" onclick="shareTicket()" style="padding:4px 10px;border:1px solid #059669;background:#fff;color:#059669;border-radius:999px;cursor:pointer;">Compartir</button>
+    </div>
+    <script>
+    function shareTicket() {
+        const text = "Comprobante {{ $sale->invoice_number }} - SaborCaliFit\nCliente: {{ addslashes($sale->customer_name ?? 'Cliente') }}\nTotal: ${{ number_format((float)$sale->total, 0, ',', '.') }}\nFecha: {{ ($sale->sale_date ?? $sale->created_at)?->format('d/m/Y H:i') }}";
+        if (navigator.share) {
+            navigator.share({ title: 'Comprobante {{ $sale->invoice_number }}', text: text, url: window.location.href }).catch(() => {});
+        } else if (navigator.clipboard) {
+            navigator.clipboard.writeText(text + '\n' + window.location.href).then(() => alert('Resumen del comprobante copiado.'));
+        }
+    }
+    </script>
     <div class="ticket-content">
         {{-- Cabecera Oficial con Logo Monocromático --}}
         <div class="ticket-header text-center pb-2 mb-2 border-bottom">

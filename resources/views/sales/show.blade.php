@@ -30,6 +30,9 @@
                class="btn btn-outline-secondary btn-sm rounded-pill px-3" title="Imprimir comprobante para impresora térmica 80mm">
                 <i class="bi bi-receipt me-1"></i> Imprimir comprobante (ticket)
             </a>
+            <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3" onclick="shareSaleReceipt()">
+                <i class="bi bi-share me-1"></i> Compartir
+            </button>
             <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2">
                 <i class="bi bi-check-circle-fill me-1"></i> Completada
             </span>
@@ -291,4 +294,15 @@
     </div>
 </div>
 @endcan
+
+<script>
+function shareSaleReceipt() {
+    const text = "Comprobante {{ $sale->invoice_number }} - SaborCaliFit\nCliente: {{ addslashes($sale->customer_name ?? 'Consumidor Final') }}\nTotal: ${{ number_format((float)$sale->total, 0, ',', '.') }}\nFecha: {{ ($sale->sale_date ?? $sale->created_at)?->format('d/m/Y H:i') }}";
+    if (navigator.share) {
+        navigator.share({ title: 'Comprobante {{ $sale->invoice_number }}', text: text, url: window.location.href }).catch(() => {});
+    } else if (navigator.clipboard) {
+        navigator.clipboard.writeText(text + '\n' + window.location.href).then(() => alert('Resumen del comprobante copiado al portapapeles.'));
+    }
+}
+</script>
 @endsection

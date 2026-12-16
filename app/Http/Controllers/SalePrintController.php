@@ -61,34 +61,47 @@ class SalePrintController extends Controller
     {
         $order->load(['table', 'user', 'customer']);
 
-        $batchNumber = $batch ? (int) $batch : (int) ($order->items()->max('batch_number') ?: 1);
+        $showAllBatches = ($batch === 'all');
+        $batchNumber = $showAllBatches
+            ? null
+            : ($batch ? (int) $batch : (int) ($order->items()->max('batch_number') ?: 1));
 
         $isReprint = $request->boolean('reprint');
+        $isPreview = $request->boolean('preview');
 
-        $items = $order->items()
-            ->where('batch_number', $batchNumber)
+        $itemsQuery = $order->items()
             ->where('status', '!=', 'cancelled')
-            ->with(['product', 'additions.addition'])
-            ->get();
+            ->with(['product', 'additions.addition', 'options'])
+            ->orderBy('batch_number')
+            ->orderBy('id');
 
-        // Marcar como impreso en cocina
-        $order->items()
-            ->where('batch_number', $batchNumber)
-            ->where('status', 'pending')
-            ->update([
+        if ($batchNumber !== null) {
+            $itemsQuery->where('batch_number', $batchNumber);
+        }
+
+        $items = $itemsQuery->get();
+
+        // Marcar como impreso en cocina (omitir en vista previa de solo lectura)
+        if (! $isPreview) {
+            $markQuery = $order->items()->where('status', 'pending');
+            if ($batchNumber !== null) {
+                $markQuery->where('batch_number', $batchNumber);
+            }
+            $markQuery->update([
                 'printed_to_kitchen' => true,
                 'status' => 'kitchen',
             ]);
+        }
 
-        $batch = $batchNumber;
+        $batch = $showAllBatches ? 'all' : $batchNumber;
 
         if ($request->boolean('enqueue')) {
-            $this->queueService->enqueueKitchenTicket($order, $batch, $isReprint);
+            $this->queueService->enqueueKitchenTicket($order, $batchNumber, $isReprint);
         }
 
         if ($request->wantsJson() || $request->ajax()) {
             if (! $request->boolean('enqueue')) {
-                $this->queueService->enqueueKitchenTicket($order, $batch, $isReprint);
+                $this->queueService->enqueueKitchenTicket($order, $batchNumber, $isReprint);
             }
 
             return response()->json([
@@ -97,7 +110,7 @@ class SalePrintController extends Controller
             ]);
         }
 
-        return view('prints.kitchen', compact('order', 'batch', 'items', 'isReprint'));
+        return view('prints.kitchen', compact('order', 'batch', 'items', 'isReprint', 'isPreview'));
     }
 
     /**

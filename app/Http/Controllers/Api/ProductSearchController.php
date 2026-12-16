@@ -17,7 +17,8 @@ class ProductSearchController extends Controller
     {
         $rawSearch = trim((string) $request->input('q', ''));
 
-        $query = Product::sellable();
+        $channel = $request->input('channel', 'counter');
+        $query = $channel === 'tables' ? Product::visibleInTables() : Product::visibleInCounter();
 
         if ($rawSearch !== '') {
             $escaped = addcslashes($rawSearch, '%_\\');

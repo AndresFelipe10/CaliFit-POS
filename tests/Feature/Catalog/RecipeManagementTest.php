@@ -533,4 +533,84 @@ class RecipeManagementTest extends TestCase
             session('errors')->first('items.0.ingrediente_id')
         );
     }
+
+    /**
+     * 5. Permite crear receta + grupos de opciones y reemplazo directamente desde recipes.store.
+     */
+    public function test_admin_can_create_recipe_with_option_groups_and_replacement_in_one_step(): void
+    {
+        $res = Product::create([
+            'sku' => 'INS-RES',
+            'nombre' => 'Carne de Res Magra',
+            'tipo_producto' => 'INSUMO',
+            'unidad_base' => 'GRAMO',
+            'stock' => 10000,
+            'stock_minimo' => 1000,
+            'precio_venta' => 0,
+            'activo' => true,
+        ]);
+
+        $response = $this->actingAs($this->admin)->post(route('recipes.store'), [
+            'dish_mode' => 'existing',
+            'product_id' => $this->dish->id,
+            'items' => [
+                ['ingrediente_id' => $this->arroz->id, 'cantidad_por_porcion' => 150],
+            ],
+            'option_groups' => [
+                [
+                    'nombre' => 'Proteína',
+                    'requerido' => '1',
+                    'options' => [
+                        [
+                            'nombre' => 'Filete de Res Encebollada',
+                            'precio_extra' => 0,
+                            'ingredients' => [
+                                ['ingrediente_id' => $res->id, 'cantidad_por_porcion' => 120],
+                            ],
+                        ],
+                        [
+                            'nombre' => 'Filete de Pollo',
+                            'precio_extra' => 0,
+                            'ingredients' => [
+                                ['ingrediente_id' => $this->pechuga->id, 'cantidad_por_porcion' => 120],
+                            ],
+                        ],
+                    ],
+                ],
+                [
+                    'nombre' => 'Agranda Tu Proteina',
+                    'requerido' => '0',
+                    'replaces_group_index' => '0',
+                    'options' => [
+                        [
+                            'nombre' => 'Res',
+                            'precio_extra' => 9000,
+                            'ingredients' => [
+                                ['ingrediente_id' => $res->id, 'cantidad_por_porcion' => 200],
+                            ],
+                        ],
+                        [
+                            'nombre' => 'Pollo',
+                            'precio_extra' => 5000,
+                            'ingredients' => [
+                                ['ingrediente_id' => $this->pechuga->id, 'cantidad_por_porcion' => 200],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+
+        $response->assertRedirect(route('recipes.index'));
+
+        $this->dish->refresh()->load('optionGroups.options');
+        $this->assertCount(2, $this->dish->optionGroups);
+
+        $baseGroup = $this->dish->optionGroups->firstWhere('nombre', 'Proteína');
+        $repGroup = $this->dish->optionGroups->firstWhere('nombre', 'Agranda Tu Proteina');
+        $this->assertNotNull($baseGroup);
+        $this->assertNotNull($repGroup);
+        $this->assertEquals($baseGroup->id, $repGroup->replaces_group_id);
+        $this->assertFalse((bool) $repGroup->requerido);
+    }
 }

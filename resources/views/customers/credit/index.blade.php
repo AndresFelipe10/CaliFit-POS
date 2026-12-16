@@ -3,66 +3,72 @@
 @section('title', 'Cartera y Cuentas por Cobrar | SaborCaliFit')
 
 @section('content')
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <div>
-        <h3 class="fw-bold mb-0 text-dark">
-            <i class="bi bi-wallet2 text-danger me-2"></i>Cartera &amp; Cuentas por Cobrar (Fiados)
-        </h3>
-        <p class="text-muted small mb-0">Gestión de créditos otorgados a clientes y registro de recaudos</p>
+        <h1 class="califit-page-title">
+            <i class="bi bi-wallet2 text-danger"></i> Cartera &amp; Cuentas por Cobrar (Fiados)
+        </h1>
+        <p class="califit-page-subtitle">Gestión de créditos otorgados a clientes y registro de recaudos</p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="califit-header-actions">
         <a href="{{ route('customers.index') }}" class="btn btn-outline-secondary rounded-pill px-3">
-            <i class="bi bi-people me-1"></i> Directorio de Clientes
+            <i class="bi bi-people"></i> Directorio de Clientes
         </a>
     </div>
 </div>
 
+@if(session('credit_receipt_url'))
+<div class="alert alert-success border-0 shadow-sm rounded-4 d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+        <i class="bi bi-receipt-cutoff me-2"></i>
+        <strong>Comprobante de cobro listo:</strong> Puedes imprimirlo o compartirlo con tu cliente.
+    </div>
+    <a href="{{ session('credit_receipt_url') }}" target="_blank" class="btn btn-sm btn-success rounded-pill px-3 fw-bold">
+        <i class="bi bi-printer me-1"></i> Ver / Compartir Comprobante
+    </a>
+</div>
+@endif
+
 {{-- Tarjetas Métricas Superiores --}}
-<div class="row g-3 mb-4">
+<div class="row g-2 g-md-3 mb-3">
     <div class="col-md-4">
-        <div class="card border-0 shadow-sm rounded-4 bg-danger bg-opacity-10 border border-danger border-opacity-25 p-3">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
-                    <span class="text-danger small fw-bold text-uppercase">Total por Cobrar en Cartera</span>
-                    <h2 class="fw-bold mb-0 text-danger mt-1">
-                        ${{ number_format($totalReceivable, 0, ',', '.') }}
-                    </h2>
-                    <small class="text-muted">Saldo diferido pendiente de cobro</small>
+        <div class="card border-0 shadow-sm califit-kpi-card bg-danger bg-opacity-10 border-start border-4 border-danger">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
+                    <span class="califit-kpi-label text-danger d-block">Total por Cobrar en Cartera</span>
+                    <div class="califit-kpi-value text-danger">${{ number_format($totalReceivable, 0, ',', '.') }}</div>
+                    <small class="text-muted" style="font-size: 0.74rem;">Saldo diferido pendiente de cobro</small>
                 </div>
-                <div class="rounded-circle p-3 bg-danger text-white">
-                    <i class="bi bi-wallet2 fs-3"></i>
+                <div class="califit-kpi-icon bg-danger text-white">
+                    <i class="bi bi-wallet2"></i>
                 </div>
             </div>
         </div>
     </div>
     <div class="col-md-4">
-        <div class="card border-0 shadow-sm rounded-4 bg-white p-3">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
-                    <span class="text-muted small fw-semibold text-uppercase">Facturas Fiadas Pendientes</span>
-                    <h2 class="fw-bold mb-0 text-dark mt-1">
-                        {{ $pendingSales->total() }}
-                    </h2>
-                    <small class="text-muted">Pendientes de liquidación total</small>
+        <div class="card border-0 shadow-sm califit-kpi-card bg-white border-start border-4 border-warning">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
+                    <span class="califit-kpi-label d-block">Facturas Fiadas Pendientes</span>
+                    <div class="califit-kpi-value text-dark">{{ $pendingSales->total() }}</div>
+                    <small class="text-muted" style="font-size: 0.74rem;">Pendientes de liquidación total</small>
                 </div>
-                <div class="rounded-circle p-3 bg-warning bg-opacity-10 text-dark">
-                    <i class="bi bi-receipt-cutoff fs-3"></i>
+                <div class="califit-kpi-icon bg-warning bg-opacity-15 text-warning-emphasis">
+                    <i class="bi bi-receipt-cutoff"></i>
                 </div>
             </div>
         </div>
     </div>
     <div class="col-md-4">
-        <div class="card border-0 shadow-sm rounded-4 bg-white p-3">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
-                    <span class="text-muted small fw-semibold text-uppercase">Clientes con Deuda Activa</span>
-                    <h2 class="fw-bold mb-0 text-dark mt-1">
-                        {{ $customersWithCredit->count() }}
-                    </h2>
-                    <small class="text-muted">Con saldo mayor a $0</small>
+        <div class="card border-0 shadow-sm califit-kpi-card bg-white border-start border-4 border-success">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
+                    <span class="califit-kpi-label d-block">Clientes con Deuda Activa</span>
+                    <div class="califit-kpi-value text-dark">{{ $customersWithCredit->count() }}</div>
+                    <small class="text-muted" style="font-size: 0.74rem;">Con saldo mayor a $0</small>
                 </div>
-                <div class="rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 56px; height: 56px; background-color: #10B981; color: #FFFFFF;">
-                    <i class="bi bi-people-fill fs-3 text-white"></i>
+                <div class="califit-kpi-icon text-white shadow-sm" style="background-color: #10B981;">
+                    <i class="bi bi-people-fill"></i>
                 </div>
             </div>
         </div>
@@ -247,6 +253,13 @@
                                 </td>
                                 <td class="py-3 text-end pe-3">
                                     <div class="d-flex justify-content-end gap-1 flex-wrap">
+                                        @if($customerTotalPending > 0)
+                                            <button type="button"
+                                                    class="btn btn-sm btn-success rounded-pill px-3 fw-bold"
+                                                    onclick="openBulkPayAllForCustomer({{ $customer->id }}, '{{ addslashes($customer->name) }}')">
+                                                <i class="bi bi-cash-stack me-1"></i> Cobrar Todas (${{ number_format($customerTotalPending, 0, ',', '.') }})
+                                            </button>
+                                        @endif
                                         <button class="btn btn-sm btn-outline-success rounded-pill px-3 fw-bold d-inline-flex align-items-center gap-1 shadow-sm"
                                                 type="button" 
                                                 data-bs-toggle="collapse" 
@@ -272,20 +285,32 @@
                             <tr class="collapse bg-light bg-opacity-50" id="collapseCustomerInvoices{{ $customer->id }}">
                                 <td colspan="6" class="p-3">
                                     <div class="card border rounded-4 shadow-sm overflow-hidden bg-white">
-                                        <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center">
+                                        <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                                             <span class="small fw-bold text-dark">
                                                 <i class="bi bi-folder-check text-success me-1"></i>
                                                 Facturas pendientes de <strong>{{ $customer->name }}</strong> ({{ $customerInvoicesCount }})
                                             </span>
-                                            <span class="small text-danger fw-bold">
-                                                Saldo acumulado: ${{ number_format($customerTotalPending, 0, ',', '.') }}
-                                            </span>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <span class="small text-muted">Seleccionado: <strong class="text-danger" id="bulkSelectedTotal_{{ $customer->id }}">$0</strong></span>
+                                                <button type="button"
+                                                        class="btn btn-sm btn-success rounded-pill px-3 fw-bold d-none"
+                                                        id="btnBulkPaySelected_{{ $customer->id }}"
+                                                        onclick="openBulkPaymentModal({{ $customer->id }}, '{{ addslashes($customer->name) }}')">
+                                                    <i class="bi bi-wallet2 me-1"></i> Cobrar Seleccionadas
+                                                </button>
+                                                <span class="small text-danger fw-bold">
+                                                    Total deuda: ${{ number_format($customerTotalPending, 0, ',', '.') }}
+                                                </span>
+                                            </div>
                                         </div>
                                         <div class="table-responsive">
                                             <table class="table table-sm align-middle mb-0">
                                                 <thead class="table-light small text-uppercase text-muted">
                                                     <tr>
-                                                        <th class="ps-3 py-2">Factura</th>
+                                                        <th class="ps-3 py-2" style="width:36px;">
+                                                            <input type="checkbox" class="form-check-input credit-customer-master" data-customer-id="{{ $customer->id }}" title="Seleccionar todas">
+                                                        </th>
+                                                        <th class="py-2">Factura</th>
                                                         <th class="py-2">Emisión</th>
                                                         <th class="py-2">Fecha Límite</th>
                                                         <th class="py-2 text-end">Total Venta</th>
@@ -297,7 +322,15 @@
                                                 <tbody>
                                                     @foreach($customer->sales as $sale)
                                                         <tr>
-                                                            <td class="ps-3 py-2 font-monospace fw-bold text-dark">
+                                                            <td class="ps-3 py-2">
+                                                                <input type="checkbox"
+                                                                       class="form-check-input credit-customer-check"
+                                                                       data-customer-id="{{ $customer->id }}"
+                                                                       data-invoice="{{ $sale->invoice_number }}"
+                                                                       data-pending="{{ (float) $sale->credit_pending_amount }}"
+                                                                       value="{{ $sale->id }}">
+                                                            </td>
+                                                            <td class="py-2 font-monospace fw-bold text-dark">
                                                                 {{ $sale->invoice_number }}
                                                             </td>
                                                             <td class="py-2 small text-muted">
@@ -461,21 +494,22 @@
     </div>
 </div>
 
-{{-- MODAL PARA REGISTRAR ABONO / LIQUIDAR DEUDA --}}
+{{-- MODAL PARA REGISTRAR ABONO / LIQUIDAR DEUDA (CON PAGOS MIXTOS) --}}
 <div class="modal fade" id="paymentModal" tabindex="-1" aria-labelledby="paymentModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <form action="{{ route('credit.pay') }}" method="POST" id="formCreditPayment" class="modal-content rounded-4 border-0 shadow">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form action="{{ route('credit.pay') }}" method="POST" id="formCreditPayment" class="modal-content rounded-4 border-0 shadow-lg">
             @csrf
             <input type="hidden" name="sale_id" id="modal_sale_id" value="">
+            <div id="creditSingleHiddenInputs"></div>
 
-            <div class="modal-header border-bottom px-4 pt-4 pb-3">
-                <h5 class="modal-title fw-bold text-dark" id="paymentModalLabel">
+            <div class="modal-header border-bottom px-4 pt-3 pb-3 bg-white">
+                <h5 class="modal-title fw-bold text-dark mb-0" id="paymentModalLabel">
                     <i class="bi bi-wallet2 text-success me-2"></i>Registrar Cobro de Cartera
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
 
-            <div class="modal-body px-4 py-3">
+            <div class="modal-body px-4 py-3 bg-white">
                 <div class="p-3 bg-light rounded-4 mb-3 border">
                     <div class="d-flex justify-content-between mb-1">
                         <span class="text-muted small">Cliente:</span>
@@ -487,73 +521,69 @@
                     </div>
                     <div class="d-flex justify-content-between">
                         <span class="text-muted small">Saldo Pendiente:</span>
-                        <span class="fw-bold text-danger fs-6" id="modal_pending_display">$0</span>
+                        <span class="fw-bold text-danger fs-6 font-monospace" id="modal_pending_display">$0</span>
                     </div>
                 </div>
 
                 {{-- Monto a Abonar --}}
                 <div class="mb-3">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label class="form-label fw-bold text-dark small mb-0">Monto del Cobro ($) *</label>
-                        <button type="button" class="btn btn-sm btn-link p-0 text-success text-decoration-none fw-semibold" id="btnPayFull">
+                        <label class="form-label fw-bold text-dark small mb-0">Monto Total del Abono ($) *</label>
+                        <button type="button" class="btn btn-sm btn-outline-success rounded-pill py-0 px-2.5 fw-semibold" id="btnPayFull">
                             Cobrar Total
                         </button>
                     </div>
                     <div class="input-group">
-                        <span class="input-group-text bg-white fw-bold">$</span>
-                        <input type="number" name="amount" id="modal_amount" class="form-control form-control-lg fw-bold text-success" step="1" min="1" required>
+                        <span class="input-group-text bg-light fw-bold text-success">$</span>
+                        <input type="text" inputmode="numeric" name="amount" id="modal_amount" class="form-control form-control-lg fw-bold text-success font-monospace cop-currency-input" required>
                     </div>
                 </div>
 
-                {{-- Método de Pago --}}
-                <div class="mb-3">
-                    <label class="form-label fw-bold text-dark small mb-1">Método de Recaudo *</label>
-                    <div class="btn-group w-100" role="group">
-                        <input type="radio" class="btn-check" name="method" id="pay_cash" value="cash" checked onchange="togglePaymentFields()">
-                        <label class="btn btn-outline-secondary py-2" for="pay_cash">
-                            <i class="bi bi-cash me-1"></i> Efectivo
+                {{-- Métodos de Pago Múltiples --}}
+                <div class="border-top pt-2.5">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <label class="form-label fw-bold text-dark small mb-0">
+                            <i class="bi bi-wallet2 text-success me-1"></i>Métodos de Pago *
                         </label>
-
-                        <input type="radio" class="btn-check" name="method" id="pay_transfer" value="transfer" onchange="togglePaymentFields()">
-                        <label class="btn btn-outline-secondary py-2" for="pay_transfer">
-                            <i class="bi bi-phone me-1"></i> Nequi / Transf.
-                        </label>
-
-                        <input type="radio" class="btn-check" name="method" id="pay_card" value="card" onchange="togglePaymentFields()">
-                        <label class="btn btn-outline-secondary py-2" for="pay_card">
-                            <i class="bi bi-credit-card me-1"></i> Tarjeta
-                        </label>
+                        <div class="d-flex gap-1.5 flex-wrap">
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 fw-semibold" style="font-size: 0.75rem;" onclick="window.CalifitPayUI.splitHalf('creditSingle')">
+                                <i class="bi bi-columns-gap me-1"></i>50/50
+                            </button>
+                            <button type="button" id="btnAddCreditSingleLine" class="btn btn-sm btn-outline-success rounded-pill px-2.5 py-0.5 fw-semibold" style="font-size: 0.75rem;" onclick="window.CalifitPayUI.addLine('creditSingle')">
+                                <i class="bi bi-plus-circle me-1"></i>Agregar método
+                            </button>
+                        </div>
                     </div>
+
+                    <div id="creditSingleLinesContainer" class="vstack gap-1.5 mb-2"></div>
+
+                    <div class="py-1.5 px-2.5 bg-light rounded-3 border small mb-2 d-flex justify-content-between align-items-center">
+                        <span class="text-muted">Cubierto: <strong id="creditSingleCovered" class="text-dark font-monospace">$0</strong></span>
+                        <div id="creditSingleDiff"><span class="fw-bold text-success font-monospace">$0 (Exacto)</span></div>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-1.5 pt-1.5 border-top mb-2">
+                        <span class="small text-muted fw-semibold me-1" style="font-size: 0.73rem;"><i class="bi bi-lightning-charge text-warning me-1"></i>Efectivo:</span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="window.CalifitPayUI.setCashQuick('creditSingle', 'exact')">Exacto</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="window.CalifitPayUI.setCashQuick('creditSingle', 10000)">$10.000</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="window.CalifitPayUI.setCashQuick('creditSingle', 20000)">$20.000</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="window.CalifitPayUI.setCashQuick('creditSingle', 50000)">$50.000</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="window.CalifitPayUI.setCashQuick('creditSingle', 100000)">$100.000</button>
+                    </div>
+
+                    <div id="creditSingleChangeBox" class="py-2 px-3 rounded-3 border mb-2"></div>
                 </div>
 
-                {{-- Efectivo Recibido y Cambio (Solo Cash) --}}
-                <div id="cashFields" class="row g-2 mb-3">
-                    <div class="col-6">
-                        <label class="form-label small text-muted mb-1">Efectivo Recibido</label>
-                        <input type="number" name="cash_received" id="modal_cash_received" class="form-control" step="1" min="0" placeholder="$ Recibido" oninput="calculateChange()">
-                    </div>
-                    <div class="col-6">
-                        <label class="form-label small text-muted mb-1">Cambio / Vueltos</label>
-                        <input type="text" id="modal_change_display" class="form-control bg-light fw-bold" readonly value="$0">
-                    </div>
-                </div>
-
-                {{-- Referencia / Voucher --}}
-                <div class="mb-2">
-                    <label class="form-label small text-muted mb-1">Referencia / Comprobante (Opcional)</label>
-                    <input type="text" name="reference" id="modal_reference" class="form-control" placeholder="Ej: Aprobación datáfono o Nequi M1234">
-                </div>
-
-                <div class="alert alert-info py-2 px-3 rounded-3 small mb-0 mt-3 d-flex align-items-center">
+                <div class="alert alert-info py-2 px-3 rounded-3 small mb-0 d-flex align-items-center">
                     <i class="bi bi-info-circle-fill me-2 fs-5"></i>
                     <div>
-                        Este recaudo ingresará formalmente al <strong>Cuadre de Caja de hoy</strong> bajo el usuario en sesión.
+                        Este recaudo ingresará formalmente al <strong>Cuadre de Caja de hoy</strong> discriminado por cada método elegido.
                     </div>
                 </div>
             </div>
 
-            <div class="modal-footer border-top px-4 py-3">
-                <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
+            <div class="modal-footer border-top px-4 py-3 bg-light">
+                <button type="button" class="btn btn-light border rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
                 <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold" style="background-color: #10B981; border-color: #10B981;">
                     <i class="bi bi-check-lg me-1"></i> Registrar Recaudo
                 </button>
@@ -565,56 +595,56 @@
 <script>
 let currentPendingAmount = 0;
 
+document.addEventListener('DOMContentLoaded', function () {
+    if (window.CalifitPayUI) {
+        window.CalifitPayUI.registerMixedForm({
+            key: 'creditSingle',
+            formId: 'formCreditPayment',
+            containerId: 'creditSingleLinesContainer',
+            hiddenContainerId: 'creditSingleHiddenInputs',
+            amountInputId: 'modal_amount',
+            coveredId: 'creditSingleCovered',
+            diffId: 'creditSingleDiff',
+            changeBoxId: 'creditSingleChangeBox',
+            addBtnId: 'btnAddCreditSingleLine'
+        });
+
+        window.CalifitPayUI.registerMixedForm({
+            key: 'creditBulk',
+            formId: 'formBulkCreditPayment',
+            containerId: 'creditBulkLinesContainer',
+            hiddenContainerId: 'creditBulkHiddenInputs',
+            amountInputId: 'bulk_modal_amount',
+            coveredId: 'creditBulkCovered',
+            diffId: 'creditBulkDiff',
+            changeBoxId: 'creditBulkChangeBox',
+            addBtnId: 'btnAddCreditBulkLine'
+        });
+    }
+});
+
 function openPaymentModal(saleId, pendingAmount, invoiceNumber, customerName) {
-    currentPendingAmount = pendingAmount;
+    currentPendingAmount = Math.round(Number(pendingAmount) || 0);
     document.getElementById('modal_sale_id').value = saleId;
     document.getElementById('modal_customer_display').innerText = customerName;
     document.getElementById('modal_invoice_display').innerText = invoiceNumber;
-    document.getElementById('modal_pending_display').innerText = '$' + new Intl.NumberFormat('es-CO').format(pendingAmount);
-    
-    const amountInput = document.getElementById('modal_amount');
-    amountInput.value = pendingAmount;
-    amountInput.max = pendingAmount;
+    document.getElementById('modal_pending_display').innerText = '$' + new Intl.NumberFormat('es-CO').format(currentPendingAmount);
 
-    document.getElementById('modal_cash_received').value = pendingAmount;
-    calculateChange();
+    if (window.CalifitPayUI) {
+        window.CalifitPayUI.reset('creditSingle', currentPendingAmount, 'cash');
+    }
 
-    const modal = new bootstrap.Modal(document.getElementById('paymentModal'));
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('paymentModal'));
     modal.show();
 }
 
-document.getElementById('btnPayFull').addEventListener('click', function() {
+document.getElementById('btnPayFull')?.addEventListener('click', function() {
     const amountInput = document.getElementById('modal_amount');
-    amountInput.value = currentPendingAmount;
-    document.getElementById('modal_cash_received').value = currentPendingAmount;
-    calculateChange();
-});
-
-document.getElementById('modal_amount').addEventListener('input', function() {
-    if (parseFloat(this.value) > currentPendingAmount) {
-        this.value = currentPendingAmount;
+    if (window.CalifitPayUI) {
+        amountInput.value = window.CalifitPayUI.fmtInput(currentPendingAmount);
+        window.CalifitPayUI.setTotal('creditSingle', currentPendingAmount, true);
     }
-    calculateChange();
 });
-
-function togglePaymentFields() {
-    const isCash = document.getElementById('pay_cash').checked;
-    document.getElementById('cashFields').style.display = isCash ? 'flex' : 'none';
-    if (!isCash) {
-        document.getElementById('modal_cash_received').value = '';
-        document.getElementById('modal_change_display').value = '$0';
-    } else {
-        document.getElementById('modal_cash_received').value = document.getElementById('modal_amount').value;
-        calculateChange();
-    }
-}
-
-function calculateChange() {
-    const amount = parseFloat(document.getElementById('modal_amount').value) || 0;
-    const received = parseFloat(document.getElementById('modal_cash_received').value) || 0;
-    const change = Math.max(0, received - amount);
-    document.getElementById('modal_change_display').value = '$' + new Intl.NumberFormat('es-CO').format(change);
-}
 
 function switchCreditTab(tab) {
     const groupedTab = document.getElementById('grouped-credit-tab');
@@ -681,5 +711,145 @@ function switchCreditTab(tab) {
         window.history.replaceState({}, '', url.toString());
     } catch (e) {}
 }
+
+function recalcCustomerCreditSelection(customerId) {
+    const checks = Array.from(document.querySelectorAll('.credit-customer-check[data-customer-id="' + customerId + '"]:checked'));
+    const allChecks = Array.from(document.querySelectorAll('.credit-customer-check[data-customer-id="' + customerId + '"]'));
+    const master = document.querySelector('.credit-customer-master[data-customer-id="' + customerId + '"]');
+    if (master) {
+        master.checked = allChecks.length > 0 && checks.length === allChecks.length;
+        master.indeterminate = checks.length > 0 && checks.length < allChecks.length;
+    }
+    let total = 0;
+    checks.forEach(cb => { total += parseFloat(cb.getAttribute('data-pending') || '0') || 0; });
+    const totalEl = document.getElementById('bulkSelectedTotal_' + customerId);
+    const btnEl = document.getElementById('btnBulkPaySelected_' + customerId);
+    if (totalEl) totalEl.textContent = '$' + new Intl.NumberFormat('es-CO').format(Math.round(total));
+    if (btnEl) btnEl.classList.toggle('d-none', checks.length === 0);
+    return { checks, total };
+}
+
+document.addEventListener('change', function (e) {
+    if (e.target.classList.contains('credit-customer-master')) {
+        const cid = e.target.getAttribute('data-customer-id');
+        document.querySelectorAll('.credit-customer-check[data-customer-id="' + cid + '"]').forEach(cb => { cb.checked = e.target.checked; });
+        recalcCustomerCreditSelection(cid);
+    } else if (e.target.classList.contains('credit-customer-check')) {
+        recalcCustomerCreditSelection(e.target.getAttribute('data-customer-id'));
+    }
+});
+
+let currentBulkPendingTotal = 0;
+function openBulkPayAllForCustomer(customerId, customerName) {
+    document.querySelectorAll('.credit-customer-check[data-customer-id="' + customerId + '"]').forEach(cb => { cb.checked = true; });
+    recalcCustomerCreditSelection(customerId);
+    openBulkPaymentModal(customerId, customerName);
+}
+
+function openBulkPaymentModal(customerId, customerName) {
+    const { checks, total } = recalcCustomerCreditSelection(customerId);
+    if (!checks.length || total <= 0) return;
+
+    currentBulkPendingTotal = Math.round(total);
+    document.getElementById('bulk_modal_customer_display').textContent = customerName;
+    document.getElementById('bulk_modal_invoices_display').textContent = checks.map(c => c.getAttribute('data-invoice')).join(', ');
+    document.getElementById('bulk_modal_pending_display').textContent = '$' + new Intl.NumberFormat('es-CO').format(currentBulkPendingTotal);
+
+    const hiddenContainer = document.getElementById('bulk_sale_ids_inputs');
+    hiddenContainer.innerHTML = '';
+    checks.forEach(c => {
+        const inp = document.createElement('input');
+        inp.type = 'hidden';
+        inp.name = 'sale_ids[]';
+        inp.value = c.value;
+        hiddenContainer.appendChild(inp);
+    });
+
+    if (window.CalifitPayUI) {
+        window.CalifitPayUI.reset('creditBulk', currentBulkPendingTotal, 'cash');
+    }
+
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkPaymentModal')).show();
+}
 </script>
+
+{{-- MODAL COBRO MÚLTIPLE O PARCIAL DE CARTERA (CON PAGOS MIXTOS) --}}
+<div class="modal fade" id="bulkPaymentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form method="POST" action="{{ route('credit.bulk-pay') }}" id="formBulkCreditPayment" class="modal-content border-0 shadow-lg rounded-4">
+            @csrf
+            <div id="bulk_sale_ids_inputs"></div>
+            <div id="creditBulkHiddenInputs"></div>
+            <div class="modal-header bg-dark text-white px-4 py-3 rounded-top-4">
+                <h5 class="modal-title fw-bold mb-0"><i class="bi bi-wallet2 text-success me-2"></i>Cobrar Deudas Seleccionadas</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-4 bg-white">
+                <div class="p-3 bg-light rounded-4 mb-3 border">
+                    <div class="small text-muted">Cliente</div>
+                    <div class="fw-bold text-dark" id="bulk_modal_customer_display"></div>
+                    <div class="small text-muted mt-1">Facturas: <span class="font-monospace text-dark" id="bulk_modal_invoices_display"></span></div>
+                    <div class="mt-2 pt-2 border-top d-flex justify-content-between align-items-center">
+                        <span class="small fw-semibold text-muted">Saldo seleccionado:</span>
+                        <span class="fw-bold text-danger fs-6 font-monospace" id="bulk_modal_pending_display">$0</span>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="form-label fw-bold text-dark small mb-0">Monto Total a Pagar (Total o Abono Parcial)</label>
+                        <button type="button" class="btn btn-sm btn-outline-success rounded-pill py-0 px-2.5 fw-semibold" onclick="document.getElementById('bulk_modal_amount').value = window.CalifitPayUI.fmtInput(currentBulkPendingTotal); window.CalifitPayUI.setTotal('creditBulk', currentBulkPendingTotal, true);">
+                            Pagar Todo
+                        </button>
+                    </div>
+                    <div class="input-group">
+                        <span class="input-group-text bg-light fw-bold text-success">$</span>
+                        <input type="text" inputmode="numeric" name="amount" id="bulk_modal_amount" class="form-control form-control-lg fw-bold text-success font-monospace cop-currency-input" required>
+                    </div>
+                    <small class="text-muted">Si ingresas un abono parcial, se aplica primero a las facturas más antiguas.</small>
+                </div>
+
+                {{-- Métodos de Pago Múltiples --}}
+                <div class="border-top pt-2.5">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <label class="form-label fw-bold text-dark small mb-0">
+                            <i class="bi bi-wallet2 text-success me-1"></i>Métodos de Pago *
+                        </label>
+                        <div class="d-flex gap-1.5 flex-wrap">
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 fw-semibold" style="font-size: 0.75rem;" onclick="window.CalifitPayUI.splitHalf('creditBulk')">
+                                <i class="bi bi-columns-gap me-1"></i>50/50
+                            </button>
+                            <button type="button" id="btnAddCreditBulkLine" class="btn btn-sm btn-outline-success rounded-pill px-2.5 py-0.5 fw-semibold" style="font-size: 0.75rem;" onclick="window.CalifitPayUI.addLine('creditBulk')">
+                                <i class="bi bi-plus-circle me-1"></i>Agregar método
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="creditBulkLinesContainer" class="vstack gap-1.5 mb-2"></div>
+
+                    <div class="py-1.5 px-2.5 bg-light rounded-3 border small mb-2 d-flex justify-content-between align-items-center">
+                        <span class="text-muted">Cubierto: <strong id="creditBulkCovered" class="text-dark font-monospace">$0</strong></span>
+                        <div id="creditBulkDiff"><span class="fw-bold text-success font-monospace">$0 (Exacto)</span></div>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-1.5 pt-1.5 border-top mb-2">
+                        <span class="small text-muted fw-semibold me-1" style="font-size: 0.73rem;"><i class="bi bi-lightning-charge text-warning me-1"></i>Efectivo:</span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="window.CalifitPayUI.setCashQuick('creditBulk', 'exact')">Exacto</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="window.CalifitPayUI.setCashQuick('creditBulk', 10000)">$10.000</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="window.CalifitPayUI.setCashQuick('creditBulk', 20000)">$20.000</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="window.CalifitPayUI.setCashQuick('creditBulk', 50000)">$50.000</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0.5 px-2 fw-semibold" style="font-size: 0.73rem;" onclick="window.CalifitPayUI.setCashQuick('creditBulk', 100000)">$100.000</button>
+                    </div>
+
+                    <div id="creditBulkChangeBox" class="py-2 px-3 rounded-3 border"></div>
+                </div>
+            </div>
+            <div class="modal-footer border-top px-4 py-3 bg-light">
+                <button type="button" class="btn btn-light border rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold">
+                    <i class="bi bi-check-lg me-1"></i> Confirmar Cobro
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
 @endsection

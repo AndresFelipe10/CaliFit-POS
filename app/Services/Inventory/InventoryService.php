@@ -6,6 +6,7 @@ use App\Exceptions\InsufficientInventoryException;
 use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\CatalogClassification;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -53,6 +54,10 @@ class InventoryService
                     unit: 'UNIDAD',
                     message: "El producto con ID #{$productId} no existe en el catálogo."
                 );
+            }
+
+            if ($product->getAttribute('controla_stock') !== null && ! (bool) $product->controla_stock) {
+                continue;
             }
 
             $currentStock = (float) $product->stock;
@@ -184,14 +189,25 @@ class InventoryService
      * - 1 kilo (kg)  = 1000 g
      * - 1 litro (lt) = 1000 ml
      */
-    public function convertPurchaseUnit(float $quantity, string $purchaseUnit): float
+    public function convertPurchaseUnit(float $quantity, string $purchaseUnit, Product|string|null $targetBaseUnitOrProduct = null): float
     {
         $unit = strtolower(trim($purchaseUnit));
+
+        $baseUnit = $targetBaseUnitOrProduct instanceof Product
+            ? $targetBaseUnitOrProduct->unidad_base
+            : (is_string($targetBaseUnitOrProduct) && trim($targetBaseUnitOrProduct) !== ''
+                ? strtoupper(trim($targetBaseUnitOrProduct))
+                : null);
+
+        if ($baseUnit !== null && ! CatalogClassification::isPurchaseUnitCompatible($baseUnit, $unit)) {
+            throw new \InvalidArgumentException("La unidad de compra '{$purchaseUnit}' no es compatible con la medida del producto ({$baseUnit}).");
+        }
 
         return match ($unit) {
             'libra', 'libras', 'lb', 'lbs' => round($quantity * 500.0, 3),
             'kilo', 'kilos', 'kilogramo', 'kilogramos', 'kg', 'kgs' => round($quantity * 1000.0, 3),
             'litro', 'litros', 'lt', 'lts', 'l' => round($quantity * 1000.0, 3),
+            'gramo', 'gramos', 'g', 'gr', 'mililitro', 'mililitros', 'ml', 'unidad', 'unidades', 'und', 'un' => round($quantity, 3),
             default => round($quantity, 3),
         };
     }

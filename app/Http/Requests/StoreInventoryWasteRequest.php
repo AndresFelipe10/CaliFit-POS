@@ -2,16 +2,26 @@
 
 namespace App\Http\Requests;
 
+use App\Traits\NormalizesCurrencyInputs;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreInventoryWasteRequest extends FormRequest
 {
+    use NormalizesCurrencyInputs;
+
     /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
     {
         return $this->user()?->isAdmin() ?? false;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('quantity')) {
+            $this->merge(['quantity' => $this->normalizeCurrency($this->input('quantity'))]);
+        }
     }
 
     /**
@@ -23,7 +33,7 @@ class StoreInventoryWasteRequest extends FormRequest
     {
         return [
             'product_id' => 'required|exists:products,id',
-            'quantity' => 'required|numeric|min:0.001',
+            'quantity' => 'required|numeric|min:0.001|max:999999999.999',
             'reason' => 'required|string|max:255',
         ];
     }

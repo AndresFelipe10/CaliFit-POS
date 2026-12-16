@@ -36,6 +36,11 @@ class Recipe extends Model
         return $this->product();
     }
 
+    public function productoPlato(): BelongsTo
+    {
+        return $this->product();
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(RecipeItem::class, 'receta_id');

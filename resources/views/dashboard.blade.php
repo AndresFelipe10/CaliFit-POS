@@ -5,26 +5,26 @@
 @section('content')
 <div class="container-fluid px-2 px-md-3 py-3">
     {{-- Banner de Bienvenida --}}
-    <div class="card border-0 shadow-sm rounded-3 p-3 p-md-4 mb-3 bg-white">
+    <div class="card border-0 shadow-sm rounded-4 p-3 p-md-4 mb-3 bg-white">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
-                <div class="d-flex align-items-center gap-2">
-                    <h2 class="h4 fw-bold text-dark mb-0">¡Hola, {{ $user->name }}!</h2>
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <h1 class="califit-page-title mb-0">¡Hola, {{ $user->name }}!</h1>
                     @if($isAdmin)
-                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">Admin / Gerencia</span>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill">Admin / Gerencia</span>
                     @else
-                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1">Operaciones POS</span>
+                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2.5 py-1 rounded-pill">Operaciones POS</span>
                     @endif
                 </div>
-                <p class="text-muted small mb-0 mt-1">
+                <p class="califit-page-subtitle mt-1">
                     <i class="bi bi-geo-alt-fill text-danger me-1"></i>SABORCALIFIT | BOCHALEMA &bull; Arbolatta Mall, Cali, Colombia
                 </p>
             </div>
-            <div class="d-flex flex-wrap gap-2 align-items-center">
-                <span class="badge bg-light text-muted border px-3 py-2 fs-6">
-                    <i class="bi bi-calendar3 me-1 text-success"></i>{{ now()->timezone('America/Bogota')->translatedFormat('d \d\e F \d\e Y') }}
+            <div class="califit-header-actions">
+                <span class="badge bg-light text-dark border px-3 py-2 rounded-pill fw-semibold small d-inline-flex align-items-center gap-1" style="min-height: 38px;">
+                    <i class="bi bi-calendar3 text-success"></i>{{ now()->timezone('America/Bogota')->translatedFormat('d \d\e F \d\e Y') }}
                 </span>
-                <a href="{{ route('pos.index') }}" class="btn btn-califit btn-sm px-3 py-2 fw-bold shadow-sm">
+                <a href="{{ route('pos.index') }}" class="btn btn-califit btn-sm rounded-pill px-3 fw-bold shadow-sm">
                     <i class="bi bi-calculator me-1"></i> Ir al POS
                 </a>
             </div>
@@ -86,57 +86,57 @@
         <div class="row g-2 g-md-3 mb-3">
             {{-- 1. Ventas --}}
             <div class="col-6 col-lg-3">
-                <div class="card border-0 shadow-sm p-3 rounded-3 h-100 border-start border-4 border-success">
+                <div class="card border-0 shadow-sm califit-kpi-card border-start border-4 border-success">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                        <small class="text-muted fw-semibold text-uppercase" style="font-size: 0.72rem;">
+                        <span class="califit-kpi-label">
                             {{ ($period ?? 'month') === 'day' ? 'Ventas del Día' : 'Ventas del Mes' }}
-                        </small>
+                        </span>
                         <i class="bi bi-graph-up text-success fs-5"></i>
                     </div>
-                    <h4 class="fw-bold text-dark mb-0">${{ number_format($periodSalesTotal ?? $monthSalesTotal, 0, ',', '.') }}</h4>
-                    <small class="text-muted" style="font-size: 0.72rem;">{{ $periodSalesCount ?? $monthSalesCount }} transacciones cerradas</small>
+                    <div class="califit-kpi-value text-dark">${{ number_format($periodSalesTotal ?? $monthSalesTotal, 0, ',', '.') }}</div>
+                    <small class="text-muted" style="font-size: 0.74rem;">{{ $periodSalesCount ?? $monthSalesCount }} transacciones cerradas</small>
                 </div>
             </div>
 
             {{-- 2. Gastos --}}
             <div class="col-6 col-lg-3">
-                <div class="card border-0 shadow-sm p-3 rounded-3 h-100 border-start border-4 border-danger">
+                <div class="card border-0 shadow-sm califit-kpi-card border-start border-4 border-danger">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                        <small class="text-muted fw-semibold text-uppercase" style="font-size: 0.72rem;">
+                        <span class="califit-kpi-label">
                             {{ ($period ?? 'month') === 'day' ? 'Gastos del Día' : 'Gastos del Mes' }}
-                        </small>
+                        </span>
                         <i class="bi bi-receipt-cutoff text-danger fs-5"></i>
                     </div>
-                    <h4 class="fw-bold text-dark mb-0">${{ number_format($periodExpensesTotal ?? $monthExpensesTotal, 0, ',', '.') }}</h4>
-                    <small class="text-muted" style="font-size: 0.72rem;">Pendientes: ${{ number_format($pendingExpensesTotal, 0, ',', '.') }}</small>
+                    <div class="califit-kpi-value text-dark">${{ number_format($periodExpensesTotal ?? $monthExpensesTotal, 0, ',', '.') }}</div>
+                    <small class="text-muted" style="font-size: 0.74rem;">Pendientes: ${{ number_format($pendingExpensesTotal, 0, ',', '.') }}</small>
                 </div>
             </div>
 
             {{-- 3. Utilidad Neta Estimada (Ventas - Gastos) --}}
             <div class="col-6 col-lg-3">
-                <div class="card border-0 shadow-sm p-3 rounded-3 h-100 border-start border-4 {{ $netProfit >= 0 ? 'border-primary' : 'border-danger' }}">
+                <div class="card border-0 shadow-sm califit-kpi-card border-start border-4 {{ $netProfit >= 0 ? 'border-primary' : 'border-danger' }}">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                        <small class="text-muted fw-semibold text-uppercase" style="font-size: 0.72rem;">
+                        <span class="califit-kpi-label">
                             {{ ($period ?? 'month') === 'day' ? 'Utilidad Neta Día' : 'Utilidad Neta Mes' }}
-                        </small>
+                        </span>
                         <i class="bi bi-wallet2 {{ $netProfit >= 0 ? 'text-primary' : 'text-danger' }} fs-5"></i>
                     </div>
-                    <h4 class="fw-bold mb-0 {{ $netProfit >= 0 ? 'text-primary' : 'text-danger' }}">
+                    <div class="califit-kpi-value {{ $netProfit >= 0 ? 'text-primary' : 'text-danger' }}">
                         ${{ number_format($netProfit, 0, ',', '.') }}
-                    </h4>
-                    <small class="text-muted" style="font-size: 0.72rem;">Ventas netas menos gastos</small>
+                    </div>
+                    <small class="text-muted" style="font-size: 0.74rem;">Ventas netas menos gastos</small>
                 </div>
             </div>
 
             {{-- 4. Ticket Promedio --}}
             <div class="col-6 col-lg-3">
-                <div class="card border-0 shadow-sm p-3 rounded-3 h-100 border-start border-4 border-info">
+                <div class="card border-0 shadow-sm califit-kpi-card border-start border-4 border-info">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                        <small class="text-muted fw-semibold text-uppercase" style="font-size: 0.72rem;">Ticket Promedio</small>
+                        <span class="califit-kpi-label">Ticket Promedio</span>
                         <i class="bi bi-tag text-info fs-5"></i>
                     </div>
-                    <h4 class="fw-bold text-dark mb-0">${{ number_format($averageTicket, 0, ',', '.') }}</h4>
-                    <small class="text-muted" style="font-size: 0.72rem;">Por compra realizada</small>
+                    <div class="califit-kpi-value text-dark">${{ number_format($averageTicket, 0, ',', '.') }}</div>
+                    <small class="text-muted" style="font-size: 0.74rem;">Por compra realizada</small>
                 </div>
             </div>
         </div>
@@ -144,56 +144,56 @@
         {{-- Fila de Resumen Diario y Operativo --}}
         <div class="row g-2 g-md-3 mb-3">
             <div class="col-6 col-lg-3">
-                <div class="card border-0 shadow-sm p-3 rounded-3 bg-white h-100">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <small class="text-muted fw-semibold d-block">Facturación de Hoy</small>
-                            <h4 class="fw-bold text-success mb-0">${{ number_format($todaySalesTotal, 0, ',', '.') }}</h4>
-                            <small class="text-muted">{{ $todaySalesCount }} ventas completadas</small>
+                <div class="card border-0 shadow-sm califit-kpi-card bg-white">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div class="min-w-0">
+                            <span class="califit-kpi-label d-block">Facturación de Hoy</span>
+                            <div class="califit-kpi-value text-success">${{ number_format($todaySalesTotal, 0, ',', '.') }}</div>
+                            <small class="text-muted" style="font-size: 0.74rem;">{{ $todaySalesCount }} ventas completadas</small>
                         </div>
-                        <a href="{{ route('cash-register.index') }}" class="btn btn-outline-success btn-sm px-2 px-sm-3 py-1.5 fw-semibold d-inline-flex align-items-center" style="min-height: 38px;">
+                        <a href="{{ route('cash-register.index') }}" class="btn btn-outline-success btn-sm rounded-pill px-2.5 fw-semibold d-inline-flex align-items-center text-nowrap" style="min-height: 34px;">
                             Ver Cuadre &rarr;
                         </a>
                     </div>
                 </div>
             </div>
             <div class="col-6 col-lg-3">
-                <div class="card border-0 shadow-sm p-3 rounded-3 bg-white h-100 border-start border-4 border-success">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <small class="text-muted fw-semibold d-block">Propinas ({{ ($period ?? 'month') === 'day' ? 'Día' : 'Mes' }})</small>
-                            <h4 class="fw-bold text-success mb-0">${{ number_format($periodTipsTotal ?? 0, 0, ',', '.') }}</h4>
-                            <small class="text-muted">{{ $periodTipsCount ?? 0 }} ventas con propina</small>
+                <div class="card border-0 shadow-sm califit-kpi-card bg-white border-start border-4 border-success">
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <div class="min-w-0">
+                            <span class="califit-kpi-label d-block">Propinas ({{ ($period ?? 'month') === 'day' ? 'Día' : 'Mes' }})</span>
+                            <div class="califit-kpi-value text-success">${{ number_format($periodTipsTotal ?? 0, 0, ',', '.') }}</div>
+                            <small class="text-muted" style="font-size: 0.74rem;">{{ $periodTipsCount ?? 0 }} ventas con propina</small>
                         </div>
-                        <div class="p-2 bg-success-subtle text-success rounded-circle">
-                            <i class="bi bi-heart-fill fs-5"></i>
+                        <div class="califit-kpi-icon bg-success-subtle text-success">
+                            <i class="bi bi-heart-fill"></i>
                         </div>
                     </div>
                 </div>
             </div>
             <div class="col-6 col-lg-3">
-                <div class="card border-0 shadow-sm p-3 rounded-3 bg-white h-100">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <small class="text-muted fw-semibold d-block">Salón: Mesas Ocupadas</small>
-                            <h4 class="fw-bold text-warning-emphasis mb-0">{{ $occupiedTablesCount }} mesas</h4>
-                            <small class="text-muted">Comensales en servicio</small>
+                <div class="card border-0 shadow-sm califit-kpi-card bg-white">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div class="min-w-0">
+                            <span class="califit-kpi-label d-block">Salón: Mesas Ocupadas</span>
+                            <div class="califit-kpi-value text-warning-emphasis">{{ $occupiedTablesCount }} mesas</div>
+                            <small class="text-muted" style="font-size: 0.74rem;">Comensales en servicio</small>
                         </div>
-                        <a href="{{ route('restaurant.tables.index') }}" class="btn btn-outline-secondary btn-sm px-2 px-sm-3 py-1.5 fw-semibold d-inline-flex align-items-center" style="min-height: 38px;">
+                        <a href="{{ route('restaurant.tables.index') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-2.5 fw-semibold d-inline-flex align-items-center text-nowrap" style="min-height: 34px;">
                             Ver Salón &rarr;
                         </a>
                     </div>
                 </div>
             </div>
             <div class="col-6 col-lg-3">
-                <div class="card border-0 shadow-sm p-3 rounded-3 bg-white h-100">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <small class="text-muted fw-semibold d-block">Despacho Activo</small>
-                            <h4 class="fw-bold text-info mb-0">{{ $activeOrdersCount }} pedidos</h4>
-                            <small class="text-muted">Domicilios y Para Llevar</small>
+                <div class="card border-0 shadow-sm califit-kpi-card bg-white">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div class="min-w-0">
+                            <span class="califit-kpi-label d-block">Despacho Activo</span>
+                            <div class="califit-kpi-value text-info">{{ $activeOrdersCount }} pedidos</div>
+                            <small class="text-muted" style="font-size: 0.74rem;">Domicilios y Para Llevar</small>
                         </div>
-                        <a href="{{ route('restaurant.dispatch.index') }}" class="btn btn-outline-secondary btn-sm px-2 px-sm-3 py-1.5 fw-semibold d-inline-flex align-items-center" style="min-height: 38px;">
+                        <a href="{{ route('restaurant.dispatch.index') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-2.5 fw-semibold d-inline-flex align-items-center text-nowrap" style="min-height: 34px;">
                             Ver Despacho &rarr;
                         </a>
                     </div>

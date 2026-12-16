@@ -25,38 +25,83 @@ class InventoryController extends Controller
      */
     public function index(Request $request): View
     {
-        $products = Product::inventoryTracked()
-            ->with('category')
-            ->orderBy('tipo_producto')
-            ->orderBy('nombre')
-            ->get();
+        $baseQuery = Product::where('activo', true)
+            ->where(function ($q) {
+                $q->where('controla_stock', true)
+                    ->orWhere('usable_en_recetas', true);
+            })
+            ->whereNotIn('tipo', ['plato', 'batido'])
+            ->with('category');
 
-        // Clasificación de estado y reposición sugerida
+        $allInventoryProducts = (clone $baseQuery)->orderBy('tipo_producto')->orderBy('nombre')->get();
+
+        if ($search = trim((string) $request->input('search', ''))) {
+            $baseQuery->where(function ($q) use ($search) {
+                $q->where('nombre', 'like', "%{$search}%")
+                  ->orWhere('sku', 'like', "%{$search}%");
+            });
+        }
+        if ($catId = $request->input('category_id')) {
+            $baseQuery->where('category_id', $catId);
+        }
+        if ($tipo = $request->input('tipo')) {
+            if (in_array($tipo, ['plato', 'bebida', 'agua', 'batido', 'suplemento', 'insumo'], true)) {
+                $baseQuery->where('tipo', $tipo);
+            } elseif (in_array($tipo, ['INSUMO', 'SUPLEMENTO'], true)) {
+                $baseQuery->where('tipo_producto', $tipo);
+            }
+        }
+
+        $products = $baseQuery->orderBy('tipo_producto')->orderBy('nombre')->get();
+
+        // Clasificación de estado, uso y reposición sugerida (E2)
         $products->each(function ($p) {
             $stock = (float) $p->stock;
             $min = (float) $p->stock_minimo;
+            $controlaStock = $p->getAttribute('controla_stock') === null ? true : (bool) $p->controla_stock;
+            $usableEnRecetas = (bool) ($p->usable_en_recetas ?? ($p->tipo_producto === 'INSUMO'));
 
-            if ($stock <= 0) {
+            if (! $controlaStock) {
+                $p->status_stock = 'sin_control';
+                $p->status_label = 'Sin control de stock';
+                $p->status_class = 'bg-info-subtle text-info border border-info-subtle';
+                $p->sugerido_reposicion = 0;
+            } elseif ($stock <= 0) {
                 $p->status_stock = 'agotado';
                 $p->status_label = 'Agotado';
                 $p->status_class = 'bg-danger text-white';
+                $p->sugerido_reposicion = max(0, round(($min * 1.5) - $stock, 3));
             } elseif ($min > 0 && $stock <= $min) {
                 $p->status_stock = 'bajo';
                 $p->status_label = 'Bajo Stock';
                 $p->status_class = 'bg-warning text-dark';
+                $p->sugerido_reposicion = max(0, round(($min * 1.5) - $stock, 3));
             } else {
                 $p->status_stock = 'normal';
-                $p->status_label = 'Normal';
+                $p->status_label = 'Disponible';
                 $p->status_class = 'bg-success text-white';
+                $p->sugerido_reposicion = max(0, round(($min * 1.5) - $stock, 3));
             }
 
-            $p->sugerido_reposicion = max(0, round(($min * 1.5) - $stock, 3));
+            $p->uso_label = ! $controlaStock
+                ? 'Receta · Sin control'
+                : ($usableEnRecetas ? 'Recetas' : 'Venta directa');
         });
 
-        $insumos = $products->filter(fn ($p) => $p->tipo_producto === 'INSUMO')->values();
-        $suplementos = $products->filter(fn ($p) => $p->tipo_producto === 'SUPLEMENTO')->values();
-        $platos = $products->filter(fn ($p) => $p->tipo_producto === 'PLATO')->values();
-        $preparaciones = $products->filter(fn ($p) => $p->tipo_producto === 'PREPARACION')->values();
+        if ($stockState = $request->input('stock_state')) {
+            $products = $products->filter(fn ($p) => match ($stockState) {
+                'disponible' => $p->status_stock === 'normal',
+                'bajo' => $p->status_stock === 'bajo',
+                'agotado' => $p->status_stock === 'agotado',
+                'sin_control' => $p->status_stock === 'sin_control',
+                default => true,
+            })->values();
+        }
+
+        $insumos = $products->filter(fn ($p) => ($p->tipo ?? null) === 'insumo' || $p->tipo_producto === 'INSUMO')->values();
+        $suplementos = $products->filter(fn ($p) => in_array($p->tipo ?? '', ['bebida', 'agua', 'suplemento'], true) || $p->tipo_producto === 'SUPLEMENTO')->values();
+        $platos = collect();
+        $preparaciones = collect();
 
         // Métricas de cabecera
         $lowStockCount = $products->where('status_stock', 'bajo')->count();
@@ -64,9 +109,13 @@ class InventoryController extends Controller
         $totalEstimatedValue = $products->sum(fn ($p) => (float) $p->stock * (float) $p->precio_compra);
 
         $suppliers = Supplier::where('is_active', true)->orderBy('name')->get();
+        $categories = \App\Models\Category::where('is_active', true)->orderBy('name')->get();
+        $disposableProduct = Product::findActiveDisposablePackagingProduct();
+        $disposableSettings = \App\Models\Business::currentDisposableSettings();
 
         return view('inventory.index', compact(
             'products',
+            'allInventoryProducts',
             'insumos',
             'suplementos',
             'platos',
@@ -74,7 +123,10 @@ class InventoryController extends Controller
             'lowStockCount',
             'outOfStockCount',
             'totalEstimatedValue',
-            'suppliers'
+            'suppliers',
+            'categories',
+            'disposableProduct',
+            'disposableSettings'
         ));
     }
 
@@ -131,7 +183,8 @@ class InventoryController extends Controller
 
         $convertedQuantity = $this->inventoryService->convertPurchaseUnit(
             (float) $request->purchase_quantity,
-            $request->purchase_unit
+            $request->purchase_unit,
+            $product
         );
 
         $reason = $request->notes ?? "Entrada por compra ({$request->purchase_quantity} {$request->purchase_unit})";
@@ -205,5 +258,39 @@ class InventoryController extends Controller
         } catch (InsufficientInventoryException $e) {
             return back()->with('error', $e->getMessage());
         }
+    }
+
+    /**
+     * Eliminación múltiple segura desde Inventario (reutiliza validaciones de ProductController).
+     */
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        if (empty($ids)) {
+            return redirect()->route('inventory.index')->with('error', 'No seleccionaste ningún ítem para eliminar.');
+        }
+
+        $productCtrl = app(ProductController::class);
+        $deleted = [];
+        $skipped = [];
+
+        foreach (Product::whereIn('id', $ids)->get() as $product) {
+            if ($productCtrl->validateProductDeletion($product)) {
+                $skipped[] = $product->nombre;
+                continue;
+            }
+            $productCtrl->softDeleteProductSafely($product);
+            $deleted[] = $product->nombre;
+        }
+
+        $redirect = redirect()->route('inventory.index');
+        if (! empty($deleted)) {
+            $redirect->with('success', count($deleted) . ' ítem(s) de inventario eliminado(s) correctamente.');
+        }
+        if (! empty($skipped)) {
+            $redirect->with('error', 'No se eliminaron por estar en recetas/órdenes activas: ' . implode(', ', array_slice($skipped, 0, 5)) . '.');
+        }
+
+        return $redirect;
     }
 }

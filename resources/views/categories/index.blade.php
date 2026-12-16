@@ -3,21 +3,23 @@
 @section('title', 'Categorías de Productos')
 
 @section('content')
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-3">
     <div>
-        <h3 class="fw-bold mb-1">Categorías de Productos</h3>
-        <p class="text-muted small mb-0">Organiza los productos de <strong>SaborCaliFit</strong> en categorías.</p>
+        <h1 class="califit-page-title"><i class="bi bi-tags text-success"></i> Categorías de Productos</h1>
+        <p class="califit-page-subtitle">Organiza los productos de <strong>SaborCaliFit</strong> en categorías.</p>
     </div>
     @can('create', App\Models\Category::class)
-        <a href="{{ route('categories.create') }}" class="btn btn-primary rounded-pill px-4 fw-semibold">
-            <i class="bi bi-plus-circle-fill me-1"></i> Nueva Categoría
-        </a>
+        <div class="califit-header-actions">
+            <a href="{{ route('categories.create') }}" class="btn btn-califit rounded-pill px-3 shadow-sm">
+                <i class="bi bi-plus-circle-fill"></i> Nueva Categoría
+            </a>
+        </div>
     @endcan
 </div>
 
 <div class="card card-custom p-3 bg-white mb-4">
     <form method="GET" action="{{ route('categories.index') }}" class="row g-2 align-items-center">
-        <div class="col-md-5">
+        <div class="col-md-4">
             <div class="input-group">
                 <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
                 <input type="text" 
@@ -27,23 +29,53 @@
                        value="{{ $search }}">
             </div>
         </div>
-        <div class="col-auto">
-            <button type="submit" class="btn btn-outline-primary rounded-pill px-3">Buscar</button>
-            @if ($search)
+        <div class="col-6 col-md-3">
+            <select name="tipo" class="form-select">
+                <option value="">Todos los tipos</option>
+                @foreach(['plato' => 'Platos', 'batido' => 'Batidos', 'bebida' => 'Bebidas', 'suplemento' => 'Suplementos', 'insumo' => 'Insumos'] as $tk => $tl)
+                    <option value="{{ $tk }}" {{ request('tipo') === $tk ? 'selected' : '' }}>{{ $tl }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="col-6 col-md-3">
+            <select name="controla_stock" class="form-select">
+                <option value="">Stock: Todos</option>
+                <option value="1" {{ request('controla_stock') === '1' ? 'selected' : '' }}>Con stock propio</option>
+                <option value="0" {{ request('controla_stock') === '0' ? 'selected' : '' }}>Sin stock propio</option>
+            </select>
+        </div>
+        <div class="col-auto d-flex gap-2">
+            <button type="submit" class="btn btn-outline-primary rounded-pill px-3">Filtrar</button>
+            @if ($search || request()->hasAny(['tipo', 'controla_stock']))
                 <a href="{{ route('categories.index') }}" class="btn btn-light rounded-pill px-3 text-secondary">Limpiar</a>
             @endif
         </div>
     </form>
 </div>
 
+@can('create', App\Models\Category::class)
+    @include('components.bulk-select-bar', [
+        'action' => route('categories.bulk-destroy'),
+        'method' => 'POST',
+        'scopeId' => 'bulkCategories',
+        'entityName' => 'categoría(s)',
+        'actionLabel' => 'Eliminar seleccionadas',
+        'confirmTitle' => 'Eliminar categorías seleccionadas',
+    ])
+@endcan
+
 <div class="card card-custom p-0 bg-white overflow-hidden">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr class="small text-uppercase text-muted">
-                    <th class="ps-4">Nombre</th>
-                    <th>Descripción</th>
-                    <th>Productos Asignados</th>
+                    <th class="ps-3" style="width: 38px;">
+                        <input type="checkbox" class="form-check-input bulk-master-checkbox" data-bulk-scope="bulkCategories" title="Seleccionar visibles">
+                    </th>
+                    <th>Nombre</th>
+                    <th>Tipo / Stock</th>
+                    <th>Visibilidad por Canal</th>
+                    <th>Productos</th>
                     <th>Estado</th>
                     <th class="text-end pe-4">Acciones</th>
                 </tr>
@@ -51,16 +83,48 @@
             <tbody>
                 @forelse ($categories as $category)
                     <tr>
-                        <td class="ps-4 fw-semibold">
+                        <td class="ps-3">
+                            <input type="checkbox" class="form-check-input bulk-row-checkbox" data-bulk-scope="bulkCategories" value="{{ $category->id }}" data-bulk-label="{{ $category->name }} ({{ $category->products_count }} productos)">
+                        </td>
+                        <td class="fw-semibold">
                             <div class="d-flex align-items-center gap-2">
                                 <span class="p-2 bg-primary-subtle text-primary rounded-3">
                                     <i class="bi bi-tag-fill"></i>
                                 </span>
-                                <span>{{ $category->name }}</span>
+                                <div>
+                                    <div>{{ $category->name }}</div>
+                                    @if ($category->description)
+                                        <small class="text-muted fw-normal">{{ $category->description }}</small>
+                                    @endif
+                                </div>
                             </div>
                         </td>
-                        <td class="text-secondary small">
-                            {{ $category->description ?? '—' }}
+                        <td>
+                            <span class="badge bg-info-subtle text-dark border border-info-subtle rounded-pill px-2 py-1 text-capitalize">
+                                {{ $category->tipo ?? 'plato' }}
+                            </span>
+                            @if ($category->controla_stock)
+                                <span class="badge bg-warning-subtle text-dark border border-warning-subtle rounded-pill px-2 py-1">Con stock ({{ $category->unidad ?? 'unidad' }})</span>
+                            @else
+                                <span class="badge bg-light text-muted border rounded-pill px-2 py-1">Sin stock propio</span>
+                            @endif
+                        </td>
+                        <td>
+                            <div class="d-flex flex-wrap gap-1">
+                                @if ($category->visible_en_mesas || $category->visible_en_mostrador || $category->visible_en_kova)
+                                    @if ($category->visible_en_mesas)<span class="badge bg-success-subtle text-success border border-success-subtle">Mesas</span>@endif
+                                    @if ($category->visible_en_mostrador)<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Mostrador</span>@endif
+                                    @if ($category->visible_en_kova)<span class="badge bg-dark text-white">KOVA</span>@endif
+                                @else
+                                    <span class="badge bg-secondary-subtle text-dark border"><i class="bi bi-eye-slash me-1"></i>Oculto en Ventas y KOVA</span>
+                                @endif
+                                @if ($category->controla_stock)
+                                    <span class="badge bg-warning-subtle text-dark border border-warning-subtle"><i class="bi bi-box-seam me-1"></i>Inventario</span>
+                                @endif
+                                @if ($category->usable_en_recetas)
+                                    <span class="badge bg-info-subtle text-info border border-info-subtle"><i class="bi bi-journal-check me-1"></i>Recetas</span>
+                                @endif
+                            </div>
                         </td>
                         <td>
                             <span class="badge bg-light text-dark border px-2.5 py-1.5 rounded-pill">
@@ -103,7 +167,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="5" class="text-center py-5 text-muted">
+                        <td colspan="6" class="text-center py-5 text-muted">
                             <i class="bi bi-tags display-4 d-block mb-2 text-secondary opacity-50"></i>
                             No se encontraron categorías registradas.
                         </td>
