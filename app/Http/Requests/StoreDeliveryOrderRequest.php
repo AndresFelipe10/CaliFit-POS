@@ -42,7 +42,7 @@ class StoreDeliveryOrderRequest extends FormRequest
             'customer_name' => 'required|string|max:150',
             'phone' => 'required|string|max:30',
             'address' => 'required_if:order_type,delivery|nullable|string|max:255',
-            'delivery_fee' => 'nullable|numeric|min:0',
+            'delivery_fee' => 'nullable|numeric|min:0|max:9999999999.99',
             'notes' => 'nullable|string|max:500',
 
             'items' => 'required|array|min:1',

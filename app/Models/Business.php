@@ -25,6 +25,20 @@ class Business extends Model
         'subscription_ends_at',
     ];
 
+    public static function currentDisposableSettings(?User $user = null): array
+    {
+        $rawMode = AppSetting::getValue('disposable_billing_mode', 'por_plato');
+        $mode = $rawMode === 'por_domicilio' ? 'por_domicilio' : 'por_plato';
+
+        $rawPrice = AppSetting::getValue('disposable_default_price');
+        $price = ($rawPrice !== null && is_numeric($rawPrice)) ? (float) $rawPrice : null;
+
+        return [
+            'mode' => $mode,
+            'default_price' => $price,
+        ];
+    }
+
     protected function casts(): array
     {
         return [

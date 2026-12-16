@@ -8,10 +8,10 @@
         <a href="{{ route('products.index') }}" class="text-decoration-none text-muted small fw-semibold">
             <i class="bi bi-arrow-left me-1"></i> Volver al Catálogo
         </a>
-        <h3 class="fw-bold mb-1 mt-1" style="color: #111827;">
-            <i class="bi bi-lightning-charge-fill me-2" style="color: #10B981;"></i>Creación Rápida y Carga Masiva
-        </h3>
-        <p class="text-muted small mb-0">
+        <h1 class="califit-page-title mt-1">
+            <i class="bi bi-lightning-charge-fill text-success"></i> Creación Rápida y Carga Masiva
+        </h1>
+        <p class="califit-page-subtitle">
             Crea varios platos, insumos o suplementos en una sola pantalla o importa un archivo CSV/Excel con SKU automático.
         </p>
     </div>

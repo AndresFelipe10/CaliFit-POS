@@ -6,6 +6,7 @@ use App\Http\Requests\ProcessSaleRequest;
 use App\Models\Addition;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Services\Kitchen\RecipeService;
 use App\Services\Sales\SaleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\View\View;
@@ -21,7 +22,7 @@ class PosController extends Controller
      */
     public function index(): View
     {
-        $products = Product::sellable()
+        $products = Product::visibleInCounter()
             ->with([
                 'category:id,name',
                 'adiciones' => function ($q) {
@@ -30,14 +31,17 @@ class PosController extends Controller
                 'optionGroups.options' => function ($q) {
                     $q->where('activo', true);
                 },
+                'optionGroups.options.ingredients.ingrediente:id,nombre',
             ])
             ->orderBy('nombre')
             ->get();
 
+        app(RecipeService::class)->annotateProductOptionsCompatibility($products);
+
         $platos = $products->filter(fn ($p) => $p->usesRecipe())->values();
         $suplementos = $products->filter(fn ($p) => $p->isSupplement())->values();
         $categories = $products->pluck('category')->filter()->unique('id')->sortBy('name')->values();
-        $adiciones = Addition::where('activo', true)->orderBy('nombre')->get();
+        $adiciones = Addition::with('products:id')->where('activo', true)->orderBy('nombre')->get();
         $customers = Customer::where('is_active', true)->orderBy('name')->get();
 
         $defaultCustomer = [
@@ -45,7 +49,27 @@ class PosController extends Controller
             'document' => '222222222222',
         ];
 
-        return view('pos.index', compact('products', 'platos', 'suplementos', 'categories', 'adiciones', 'customers', 'defaultCustomer'));
+        $disposableProduct = Product::findActiveDisposablePackagingProduct();
+        $disposableCfg = \App\Models\Business::currentDisposableSettings();
+        $disposableBillingMode = $disposableCfg['mode'];
+        $disposableUnitPrice = ($disposableCfg['default_price'] !== null && (float) $disposableCfg['default_price'] >= 0)
+            ? (float) $disposableCfg['default_price']
+            : (($disposableProduct && (float) $disposableProduct->precio_venta > 0)
+                ? (float) $disposableProduct->precio_venta
+                : 2000.0);
+
+        return view('pos.index', compact(
+            'products',
+            'platos',
+            'suplementos',
+            'categories',
+            'adiciones',
+            'customers',
+            'defaultCustomer',
+            'disposableProduct',
+            'disposableUnitPrice',
+            'disposableBillingMode'
+        ));
     }
 
     /**

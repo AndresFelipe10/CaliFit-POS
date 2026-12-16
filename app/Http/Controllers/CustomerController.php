@@ -145,4 +145,65 @@ class CustomerController extends Controller
         return redirect()->route('customers.index')
             ->with('success', "Cliente '{$customer->name}' {$statusText}.");
     }
+
+    /**
+     * Valida y elimina o desactiva un cliente de forma segura.
+     */
+    public function destroy(Customer $customer): RedirectResponse
+    {
+        if ($customer->document === '222222222222' || str_contains(strtoupper((string) $customer->name), 'CONSUMIDOR FINAL')) {
+            return redirect()->route('customers.index')
+                ->with('error', 'El Consumidor Final genérico está protegido y no se puede eliminar.');
+        }
+
+        if ($customer->sales()->exists()) {
+            $customer->update(['is_active' => false]);
+
+            return redirect()->route('customers.index')
+                ->with('success', "El cliente '{$customer->name}' tiene ventas registradas, por lo que fue desactivado para conservar sus facturas.");
+        }
+
+        $name = $customer->name;
+        $customer->delete();
+
+        return redirect()->route('customers.index')
+            ->with('success', "Cliente '{$name}' eliminado correctamente.");
+    }
+
+    /**
+     * Eliminación múltiple segura de clientes.
+     */
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        if (empty($ids)) {
+            return redirect()->route('customers.index')->with('error', 'No seleccionaste ningún cliente.');
+        }
+
+        $deleted = 0;
+        $archived = 0;
+        $skipped = 0;
+
+        foreach (Customer::whereIn('id', $ids)->get() as $customer) {
+            if ($customer->document === '222222222222' || str_contains(strtoupper((string) $customer->name), 'CONSUMIDOR FINAL')) {
+                $skipped++;
+                continue;
+            }
+            if ($customer->sales()->exists()) {
+                $customer->update(['is_active' => false]);
+                $archived++;
+            } else {
+                $customer->delete();
+                $deleted++;
+            }
+        }
+
+        $parts = [];
+        if ($deleted > 0) $parts[] = "{$deleted} eliminado(s)";
+        if ($archived > 0) $parts[] = "{$archived} desactivado(s) por historial de ventas";
+        if ($skipped > 0) $parts[] = "{$skipped} protegido(s) omitido(s)";
+
+        return redirect()->route('customers.index')
+            ->with('success', 'Clientes procesados: ' . implode(', ', $parts) . '.');
+    }
 }

@@ -3,100 +3,103 @@
 @section('title', 'Catálogo Maestro de Productos')
 
 @section('content')
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-3">
     <div>
-        <h3 class="fw-bold mb-1" style="color: #111827;">
-            <i class="bi bi-box-seam me-2" style="color: #10B981;"></i>Catálogo Maestro de Productos
-        </h3>
-        <p class="text-muted small mb-0">
+        <h1 class="califit-page-title">
+            <i class="bi bi-box-seam text-success"></i> Catálogo Maestro de Productos
+        </h1>
+        <p class="califit-page-subtitle">
             Administración unificada de platos saludables, suplementos deportivos, insumos y recetas de SaborCaliFit.
         </p>
     </div>
-    <div class="d-flex gap-2 flex-wrap">
-        <a href="{{ route('recipes.index') }}" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold">
-            <i class="bi bi-journal-text me-1 text-success"></i> Gestor de Recetas
+    <div class="califit-header-actions">
+        <button type="button" class="btn btn-outline-warning text-dark rounded-pill px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#disposableConfigModal">
+            <i class="bi bi-box-seam"></i> Desechables ({{ ($disposableSettings['mode'] ?? 'por_plato') === 'por_domicilio' ? 'General' : 'Por plato' }})
+        </button>
+        <a href="{{ route('recipes.index') }}" class="btn btn-outline-secondary rounded-pill px-3">
+            <i class="bi bi-journal-text text-success"></i> Gestor de Recetas
         </a>
-        <a href="{{ route('products.bulk') }}" class="btn btn-outline-primary rounded-pill px-3 fw-semibold">
-            <i class="bi bi-lightning-charge-fill me-1"></i> Carga Masiva / CSV
+        <a href="{{ route('products.bulk') }}" class="btn btn-outline-primary rounded-pill px-3">
+            <i class="bi bi-lightning-charge-fill"></i> Carga Masiva / CSV
         </a>
-        <a href="{{ route('products.create') }}" class="btn text-white rounded-pill px-4 fw-semibold shadow-sm" style="background-color: #10B981;">
-            <i class="bi bi-plus-circle-fill me-1"></i> Nuevo Producto
+        <a href="{{ route('products.create') }}" class="btn btn-califit rounded-pill px-3 shadow-sm">
+            <i class="bi bi-plus-circle-fill"></i> Nuevo Producto
         </a>
     </div>
 </div>
 
 {{-- Tarjetas de Pestañas y Filtro Rápido por Tipo --}}
-<div class="row g-3 mb-4">
-    <div class="col-6 col-md-3 col-lg">
-        <a href="{{ route('products.index') }}" class="text-decoration-none">
-            <div class="card border-0 shadow-sm rounded-4 p-3 h-100 transition-hover {{ !request('tipo') ? 'border-start border-4 border-emerald bg-light' : 'bg-white' }}" style="{{ !request('tipo') ? 'border-left-color: #10B981 !important;' : '' }}">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-muted small fw-semibold text-uppercase">Todos</span>
-                        <h4 class="fw-bold mb-0 text-dark">{{ $totalCount }}</h4>
+<div class="row row-cols-2 row-cols-md-3 row-cols-xl-5 g-2 g-md-3 mb-3">
+    <div class="col">
+        <a href="{{ route('products.index') }}" class="text-decoration-none d-block h-100">
+            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ !request('tipo') ? 'border-start border-4 border-emerald bg-light' : 'bg-white' }}" style="{{ !request('tipo') ? 'border-left-color: #10B981 !important;' : '' }}">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="min-w-0">
+                        <span class="califit-kpi-label d-block text-truncate">Todos</span>
+                        <div class="califit-kpi-value text-dark">{{ $totalCount }}</div>
                     </div>
-                    <div class="rounded-circle p-2 bg-secondary bg-opacity-10 text-secondary">
-                        <i class="bi bi-grid-fill fs-5"></i>
-                    </div>
-                </div>
-            </div>
-        </a>
-    </div>
-    <div class="col-6 col-md-3 col-lg">
-        <a href="{{ route('products.index', ['tipo' => 'PLATO']) }}" class="text-decoration-none">
-            <div class="card border-0 shadow-sm rounded-4 p-3 h-100 transition-hover {{ request('tipo') === 'PLATO' ? 'border-start border-4 border-success bg-light' : 'bg-white' }}" style="{{ request('tipo') === 'PLATO' ? 'border-left-color: #10B981 !important;' : '' }}">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-muted small fw-semibold text-uppercase">Platos (Receta)</span>
-                        <h4 class="fw-bold mb-0 text-success">{{ $platosCount }}</h4>
-                    </div>
-                    <div class="rounded-circle p-2 bg-success bg-opacity-10 text-success">
-                        <i class="bi bi-egg-fried fs-5"></i>
+                    <div class="califit-kpi-icon bg-secondary bg-opacity-10 text-secondary">
+                        <i class="bi bi-grid-fill"></i>
                     </div>
                 </div>
             </div>
         </a>
     </div>
-    <div class="col-6 col-md-3 col-lg">
-        <a href="{{ route('products.index', ['tipo' => 'SUPLEMENTO']) }}" class="text-decoration-none">
-            <div class="card border-0 shadow-sm rounded-4 p-3 h-100 transition-hover {{ request('tipo') === 'SUPLEMENTO' ? 'border-start border-4 bg-light' : 'bg-white' }}" style="{{ request('tipo') === 'SUPLEMENTO' ? 'border-color: #7c3aed !important;' : '' }}">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-muted small fw-semibold text-uppercase">Suplementos</span>
-                        <h4 class="fw-bold mb-0" style="color: #6d28d9;">{{ $suplementosCount }}</h4>
+    <div class="col">
+        <a href="{{ route('products.index', ['tipo' => 'PLATO']) }}" class="text-decoration-none d-block h-100">
+            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ request('tipo') === 'PLATO' ? 'border-start border-4 border-success bg-light' : 'bg-white' }}" style="{{ request('tipo') === 'PLATO' ? 'border-left-color: #10B981 !important;' : '' }}">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="min-w-0">
+                        <span class="califit-kpi-label d-block text-truncate">Platos (Receta)</span>
+                        <div class="califit-kpi-value text-success">{{ $platosCount }}</div>
                     </div>
-                    <div class="rounded-circle p-2" style="background-color: #ede9fe; color: #6d28d9;">
-                        <i class="bi bi-capsule fs-5"></i>
-                    </div>
-                </div>
-            </div>
-        </a>
-    </div>
-    <div class="col-6 col-md-3 col-lg">
-        <a href="{{ route('products.index', ['tipo' => 'INSUMO']) }}" class="text-decoration-none">
-            <div class="card border-0 shadow-sm rounded-4 p-3 h-100 transition-hover {{ request('tipo') === 'INSUMO' ? 'border-start border-4 border-warning bg-light' : 'bg-white' }}">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-muted small fw-semibold text-uppercase">Insumos (g/ml/und)</span>
-                        <h4 class="fw-bold mb-0 text-warning">{{ $insumosCount }}</h4>
-                    </div>
-                    <div class="rounded-circle p-2 bg-warning bg-opacity-10 text-warning">
-                        <i class="bi bi-archive-fill fs-5"></i>
+                    <div class="califit-kpi-icon bg-success bg-opacity-10 text-success">
+                        <i class="bi bi-egg-fried"></i>
                     </div>
                 </div>
             </div>
         </a>
     </div>
-    <div class="col-6 col-md-3 col-lg">
-        <a href="{{ route('products.index', ['tipo' => 'PREPARACION']) }}" class="text-decoration-none">
-            <div class="card border-0 shadow-sm rounded-4 p-3 h-100 transition-hover {{ request('tipo') === 'PREPARACION' ? 'border-start border-4 border-info bg-light' : 'bg-white' }}">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-muted small fw-semibold text-uppercase">Batidos / Prep.</span>
-                        <h4 class="fw-bold mb-0 text-info">{{ $prepCount }}</h4>
+    <div class="col">
+        <a href="{{ route('products.index', ['tipo' => 'SUPLEMENTO']) }}" class="text-decoration-none d-block h-100">
+            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ request('tipo') === 'SUPLEMENTO' ? 'border-start border-4 bg-light' : 'bg-white' }}" style="{{ request('tipo') === 'SUPLEMENTO' ? 'border-color: #7c3aed !important;' : '' }}">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="min-w-0">
+                        <span class="califit-kpi-label d-block text-truncate">Suplementos</span>
+                        <div class="califit-kpi-value" style="color: #6d28d9;">{{ $suplementosCount }}</div>
                     </div>
-                    <div class="rounded-circle p-2 bg-info bg-opacity-10 text-info">
-                        <i class="bi bi-cup-hot-fill fs-5"></i>
+                    <div class="califit-kpi-icon" style="background-color: #ede9fe; color: #6d28d9;">
+                        <i class="bi bi-capsule"></i>
+                    </div>
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col">
+        <a href="{{ route('products.index', ['tipo' => 'INSUMO']) }}" class="text-decoration-none d-block h-100">
+            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ request('tipo') === 'INSUMO' ? 'border-start border-4 border-warning bg-light' : 'bg-white' }}">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="min-w-0">
+                        <span class="califit-kpi-label d-block text-truncate" title="Insumos (g/ml/und)">Insumos (g/ml/und)</span>
+                        <div class="califit-kpi-value text-warning">{{ $insumosCount }}</div>
+                    </div>
+                    <div class="califit-kpi-icon bg-warning bg-opacity-10 text-warning">
+                        <i class="bi bi-archive-fill"></i>
+                    </div>
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col">
+        <a href="{{ route('products.index', ['tipo' => 'PREPARACION']) }}" class="text-decoration-none d-block h-100">
+            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ request('tipo') === 'PREPARACION' ? 'border-start border-4 border-info bg-light' : 'bg-white' }}">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="min-w-0">
+                        <span class="califit-kpi-label d-block text-truncate">Batidos / Prep.</span>
+                        <div class="califit-kpi-value text-info">{{ $prepCount }}</div>
+                    </div>
+                    <div class="califit-kpi-icon bg-info bg-opacity-10 text-info">
+                        <i class="bi bi-cup-hot-fill"></i>
                     </div>
                 </div>
             </div>
@@ -134,6 +137,16 @@
         </div>
 
         <div class="col-md-2">
+            <select name="stock_state" class="form-select">
+                <option value="">Todo stock</option>
+                <option value="disponible" {{ request('stock_state') === 'disponible' ? 'selected' : '' }}>Disponible</option>
+                <option value="bajo" {{ request('stock_state') === 'bajo' ? 'selected' : '' }}>Bajo stock</option>
+                <option value="agotado" {{ request('stock_state') === 'agotado' ? 'selected' : '' }}>Agotado</option>
+                <option value="sin_control" {{ request('stock_state') === 'sin_control' ? 'selected' : '' }}>Sin control</option>
+            </select>
+        </div>
+
+        <div class="col-md-2">
             <select name="status" class="form-select">
                 <option value="">Todos los estados</option>
                 <option value="1" {{ request('status') === '1' ? 'selected' : '' }}>Activos</option>
@@ -141,18 +154,28 @@
             </select>
         </div>
 
-        <div class="col-md-2 text-end d-flex gap-2">
-            <button type="submit" class="btn text-white rounded-pill flex-grow-1 fw-semibold" style="background-color: #10B981;">
-                Filtrar
+        <div class="col-12 col-md-12 col-lg-12 text-end d-flex gap-2 justify-content-end mt-2">
+            <button type="submit" class="btn text-white rounded-pill px-4 fw-semibold" style="background-color: #10B981;">
+                <i class="bi bi-funnel me-1"></i> Filtrar
             </button>
-            @if (request()->hasAny(['search', 'category_id', 'status', 'tipo']))
+            @if (request()->hasAny(['search', 'category_id', 'status', 'tipo', 'stock_state']))
                 <a href="{{ route('products.index') }}" class="btn btn-light rounded-pill text-secondary" title="Limpiar filtros">
-                    <i class="bi bi-x-lg"></i>
+                    <i class="bi bi-x-lg"></i> Limpiar
                 </a>
             @endif
         </div>
     </form>
 </div>
+
+@include('components.bulk-select-bar', [
+    'action' => route('products.bulk-destroy'),
+    'method' => 'POST',
+    'scopeId' => 'bulkProducts',
+    'entityName' => 'producto(s)',
+    'actionLabel' => 'Eliminar seleccionados',
+    'confirmTitle' => 'Eliminar productos seleccionados',
+    'allItems' => $allBulkItems ?? null,
+])
 
 <!-- Tabla de Productos -->
 <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
@@ -160,7 +183,10 @@
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr class="small text-uppercase text-muted" style="letter-spacing: 0.5px;">
-                    <th class="ps-4">SKU / Producto</th>
+                    <th class="ps-3" style="width: 38px;">
+                        <input type="checkbox" class="form-check-input bulk-master-checkbox" data-bulk-scope="bulkProducts" title="Seleccionar visibles">
+                    </th>
+                    <th>SKU / Producto</th>
                     <th>Tipo</th>
                     <th>Unidad</th>
                     <th>Stock Físico</th>
@@ -173,35 +199,58 @@
             <tbody>
                 @forelse ($products as $prod)
                     <tr>
-                        <td class="ps-4">
+                        <td class="ps-3">
+                            <input type="checkbox" class="form-check-input bulk-row-checkbox" data-bulk-scope="bulkProducts" value="{{ $prod->id }}" data-bulk-label="{{ $prod->sku }} - {{ $prod->nombre }}">
+                        </td>
+                        <td>
                             <div class="d-flex align-items-center gap-2">
                                 <div>
                                     <span class="badge bg-light text-secondary border font-monospace small px-2 py-1">{{ $prod->sku }}</span>
                                     <div class="fw-bold text-dark mt-1">{{ $prod->nombre }}</div>
-                                    @if($prod->category)
-                                        <small class="text-muted"><i class="bi bi-tag me-1"></i>{{ $prod->category->name }}</small>
-                                    @endif
+                                    <div class="d-flex flex-wrap gap-1 mt-0.5 align-items-center">
+                                        @if($prod->category)
+                                            <small class="text-muted"><i class="bi bi-tag me-1"></i>{{ $prod->category->name }}</small>
+                                        @endif
+                                        @if($prod->visible_en_mesas || $prod->visible_en_kova)
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.65rem;">
+                                                {{ $prod->visible_en_mesas && $prod->visible_en_kova ? 'Mesas · KOVA' : ($prod->visible_en_kova ? 'KOVA' : 'Mesas') }}
+                                            </span>
+                                        @else
+                                            <span class="badge bg-secondary-subtle text-secondary border" style="font-size: 0.65rem;">Solo Inventario</span>
+                                        @endif
+                                    </div>
                                 </div>
                             </div>
                         </td>
                         <td>
-                            @switch($prod->tipo_producto)
-                                @case('PLATO')
+                            @php $tipoMostrar = $prod->tipo ?? strtolower($prod->tipo_producto); @endphp
+                            @switch($tipoMostrar)
+                                @case('plato')
                                     <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
                                         <i class="bi bi-egg-fried me-1"></i> Plato
                                     </span>
                                     @break
-                                @case('SUPLEMENTO')
+                                @case('bebida')
+                                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
+                                        <i class="bi bi-cup-straw me-1"></i> Bebida
+                                    </span>
+                                    @break
+                                @case('agua')
+                                    <span class="badge bg-info bg-opacity-10 text-dark border border-info border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
+                                        <i class="bi bi-droplet-fill text-info me-1"></i> Agua
+                                    </span>
+                                    @break
+                                @case('suplemento')
                                     <span class="badge rounded-pill px-2.5 py-1 fw-semibold" style="background-color: #ede9fe; color: #6d28d9; border: 1px solid #ddd6fe;">
                                         <i class="bi bi-capsule me-1"></i> Suplemento
                                     </span>
                                     @break
-                                @case('INSUMO')
+                                @case('insumo')
                                     <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
                                         <i class="bi bi-archive me-1"></i> Insumo Base
                                     </span>
                                     @break
-                                @case('PREPARACION')
+                                @case('batido')
                                     <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
                                         <i class="bi bi-cup-hot me-1"></i> Batido / Prep.
                                     </span>
@@ -210,7 +259,7 @@
                         </td>
                         <td>
                             <span class="badge bg-secondary bg-opacity-10 text-secondary fw-semibold">
-                                {{ $prod->unidad_base }}
+                                {{ $prod->unidad ?? strtolower($prod->unidad_base) }}
                             </span>
                         </td>
                         <td>
@@ -222,7 +271,7 @@
                                 <div class="fw-bold {{ (float)$prod->stock <= (float)$prod->stock_minimo ? 'text-danger' : 'text-dark' }}">
                                     {{ $prod->formatted_stock }} <span class="small text-muted">{{ strtolower($prod->unidad_base) }}</span>
                                 </div>
-                                <small class="text-muted">Mín: {{ (float)$prod->stock_minimo }}</small>
+                                <small class="text-muted">Mín: {{ \App\Models\Product::formatQuantity($prod->stock_minimo) }}</small>
                             @endif
                         </td>
                         <td>
@@ -303,4 +352,8 @@
         </div>
     @endif
 </div>
+@include('products.partials.disposable-config-modal', [
+    'disposableProduct' => $disposableProduct ?? null,
+    'disposableSettings' => $disposableSettings ?? [],
+])
 @endsection

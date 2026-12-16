@@ -3,23 +3,37 @@
 @section('title', 'Despacho y Domicilios | SaborCaliFit')
 
 @section('content')
+<style>
+    .califit-dispatch-col-body {
+        min-height: 460px;
+        max-height: calc(100vh - 200px);
+        overflow-y: auto;
+    }
+    @media (max-width: 991.98px) {
+        .califit-dispatch-col-body {
+            min-height: 110px !important;
+            max-height: none !important;
+        }
+    }
+</style>
 <div class="container-fluid px-2 px-md-3 py-3">
     {{-- Header --}}
-    <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
         <div>
-            <h1 class="h4 fw-bold mb-1 text-dark">
-                <i class="bi bi-bicycle text-success me-2"></i>Tablero de Despacho y Domicilios
+            <h1 class="califit-page-title">
+                <i class="bi bi-bicycle text-success"></i> Tablero de Despacho y Domicilios
             </h1>
-            <p class="text-muted small mb-0">Control operativo de pedidos para llevar y entregas a domicilio.</p>
+            <p class="califit-page-subtitle">Control operativo de pedidos para llevar y entregas a domicilio.</p>
         </div>
-        <div>
-            <button type="button" class="btn btn-califit px-3 py-2 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#newDeliveryModal">
-                <i class="bi bi-plus-lg me-1"></i> Nuevo Pedido Domicilio / Para Llevar
+        <div class="califit-header-actions">
+            <button type="button" class="btn btn-califit btn-sm rounded-pill px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#newDeliveryModal">
+                <i class="bi bi-plus-lg"></i> Nuevo Pedido Domicilio / Para Llevar
             </button>
         </div>
     </div>
 
     {{-- TABLERO KANBAN EN 3 COLUMNAS --}}
+    <div id="dispatchLiveRegion">
     <div class="row g-3">
         {{-- COLUMNA 1: EN COCINA / PREPARACIÓN --}}
         <div class="col-lg-4">
@@ -30,7 +44,7 @@
                     </span>
                     <span class="badge bg-danger rounded-pill">{{ $inKitchen->count() }}</span>
                 </div>
-                <div class="card-body p-2 vstack gap-2" style="min-height: 480px; max-height: calc(100vh - 200px); overflow-y: auto;">
+                <div class="card-body p-2 vstack gap-2 califit-dispatch-col-body">
                     @forelse($inKitchen as $order)
                         @include('restaurant.dispatch._card', ['order' => $order, 'nextStatus' => 'dispatched', 'nextLabel' => 'Despachar con Repartidor ->'])
                     @empty
@@ -52,7 +66,7 @@
                     </span>
                     <span class="badge bg-primary rounded-pill">{{ $dispatched->count() }}</span>
                 </div>
-                <div class="card-body p-2 vstack gap-2" style="min-height: 480px; max-height: calc(100vh - 200px); overflow-y: auto;">
+                <div class="card-body p-2 vstack gap-2 califit-dispatch-col-body">
                     @forelse($dispatched as $order)
                         @include('restaurant.dispatch._card', ['order' => $order, 'nextStatus' => 'delivered', 'nextLabel' => 'Marcar Entregado ->'])
                     @empty
@@ -74,7 +88,7 @@
                     </span>
                     <span class="badge bg-success rounded-pill">{{ $delivered->count() }}</span>
                 </div>
-                <div class="card-body p-2 vstack gap-2" style="min-height: 480px; max-height: calc(100vh - 200px); overflow-y: auto;">
+                <div class="card-body p-2 vstack gap-2 califit-dispatch-col-body">
                     @forelse($delivered as $order)
                         @include('restaurant.dispatch._card', ['order' => $order, 'nextStatus' => null, 'nextLabel' => 'Cobrar / Liquidar'])
                     @empty
@@ -87,155 +101,199 @@
             </div>
         </div>
     </div>
+    </div>
 </div>
 
 {{-- MODAL NUEVO PEDIDO A DOMICILIO O PARA LLEVAR --}}
 <div class="modal fade" id="newDeliveryModal" tabindex="-1" aria-labelledby="newDeliveryModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-dark text-white py-2">
-                <h6 class="modal-title fw-bold" id="newDeliveryModalLabel">
-                    <i class="bi bi-bicycle text-success me-1"></i> Registrar Pedido de Despacho
+    <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-dark text-white py-2.5 px-4">
+                <h6 class="modal-title fw-bold mb-0" id="newDeliveryModalLabel">
+                    <i class="bi bi-bicycle text-success me-1"></i> Registrar Pedido de Despacho / Domicilio
                 </h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
-            <div class="modal-body p-3">
-                <div class="row g-2 mb-3">
-                    <div class="col-12">
-                        <label class="form-label small fw-semibold text-success d-flex justify-content-between align-items-center mb-1">
-                            <span><i class="bi bi-person-check-fill me-1"></i> Cliente Registrado (Selector Unificado):</span>
-                            <span class="text-muted fw-normal" style="font-size: 0.72rem;">Autocompleta nombre, teléfono y dirección</span>
-                        </label>
-                        <div class="input-group input-group-sm mb-1">
-                            <span class="input-group-text bg-light text-muted"><i class="bi bi-search"></i></span>
-                            <input type="text" id="dispatchCustomerSearch" class="form-control" placeholder="Buscar por nombre, cédula o teléfono..." oninput="filterDispatchCustomerSelect(this.value)" autocomplete="off">
-                        </div>
-                        <div class="input-group input-group-sm">
-                            <select id="dispatchCustomerSelect" class="form-select form-select-sm border-success-subtle" onchange="onDispatchCustomerSelect()">
-                                <option value="">-- Seleccionar cliente registrado o ingresar datos manualmente abajo --</option>
-                                @if(isset($customers))
-                                    @foreach($customers as $c)
-                                        <option value="{{ $c->id }}"
-                                                data-name="{{ $c->name }}"
-                                                data-doc="{{ $c->document ?? '' }}"
-                                                data-phone="{{ $c->phone ?? '' }}"
-                                                data-address="{{ $c->address ?? '' }}">
-                                            {{ $c->name }} {{ $c->document ? '('.$c->document.')' : '' }} {{ $c->phone ? '| Tel: '.$c->phone : '' }}
-                                        </option>
-                                    @endforeach
-                                @endif
-                            </select>
-                            <button type="button" class="btn btn-outline-success" onclick="openDispatchQuickCustomerModal()" title="Crear Cliente Rápido">
-                                <i class="bi bi-person-plus-fill"></i>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small fw-semibold">Canal de Pedido:</label>
-                        <select id="dispatchOrderType" class="form-select form-select-sm" onchange="toggleAddressField()">
-                            <option value="delivery">Domicilio (Con entrega)</option>
-                            <option value="takeout">Para Llevar / Recoger</option>
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small fw-semibold">Nombre Cliente: <span class="text-danger">*</span></label>
-                        <input type="text" id="dispatchCustName" class="form-control form-control-sm" placeholder="Ej: Andrea Gómez" required oninput="this.classList.remove('is-invalid')">
-                        <div class="invalid-feedback small">El nombre del cliente es obligatorio.</div>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small fw-semibold">Teléfono / WhatsApp: <span class="text-danger">*</span></label>
-                        <input type="text" id="dispatchPhone" class="form-control form-control-sm" placeholder="Ej: 312 770 4455" required oninput="this.classList.remove('is-invalid')">
-                        <div class="invalid-feedback small">El teléfono es obligatorio.</div>
-                    </div>
-                    <div class="col-md-8" id="dispatchAddressCol">
-                        <label class="form-label small fw-semibold">Dirección de Entrega: <span class="text-danger">*</span></label>
-                        <input type="text" id="dispatchAddress" class="form-control form-control-sm" placeholder="Ej: Cra 105 # 45-20 Apto 302" oninput="this.classList.remove('is-invalid')">
-                        <div class="invalid-feedback small">La dirección de entrega es obligatoria para domicilios.</div>
-                    </div>
-                    <div class="col-md-4" id="dispatchDeliveryFeeCol">
-                        <label class="form-label small fw-semibold">Flete Domicilio ($):</label>
-                        <input type="number" id="dispatchDeliveryFee" class="form-control form-control-sm" value="0" min="0" step="500" placeholder="0">
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label small fw-semibold">Instrucciones / Observaciones:</label>
-                        <input type="text" id="dispatchNotes" class="form-control form-control-sm" placeholder="Ej: Pago contraentrega con billete de $50.000">
-                    </div>
-                </div>
+            <div class="modal-body p-3 p-lg-4 bg-light bg-opacity-50">
+                <div class="row g-3 align-items-start">
+                    {{-- COLUMNA IZQUIERDA: SELECCIÓN Y CONFIGURACIÓN DE PLATOS --}}
+                    <div class="col-lg-7">
+                        <div class="bg-white border rounded-4 p-3 shadow-xs">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-bold text-dark">
+                                    <i class="bi bi-1-circle-fill text-success me-1"></i>Elige y Personaliza Productos del Pedido
+                                </span>
+                                <span class="badge bg-light text-secondary border" style="font-size: 0.72rem;">Paso 1</span>
+                            </div>
 
-                <hr class="my-2 border-secondary opacity-25">
+                            @include('restaurant.partials.product-picker', [
+                                'prefix' => 'dispatch',
+                                'products' => $products ?? collect(),
+                                'categories' => $categories ?? collect(),
+                                'onChangeFn' => 'onDispatchProductChange',
+                                'placeholder' => 'Buscar plato, batido o categoría...',
+                            ])
 
-                {{-- Selector de Platos --}}
-                <label class="form-label small fw-semibold text-dark">Agregar Platos, Batidos o Suplementos al Pedido:</label>
-                <div class="mb-2">
-                    @include('restaurant.partials.product-picker', [
-                        'prefix' => 'dispatch',
-                        'products' => $products ?? collect(),
-                        'categories' => $categories ?? collect(),
-                        'onChangeFn' => 'onDispatchProductChange',
-                        'placeholder' => 'Buscar plato, batido o categoría...',
-                    ])
-                </div>
-                <div class="row g-2 mb-2 align-items-end">
-                    <div class="col-md-4">
-                        <label class="form-label small fw-semibold text-muted mb-1">Cantidad:</label>
-                        <input type="number" id="dispatchProductQty" class="form-control form-control-sm text-center fw-bold no-spinners" value="1" min="1">
-                    </div>
-                    <div class="col-md-8 text-end">
-                        <button type="button" class="btn btn-outline-success btn-sm w-100 fw-semibold" onclick="addDispatchStagedItem()">
-                            <i class="bi bi-plus-lg me-1"></i> Añadir al Pedido
-                        </button>
-                    </div>
-                </div>
-
-                {{-- Opciones seleccionables del plato (Proteína, Grano, Bebida) --}}
-                <div id="dispatchOptionsSection" class="border rounded p-2 mb-3 bg-white d-none"></div>
-
-                {{-- Adiciones del plato --}}
-                <div id="dispatchAdditionsSection" class="border rounded p-2 mb-3 bg-light d-none">
-                    <label class="form-label small fw-semibold text-success mb-2">Adiciones para este plato:</label>
-                    <div class="row row-cols-2 g-2">
-                        @foreach($adiciones as $add)
-                            <div class="col">
-                                <div class="d-flex justify-content-between align-items-center bg-white p-1.5 rounded border">
-                                    <div>
-                                        <div class="small fw-semibold text-dark">{{ $add->nombre }}</div>
-                                        <small class="text-success fw-bold">+${{ number_format($add->precio, 0, ',', '.') }}</small>
+                            {{-- Tarjeta contextual de configuración cuando hay producto elegido --}}
+                            <div id="dispatchSelectedConfigCard" class="mt-3 p-3 rounded-4 border border-success border-opacity-50 bg-success bg-opacity-10 d-none">
+                                <div class="d-flex justify-content-between align-items-center gap-2 pb-2 mb-2 border-bottom border-success border-opacity-25">
+                                    <div class="min-w-0">
+                                        <span class="badge bg-success text-white mb-1" style="font-size: 0.68rem;">Configurando para Domicilio / Llevar</span>
+                                        <h6 class="fw-bold text-dark mb-0 text-truncate" id="dispatchConfigDishTitle">Producto</h6>
                                     </div>
-                                    <div class="d-flex align-items-center gap-1">
-                                        <button type="button" class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center" style="width: 22px; height: 22px;" onclick="adjustDispatchAddQty({{ $add->id }}, -1)">-</button>
-                                        <span class="small fw-bold px-1 dispatch-add-qty" id="dispatchAddQty_{{ $add->id }}" data-id="{{ $add->id }}" data-name="{{ $add->nombre }}">0</span>
-                                        <button type="button" class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center" style="width: 22px; height: 22px;" onclick="adjustDispatchAddQty({{ $add->id }}, 1)">+</button>
+                                    <div class="d-flex align-items-center gap-2 shrink-0">
+                                        <span class="fw-black text-success font-monospace" id="dispatchConfigDishBasePrice">$0</span>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-2.5 py-0" style="font-size: 0.74rem;" onclick="clearDispatchProductSearch()">
+                                            <i class="bi bi-x-lg me-1"></i>Cambiar
+                                        </button>
                                     </div>
                                 </div>
+
+                                <div class="row g-2 mb-2 align-items-end">
+                                    <div class="col-6 col-sm-4">
+                                        <label class="form-label small fw-semibold text-dark mb-1">Cantidad:</label>
+                                        <div class="input-group input-group-sm">
+                                            <button type="button" class="btn btn-outline-secondary fw-bold" onclick="window.CALIFIT_STAGE_UX.adjustQty('dispatch', -1)">-</button>
+                                            <input type="number" id="dispatchProductQty" class="form-control text-center fw-bold no-spinners bg-white" value="1" min="1" step="1" oninput="window.CALIFIT_STAGE_UX.syncSelectedCard('dispatch')">
+                                            <button type="button" class="btn btn-outline-secondary fw-bold" onclick="window.CALIFIT_STAGE_UX.adjustQty('dispatch', 1)">+</button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {{-- Opciones seleccionables del plato (Proteína, Grano, Bebida) --}}
+                                <div id="dispatchOptionsSection" class="border rounded-3 p-2 mb-2 bg-white d-none"></div>
+
+                                {{-- Adiciones del plato --}}
+                                <div id="dispatchAdditionsSection" class="border rounded-3 p-2 mb-2 bg-white d-none">
+                                    <label class="form-label small fw-semibold text-success mb-2">Adiciones para este plato:</label>
+                                    <div class="row row-cols-1 row-cols-sm-2 g-2" style="max-height: 150px; overflow-y: auto;">
+                                        @foreach($adiciones as $add)
+                                            <div class="col">
+                                                <div class="d-flex justify-content-between align-items-center bg-light p-1.5 rounded border">
+                                                    <div class="min-w-0 pe-1">
+                                                        <div class="small fw-semibold text-dark text-truncate">{{ $add->nombre }}</div>
+                                                        <small class="text-success fw-bold">+${{ number_format($add->precio, 0, ',', '.') }}</small>
+                                                    </div>
+                                                    <div class="d-flex align-items-center gap-1 shrink-0">
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;" onclick="adjustDispatchAddQty({{ $add->id }}, -1)">-</button>
+                                                        <span class="small fw-bold px-1 dispatch-add-qty" id="dispatchAddQty_{{ $add->id }}" data-id="{{ $add->id }}" data-name="{{ $add->nombre }}" data-price="{{ $add->precio }}">0</span>
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;" onclick="adjustDispatchAddQty({{ $add->id }}, 1)">+</button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                </div>
+
+                                <button type="button" id="btnAddDispatchItem" class="btn btn-success w-100 py-2.5 fw-bold rounded-3 shadow-sm d-flex align-items-center justify-content-between gap-2 px-3 mt-2 text-start lh-sm" onclick="addDispatchStagedItem()">
+                                    <span class="min-w-0"><i class="bi bi-plus-circle-fill me-1.5"></i>Añadir "<span id="dispatchAddBtnDishName">Plato</span>" al Pedido</span>
+                                    <span class="badge bg-white text-success font-monospace fs-6 px-2.5 py-1 shrink-0" id="dispatchAddBtnLivePrice">$0</span>
+                                </button>
                             </div>
-                        @endforeach
+                        </div>
+                    </div>
+
+                    {{-- COLUMNA DERECHA: DATOS DE ENTREGA + RESUMEN DE ÍTEMS --}}
+                    <div class="col-lg-5">
+                        <div class="bg-white border rounded-4 p-3 shadow-xs mb-3">
+                            <div class="small fw-bold text-dark mb-2">
+                                <i class="bi bi-person-lines-fill text-success me-1"></i>Datos del Cliente y Entrega
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-12">
+                                    <div class="input-group input-group-sm mb-1">
+                                        <span class="input-group-text bg-light text-muted"><i class="bi bi-search"></i></span>
+                                        <input type="text" id="dispatchCustomerSearch" class="form-control" placeholder="Filtrar cliente guardado..." oninput="filterDispatchCustomerSelect(this.value)" autocomplete="off">
+                                    </div>
+                                    <div class="input-group input-group-sm">
+                                        <select id="dispatchCustomerSelect" class="form-select form-select-sm border-success-subtle" onchange="onDispatchCustomerSelect()">
+                                            <option value="">-- Seleccionar cliente o ingresar abajo --</option>
+                                            @if(isset($customers))
+                                                @foreach($customers as $c)
+                                                    <option value="{{ $c->id }}"
+                                                            data-name="{{ $c->name }}"
+                                                            data-doc="{{ $c->document ?? '' }}"
+                                                            data-phone="{{ $c->phone ?? '' }}"
+                                                            data-address="{{ $c->address ?? '' }}">
+                                                        {{ $c->name }} {{ $c->document ? '('.$c->document.')' : '' }} {{ $c->phone ? '| Tel: '.$c->phone : '' }}
+                                                    </option>
+                                                @endforeach
+                                            @endif
+                                        </select>
+                                        <button type="button" class="btn btn-outline-success" onclick="openDispatchQuickCustomerModal()" title="Crear Cliente Rápido">
+                                            <i class="bi bi-person-plus-fill"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="col-sm-5">
+                                    <label class="form-label small fw-semibold mb-1">Canal:</label>
+                                    <select id="dispatchOrderType" class="form-select form-select-sm" onchange="toggleAddressField()">
+                                        <option value="delivery">Domicilio</option>
+                                        <option value="takeout">Para Llevar / Recoger</option>
+                                    </select>
+                                </div>
+                                <div class="col-sm-7">
+                                    <label class="form-label small fw-semibold mb-1">Nombre Cliente: <span class="text-danger">*</span></label>
+                                    <input type="text" id="dispatchCustName" class="form-control form-control-sm" placeholder="Ej: Andrea Gómez" required oninput="this.classList.remove('is-invalid')">
+                                    <div class="invalid-feedback small">Obligatorio.</div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <label class="form-label small fw-semibold mb-1">Teléfono / WhatsApp: <span class="text-danger">*</span></label>
+                                    <input type="text" id="dispatchPhone" class="form-control form-control-sm" placeholder="Ej: 312 770 4455" required oninput="this.classList.remove('is-invalid')">
+                                    <div class="invalid-feedback small">Obligatorio.</div>
+                                </div>
+                                <div class="col-sm-6" id="dispatchDeliveryFeeCol">
+                                    <label class="form-label small fw-semibold mb-1">Flete Domicilio ($):</label>
+                                    <input type="number" id="dispatchDeliveryFee" class="form-control form-control-sm" value="0" min="0" step="500" placeholder="0">
+                                </div>
+                                <div class="col-12" id="dispatchAddressCol">
+                                    <label class="form-label small fw-semibold mb-1">Dirección de Entrega: <span class="text-danger">*</span></label>
+                                    <input type="text" id="dispatchAddress" class="form-control form-control-sm" placeholder="Ej: Cra 105 # 45-20 Apto 302" oninput="this.classList.remove('is-invalid')">
+                                    <div class="invalid-feedback small">Obligatoria para domicilios.</div>
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label small fw-semibold mb-1">Observaciones:</label>
+                                    <input type="text" id="dispatchNotes" class="form-control form-control-sm" placeholder="Ej: Pago contraentrega con $50.000">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white border rounded-4 p-3 shadow-xs">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-bold text-dark">
+                                    <i class="bi bi-2-circle-fill text-success me-1"></i>Platos del Pedido
+                                </span>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle" id="dispatchStagedCountBadge">0 ítems</span>
+                            </div>
+                            <div class="table-responsive border rounded-3 bg-white" style="max-height: 220px; overflow-y: auto;">
+                                <table class="table table-sm align-middle mb-0">
+                                    <thead class="table-light small sticky-top">
+                                        <tr>
+                                            <th>Ítem</th>
+                                            <th class="text-center">Cant.</th>
+                                            <th>Adiciones</th>
+                                            <th class="text-end">Quitar</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="dispatchStagedTbody">
+                                        <tr>
+                                            <td colspan="4" class="text-center text-muted py-3 small">Aún no has añadido platos al pedido.</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
                     </div>
                 </div>
-
-                {{-- Tabla de ítems a empacar --}}
-                <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0">
-                        <thead class="table-light small">
-                            <tr>
-                                <th>Ítem</th>
-                                <th class="text-center">Cant.</th>
-                                <th>Adiciones</th>
-                                <th class="text-end">Acción</th>
-                            </tr>
-                        </thead>
-                        <tbody id="dispatchStagedTbody">
-                            <tr>
-                                <td colspan="4" class="text-center text-muted py-2 small">Aún no hay platos agregados.</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
             </div>
-            <div class="modal-footer bg-light py-2">
-                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-califit btn-sm px-4" id="btnSubmitDispatch" onclick="submitDispatchOrder()">
-                    <i class="bi bi-check-circle me-1"></i> Guardar y Despachar
-                </button>
+            <div class="modal-footer bg-white py-2.5 px-4 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span id="dispatchStageFooterStatus" class="badge bg-light text-secondary border px-2.5 py-1.5">Selecciona productos a la izquierda y pulsa + Añadir</span>
+                <div class="d-flex gap-2 ms-auto">
+                    <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-califit btn-sm px-4 fw-bold shadow-sm" id="btnSubmitDispatch" onclick="submitDispatchOrder()">
+                        <i class="bi bi-check-circle me-1"></i> Guardar y Despachar
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -341,6 +399,9 @@ function onDispatchProductChange(syncInput = true) {
     if (typeof window.renderDishOptionGroupsUI === 'function') {
         window.renderDishOptionGroupsUI('dispatchOptionsSection', opt ? opt.value : '', 'dispatch');
     }
+    if (window.CALIFIT_STAGE_UX) {
+        window.CALIFIT_STAGE_UX.syncSelectedCard('dispatch');
+    }
 }
 
 function adjustDispatchAddQty(id, delta) {
@@ -349,6 +410,7 @@ function adjustDispatchAddQty(id, delta) {
     let qty = parseInt(el.textContent) || 0;
     qty = Math.max(0, qty + delta);
     el.textContent = qty;
+    if (window.CALIFIT_STAGE_UX) window.CALIFIT_STAGE_UX.syncSelectedCard('dispatch');
 }
 
 function onDispatchCustomerSelect() {
@@ -412,6 +474,7 @@ function addDispatchStagedItem() {
         product_id: pid,
         name: name,
         quantity: qty,
+        notes: optRes.skipNote || null,
         additions: adds,
         options: optRes.optionIds,
         optionLabels: optRes.labels
@@ -440,10 +503,16 @@ function escapeHtml(text) {
 
 function renderDispatchStagedTable() {
     const tbody = document.getElementById('dispatchStagedTbody');
+    const countBadge = document.getElementById('dispatchStagedCountBadge');
     tbody.innerHTML = '';
 
+    if (countBadge) {
+        countBadge.textContent = `${dispatchStagedItems.length} ítem(s)`;
+    }
+
     if (dispatchStagedItems.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-2 small">Aún no hay platos agregados.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-3 small">Aún no has añadido platos al pedido.</td></tr>';
+        if (window.CALIFIT_STAGE_UX) window.CALIFIT_STAGE_UX.syncFooterBadge('dispatch', 0);
         return;
     }
 
@@ -463,6 +532,8 @@ function renderDispatchStagedTable() {
         `;
         tbody.appendChild(tr);
     });
+
+    if (window.CALIFIT_STAGE_UX) window.CALIFIT_STAGE_UX.syncFooterBadge('dispatch', dispatchStagedItems.length);
 }
 
 function removeDispatchStagedItem(index) {
@@ -471,6 +542,9 @@ function removeDispatchStagedItem(index) {
 }
 
 async function submitDispatchOrder() {
+    if (window.CALIFIT_STAGE_UX && !window.CALIFIT_STAGE_UX.guardBeforeSubmit('dispatch', 'btnAddDispatchItem', 'el pedido')) {
+        return;
+    }
     const custNameInput = document.getElementById('dispatchCustName');
     const phoneInput = document.getElementById('dispatchPhone');
     const addressInput = document.getElementById('dispatchAddress');
@@ -516,6 +590,7 @@ async function submitDispatchOrder() {
         items: dispatchStagedItems.map(i => ({
             product_id: i.product_id,
             quantity: i.quantity,
+            notes: i.notes || null,
             additions: i.additions.map(a => ({
                 addition_id: a.addition_id,
                 quantity: a.quantity
@@ -720,6 +795,12 @@ async function printDispatchTicket(orderId, fallbackUrl) {
         window.open(fallbackUrl, '_blank', 'width=450,height=680');
     }
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof window.califitStartLiveSectionRefresh === 'function') {
+        window.califitStartLiveSectionRefresh('dispatchLiveRegion', { intervalMs: 4000 });
+    }
+});
 </script>
 
 {{-- Modal Rápido de Cliente para Despachos --}}

@@ -5,24 +5,24 @@
 @section('content')
 <div class="container-fluid px-2 px-md-3 py-3">
     {{-- Header --}}
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
         <div>
-            <h1 class="h4 fw-bold mb-1 text-dark">
-                <i class="bi bi-cash-coin text-success me-2"></i>Cuadre de Caja Diario y Arqueo
+            <h1 class="califit-page-title">
+                <i class="bi bi-cash-coin text-success"></i> Cuadre de Caja Diario y Arqueo
             </h1>
-            <p class="text-muted small mb-0">Consolidación financiera, discriminación por canales y arqueo físico vs digital (SaborCaliFit Bochalema).</p>
+            <p class="califit-page-subtitle">Consolidación financiera, discriminación por canales y arqueo físico vs digital (SaborCaliFit Bochalema).</p>
         </div>
-        <div class="d-flex flex-wrap gap-2 align-items-center">
+        <div class="califit-header-actions">
             {{-- Filtro de Fecha --}}
-            <form method="GET" action="{{ route('cash-register.index') }}" class="d-flex gap-1 align-items-center">
+            <form method="GET" action="{{ route('cash-register.index') }}" class="d-flex gap-1 align-items-center m-0">
                 <input type="date" name="date" class="form-control form-control-sm" value="{{ $date }}" onchange="this.form.submit()">
-                <a href="{{ route('cash-register.index', ['date' => now()->timezone('America/Bogota')->format('Y-m-d')]) }}" class="btn btn-outline-secondary btn-sm" title="Ver Hoy">
+                <a href="{{ route('cash-register.index', ['date' => now()->timezone('America/Bogota')->format('Y-m-d')]) }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3" title="Ver Hoy">
                     Hoy
                 </a>
             </form>
             {{-- Botón de Impresión Térmica --}}
-            <button type="button" class="btn btn-califit btn-sm px-3 py-2 fw-bold shadow-sm" onclick="openPrintWindow('{{ route('prints.cash-register', ['date' => $date]) }}')">
-                <i class="bi bi-printer me-1"></i> Imprimir Cuadre Térmico (80mm)
+            <button type="button" class="btn btn-califit btn-sm rounded-pill px-3 shadow-sm" onclick="openPrintWindow('{{ route('prints.cash-register', ['date' => $date]) }}')">
+                <i class="bi bi-printer"></i> Imprimir Cuadre Térmico (80mm)
             </button>
         </div>
     </div>

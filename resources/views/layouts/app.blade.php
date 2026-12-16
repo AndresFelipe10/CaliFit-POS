@@ -13,7 +13,7 @@
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <style>
         :root {
@@ -26,15 +26,128 @@
             --califit-accent: #34D399;
             --bs-primary: #10B981;
             --bs-primary-rgb: 16, 185, 129;
+            --bs-font-sans-serif: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            --bs-body-font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            --bs-font-monospace: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+        }
+
+        html, body, input, select, textarea, button, table, .form-control, .form-select, .btn, .badge, .modal-title {
+            font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
         }
 
         body {
-            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
             font-size: 0.9375rem;
-            background-color: var(--califit-bg);
+            background-color: #F4F7FA;
             color: var(--califit-dark);
             min-height: 100vh;
             overflow-x: clip;
+            -webkit-font-smoothing: antialiased;
+        }
+        h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 {
+            font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            letter-spacing: -0.015em;
+            line-height: 1.25;
+        }
+        .fw-black {
+            font-weight: 800 !important;
+        }
+        .font-monospace:not(pre):not(code) {
+            font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif !important;
+            font-variant-numeric: tabular-nums !important;
+        }
+        .font-monospace, .badge, td, th, .califit-kpi-value, .cop-currency-input, .cop-qty-input, .currency-input {
+            font-variant-numeric: tabular-nums;
+        }
+        /* Sistema visual unificado CaliFit POS */
+        .califit-page-title {
+            font-size: 1.375rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: #111827;
+            line-height: 1.25;
+            margin-bottom: 0.2rem;
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+        }
+        .califit-page-subtitle {
+            font-size: 0.84rem;
+            color: #64748B;
+            margin-bottom: 0;
+        }
+        .califit-header-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            align-items: center;
+        }
+        .califit-header-actions .btn {
+            min-height: 38px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.35rem;
+            font-size: 0.825rem;
+            font-weight: 600;
+        }
+        .califit-kpi-card {
+            border-radius: 0.875rem !important;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 1rem 1.05rem !important;
+        }
+        .califit-kpi-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #64748B;
+            line-height: 1.25;
+        }
+        .califit-kpi-value {
+            font-size: 1.375rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            line-height: 1.2;
+            margin: 0.2rem 0;
+        }
+        .califit-kpi-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 9999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-size: 1.15rem;
+        }
+        .card.shadow-sm {
+            border: 1px solid rgba(15, 23, 42, 0.06) !important;
+        }
+        .card.rounded-3, .card.rounded-4 {
+            border-radius: 0.875rem !important;
+        }
+        .table thead th {
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #64748B;
+            padding-top: 0.75rem;
+            padding-bottom: 0.75rem;
+            border-bottom-color: #E2E8F0;
+        }
+        .table tbody td {
+            padding-top: 0.68rem;
+            padding-bottom: 0.68rem;
+            vertical-align: middle;
+        }
+        .main-content > main.container > .container-fluid {
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+            padding-top: 0 !important;
         }
         i.bi {
             flex-shrink: 0;
@@ -406,6 +519,13 @@
             .main-content main.container {
                 padding-left: 0.75rem !important;
                 padding-right: 0.75rem !important;
+                padding-top: 0.9rem !important;
+            }
+            .califit-page-title {
+                font-size: 1.2rem;
+            }
+            .califit-kpi-value {
+                font-size: 1.2rem;
             }
             .navbar-brand-logo {
                 height: 36px;
@@ -694,7 +814,7 @@
         });
 
         // Motor Global de Formato Monetario Colombiano (COP)
-        window.formatCOP = function(val, allowDecimals = true) {
+        window.formatCOP = function(val, allowDecimals = true, liveInput = false) {
             if (val === null || val === undefined || val === '') return '';
             let str = String(val).trim();
             if (!str) return '';
@@ -702,7 +822,7 @@
             // Si contiene coma, es decimal en formato colombiano (ej: 140000,50 o 140.000,50)
             if (str.includes(',')) {
                 let parts = str.split(',');
-                let intPart = parts[0].replace(/[^\d]/g, '');
+                let intPart = parts[0].replace(/[^\d]/g, '').slice(0, 10);
                 let decPart = parts.slice(1).join('').replace(/[^\d]/g, '').substring(0, 2);
                 if (intPart === '') intPart = '0';
                 intPart = intPart.replace(/^0+(?=\d)/, '');
@@ -710,10 +830,11 @@
                 return allowDecimals && decPart.length > 0 ? `${intPart},${decPart}` : intPart;
             }
 
-            // Si contiene punto y parece decimal (ej: "140.5" o "140000.00")
-            if (str.includes('.') && str.indexOf('.') === str.lastIndexOf('.') && (str.length - str.indexOf('.')) <= 3 && !/^\d{1,3}(\.\d{3})+$/.test(str)) {
+            // Solo interpretar punto como decimal cuando viene del backend/BD sin separadores de miles (ej: "140000.00", "20000.5", "0.50")
+            // Nunca interpretar "200.00" o "20.00" (producto de borrar un cero en 200.000 / 20.000) como decimal
+            if (!liveInput && (/^\d{4,}\.\d{1,2}$/.test(str) || /^0\.\d{1,2}$/.test(str))) {
                 let parts = str.split('.');
-                let intPart = parts[0].replace(/[^\d]/g, '');
+                let intPart = parts[0].replace(/[^\d]/g, '').slice(0, 10);
                 let decPart = parts[1].replace(/[^\d]/g, '');
                 if (intPart === '') intPart = '0';
                 intPart = intPart.replace(/^0+(?=\d)/, '');
@@ -724,8 +845,8 @@
                 return `${intPart},${decPart}`;
             }
 
-            // Entero puro o con puntos existentes
-            let clean = str.replace(/[^\d]/g, '');
+            // Entero puro o con puntos de miles (soporta borrar dígitos sin perder ceros)
+            let clean = str.replace(/[^\d]/g, '').slice(0, 10);
             if (clean === '') return '';
             clean = clean.replace(/^0+(?=\d)/, '');
             return clean.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -742,8 +863,44 @@
                 let decPart = parts[1].replace(/[^\d]/g, '') || '0';
                 return `${intPart || '0'}.${decPart}`;
             }
+            if (/^\d{4,}\.\d{1,2}$/.test(str) || /^0\.\d{1,2}$/.test(str)) {
+                return str;
+            }
             return str.replace(/\./g, '').replace(/[^\d-]/g, '') || '0';
         };
+
+        function formatLiveCurrencyInputWithCaret(inputEl, allowZeroPlaceholder) {
+            const raw = String(inputEl.value || '');
+            const selStart = typeof inputEl.selectionStart === 'number' ? inputEl.selectionStart : raw.length;
+            const digitsBefore = raw.slice(0, selStart).replace(/[^\d]/g, '').length;
+
+            let rawDigits = raw.replace(/[^\d]/g, '');
+            if (rawDigits.length > 1) {
+                rawDigits = rawDigits.replace(/^0+(?=\d)/, '');
+            }
+            if (rawDigits.length > 10) rawDigits = rawDigits.slice(0, 10);
+
+            if (!rawDigits) {
+                inputEl.value = '';
+                return;
+            }
+            if (rawDigits === '0' && !allowZeroPlaceholder) {
+                inputEl.value = '0';
+                return;
+            }
+
+            const formatted = rawDigits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+            inputEl.value = formatted;
+
+            if (document.activeElement === inputEl && typeof inputEl.setSelectionRange === 'function') {
+                let targetPos = 0, seen = 0;
+                while (targetPos < formatted.length && seen < digitsBefore) {
+                    if (/\d/.test(formatted[targetPos])) seen++;
+                    targetPos++;
+                }
+                inputEl.setSelectionRange(targetPos, targetPos);
+            }
+        }
 
         // Formatea automáticamente cualquier input con clase .currency-input
         window.setupCurrencyInputs = function() {
@@ -751,22 +908,12 @@
                 if (input.dataset.currencyAttached) return;
                 input.dataset.currencyAttached = 'true';
 
-                // Si tiene valor inicial, formatearlo
                 if (input.value && input.value !== '') {
-                    input.value = window.formatCOP(input.value);
+                    input.value = window.formatCOP(input.value, false, false);
                 }
 
-                input.addEventListener('input', function(e) {
-                    const cursorPosition = this.selectionStart;
-                    const originalLength = this.value.length;
-                    
-                    this.value = window.formatCOP(this.value);
-                    
-                    const newLength = this.value.length;
-                    const newPosition = cursorPosition + (newLength - originalLength);
-                    if (newPosition >= 0 && newPosition <= newLength) {
-                        this.setSelectionRange(newPosition, newPosition);
-                    }
+                input.addEventListener('input', function() {
+                    formatLiveCurrencyInputWithCaret(this, false);
                 });
             });
         };
@@ -1020,7 +1167,8 @@
             if (!clean || clean === '-') return 0;
             if (clean.includes(',')) {
                 clean = clean.replace(/\./g, '').replace(',', '.');
-            } else if ((clean.match(/\./g) || []).length > 1 || /\.\d{3}$/.test(clean)) {
+            } else if (!/^\d{4,}\.\d{1,2}$/.test(clean) && !/^0\.\d{1,2}$/.test(clean)) {
+                // En inputs COP formateados ("200.000", "200.00" al borrar un 0, "20.00"), todo punto es separador de miles
                 clean = clean.replace(/\./g, '');
             }
             const n = parseFloat(clean);
@@ -1032,27 +1180,100 @@
             return new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 }).format(n);
         };
 
-        // Formateador en vivo para campos con clase .cop-currency-input
+        window.parseCopQty = function(val) {
+            if (val === null || val === undefined) return 0;
+            if (typeof val === 'number') return isNaN(val) ? 0 : val;
+            let clean = String(val).trim().replace(/[^\d.,-]/g, '');
+            if (!clean || clean === '-') return 0;
+            if (clean.includes(',')) {
+                clean = clean.replace(/\./g, '').replace(',', '.');
+            } else if (!/^\d{4,}\.\d{1,3}$/.test(clean) && !/^0\.\d{1,3}$/.test(clean)) {
+                // En inputs de cantidad en Colombia ("5.000" = 5000, decimales van con coma "2,5")
+                clean = clean.replace(/\./g, '');
+            }
+            const n = parseFloat(clean);
+            return isNaN(n) ? 0 : n;
+        };
+
+        window.formatCopQty = function(val) {
+            const n = Math.round((window.parseCopQty(val) || 0) * 1000) / 1000;
+            if (Math.abs(n - Math.round(n)) < 0.0005) {
+                return new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 }).format(Math.round(n));
+            }
+            return new Intl.NumberFormat('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 3 }).format(n);
+        };
+
+        function formatLiveQtyInputWithCaret(inputEl) {
+            const raw = String(inputEl.value || '');
+            const selStart = typeof inputEl.selectionStart === 'number' ? inputEl.selectionStart : raw.length;
+            const tokensBefore = raw.slice(0, selStart).replace(/[^\d,]/g, '').length;
+
+            // Normalizar entrada manteniendo a lo sumo una coma decimal (, hasta 3 dígitos) y puntos de miles en parte entera
+            let cleaned = raw.replace(/[^\d,]/g, '');
+            const firstComma = cleaned.indexOf(',');
+            let intPart = firstComma >= 0 ? cleaned.slice(0, firstComma) : cleaned;
+            let decPart = firstComma >= 0 ? cleaned.slice(firstComma + 1).replace(/,/g, '').slice(0, 3) : null;
+
+            if (intPart.length > 1) {
+                intPart = intPart.replace(/^0+(?=\d)/, '');
+            }
+            if (intPart.length > 9) intPart = intPart.slice(0, 9);
+            if (!intPart && decPart !== null) intPart = '0';
+
+            const intFormatted = intPart ? intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
+            const formatted = decPart !== null ? `${intFormatted},${decPart}` : intFormatted;
+            inputEl.value = formatted;
+
+            if (document.activeElement === inputEl && typeof inputEl.setSelectionRange === 'function') {
+                let targetPos = 0, seen = 0;
+                while (targetPos < formatted.length && seen < tokensBefore) {
+                    if (/[\d,]/.test(formatted[targetPos])) seen++;
+                    targetPos++;
+                }
+                inputEl.setSelectionRange(targetPos, targetPos);
+            }
+        }
+
+        // Formateador en vivo en fase de captura para .cop-currency-input y .cop-qty-input (formatea ANTES de que corran handlers oninput inline)
         document.addEventListener('input', function(e) {
             const target = e.target;
-            if (!target || !target.classList.contains('cop-currency-input')) return;
-
-            const rawVal = target.value.replace(/[^\d]/g, '');
-            if (!rawVal) {
-                target.value = '';
-                return;
+            if (!target) return;
+            if (target.classList.contains('cop-currency-input')) {
+                formatLiveCurrencyInputWithCaret(target, true);
+            } else if (target.classList.contains('cop-qty-input')) {
+                formatLiveQtyInputWithCaret(target);
             }
-            const formatted = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 }).format(parseInt(rawVal, 10));
-            target.value = formatted;
-        });
+        }, true);
 
-        // Limpiar inputs .cop-currency-input antes del envío de formularios para enviar valor numérico limpio
+        // Si el cursor está justo después de un punto de miles (ej: "200.|000") y se presiona Backspace, borrar el dígito anterior al punto
+        document.addEventListener('keydown', function(e) {
+            const target = e.target;
+            if (!target || (!target.classList.contains('cop-currency-input') && !target.classList.contains('currency-input') && !target.classList.contains('cop-qty-input'))) return;
+            if (e.key === 'Backspace' && target.selectionStart === target.selectionEnd && target.selectionStart > 1) {
+                const pos = target.selectionStart;
+                if (target.value[pos - 1] === '.') {
+                    e.preventDefault();
+                    const before = target.value.slice(0, pos - 2);
+                    const after = target.value.slice(pos);
+                    target.value = before + after;
+                    target.setSelectionRange(Math.max(0, pos - 2), Math.max(0, pos - 2));
+                    target.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+            }
+        }, true);
+
+        // Limpiar inputs .cop-currency-input y .cop-qty-input antes del envío de formularios para enviar valor numérico limpio
         document.addEventListener('submit', function(e) {
             const form = e.target;
             if (!form || form.tagName !== 'FORM') return;
             form.querySelectorAll('.cop-currency-input').forEach(inp => {
                 if (inp.value) {
                     inp.value = window.parseCopNumber(inp.value);
+                }
+            });
+            form.querySelectorAll('.cop-qty-input').forEach(inp => {
+                if (inp.value) {
+                    inp.value = window.parseCopQty(inp.value);
                 }
             });
         }, true);
@@ -1087,6 +1308,67 @@
                 }
             });
         };
+
+        // Evitar vistas obsoletas al navegar con Atrás/Adelante del navegador (bfcache)
+        window.addEventListener('pageshow', function(e) {
+            if (e.persisted) {
+                window.location.reload();
+            }
+        });
+
+        // Refresco en vivo inteligente de secciones sin recargar la página completa ni interrumpir modales/inputs
+        window.califitStartLiveSectionRefresh = function(regionId, options = {}) {
+            const intervalMs = Number(options.intervalMs || 4000);
+            let inFlight = false;
+            let lastHtml = '';
+
+            const initRegion = document.getElementById(regionId);
+            if (initRegion) lastHtml = initRegion.innerHTML;
+
+            async function tick() {
+                if (inFlight || document.visibilityState !== 'visible') return;
+                if (document.querySelector('.modal.show')) return;
+                const region = document.getElementById(regionId);
+                if (!region) return;
+                const activeEl = document.activeElement;
+                if (activeEl && region.contains(activeEl) && /^(INPUT|SELECT|TEXTAREA)$/.test(activeEl.tagName)) {
+                    return;
+                }
+
+                inFlight = true;
+                try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('_live_ts', String(Date.now()));
+                    const res = await fetch(url.toString(), {
+                        cache: 'no-store',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' }
+                    });
+                    if (!res.ok) return;
+                    const html = await res.text();
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const nextRegion = doc.getElementById(regionId);
+                    if (!nextRegion) return;
+
+                    const nextHtml = nextRegion.innerHTML;
+                    if (nextHtml === lastHtml) return;
+
+                    const preserved = typeof options.beforeSwap === 'function' ? options.beforeSwap(region) : null;
+                    region.innerHTML = nextHtml;
+                    lastHtml = nextHtml;
+                    if (typeof options.afterSwap === 'function') options.afterSwap(region, preserved);
+                } catch (e) {
+                } finally {
+                    inFlight = false;
+                }
+            }
+
+            if (!window._califitLiveTimers) window._califitLiveTimers = {};
+            if (window._califitLiveTimers[regionId]) clearInterval(window._califitLiveTimers[regionId]);
+            window._califitLiveTimers[regionId] = setInterval(tick, intervalMs);
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') tick();
+            });
+        };
     </script>
 
     {{-- MODAL GLOBAL DE CONFIRMACIÓN DE ACCIONES DESTRUCTIVAS (CALIFIT POS) --}}
@@ -1116,6 +1398,7 @@
     </div>
 
     <div id="califit-toast-container" class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 10999;"></div>
+    @include('partials.payment-methods-ux')
     @stack('scripts')
 </body>
 </html>

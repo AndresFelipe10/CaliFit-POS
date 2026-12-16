@@ -13,13 +13,9 @@ class UpdateRecipeRequest extends FormRequest
         return $this->user()?->isAdmin() ?? false;
     }
 
-    public function rules(): array
+    public static function optionGroupRules(): array
     {
         return [
-            'items' => ['nullable', 'array'],
-            'items.*.ingrediente_id' => ['required', 'distinct', 'exists:products,id'],
-            'items.*.cantidad_por_porcion' => ['required', 'numeric', 'min:0.01'],
-
             'option_groups' => ['nullable', 'array'],
             'option_groups.*.nombre' => ['required', 'string', 'max:100'],
             'option_groups.*.requerido' => ['nullable', 'boolean'],
@@ -33,19 +29,98 @@ class UpdateRecipeRequest extends FormRequest
         ];
     }
 
-    public function messages(): array
+    public static function optionGroupMessages(): array
     {
         return [
-            'items.*.ingrediente_id.required' => 'Debe seleccionar un insumo válido.',
-            'items.*.ingrediente_id.distinct' => 'No puede repetir el mismo ingrediente más de una vez en la receta base.',
-            'items.*.ingrediente_id.exists' => 'El insumo seleccionado no existe.',
-            'items.*.cantidad_por_porcion.required' => 'Debe ingresar la cantidad por porción.',
-            'items.*.cantidad_por_porcion.min' => 'La cantidad por porción debe ser al menos 0.01.',
             'option_groups.*.nombre.required' => 'Cada grupo de opciones debe tener un nombre (ej. Proteína).',
             'option_groups.*.options.min' => 'Cada grupo de opciones debe tener al menos una opción.',
             'option_groups.*.options.*.nombre.required' => 'Cada opción debe tener un nombre (ej. Pollo, Lentejas).',
             'option_groups.*.options.*.ingredients.*.cantidad_por_porcion.min' => 'La cantidad del insumo en la opción debe ser mayor a 0.',
         ];
+    }
+
+    public static function collectIngredientIdsFromGroups(array $rawGroups): array
+    {
+        $ids = [];
+        foreach ($rawGroups as $group) {
+            foreach (($group['options'] ?? []) as $opt) {
+                foreach (($opt['ingredients'] ?? []) as $optIng) {
+                    if (! empty($optIng['ingrediente_id'])) {
+                        $ids[] = $optIng['ingrediente_id'];
+                    }
+                }
+            }
+        }
+
+        return $ids;
+    }
+
+    public static function validateOptionGroups(Validator $validator, array $rawGroups, ?Product $targetDish, $products): void
+    {
+        foreach ($rawGroups as $gIdx => $group) {
+            foreach (($group['options'] ?? []) as $oIdx => $opt) {
+                $seenOptIngs = [];
+                foreach (($opt['ingredients'] ?? []) as $iIdx => $optIng) {
+                    $prodId = $optIng['ingrediente_id'] ?? null;
+                    $rawQty = $optIng['cantidad_por_porcion'] ?? null;
+                    $qty = (float) $rawQty;
+
+                    if (! $prodId || ! isset($products[$prodId])) {
+                        continue;
+                    }
+
+                    $product = $products[$prodId];
+
+                    if (in_array((int) $prodId, $seenOptIngs, true)) {
+                        $validator->errors()->add("option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.ingrediente_id", "No repita el mismo insumo dentro de la misma opción '{$opt['nombre']}'.");
+                    }
+                    $seenOptIngs[] = (int) $prodId;
+
+                    if ($product->tipo_producto === 'PLATO' || ($targetDish && (int) $product->id === (int) $targetDish->id)) {
+                        $validator->errors()->add(
+                            "option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.ingrediente_id",
+                            "El producto '{$product->nombre}' no puede ser utilizado como ingrediente de una opción."
+                        );
+                    }
+
+                    if ($product->unidad_base === 'UNIDAD') {
+                        if (! is_numeric($rawQty) || $qty < 1 || floor($qty) != $qty) {
+                            $validator->errors()->add(
+                                "option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.cantidad_por_porcion",
+                                "El ingrediente '{$product->nombre}' se maneja por UNIDAD y requiere una cantidad entera mínima de 1."
+                            );
+                        }
+                    } elseif (in_array($product->unidad_base, ['GRAMO', 'MILILITRO'], true)) {
+                        if (! is_numeric($rawQty) || $qty < 0.01) {
+                            $validator->errors()->add(
+                                "option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.cantidad_por_porcion",
+                                "El ingrediente '{$product->nombre}' requiere una cantidad mínima de 0.01 {$product->unidad_base}."
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    public function rules(): array
+    {
+        return array_merge([
+            'items' => ['nullable', 'array'],
+            'items.*.ingrediente_id' => ['required', 'distinct', 'exists:products,id'],
+            'items.*.cantidad_por_porcion' => ['required', 'numeric', 'min:0.01'],
+        ], self::optionGroupRules());
+    }
+
+    public function messages(): array
+    {
+        return array_merge([
+            'items.*.ingrediente_id.required' => 'Debe seleccionar un insumo válido.',
+            'items.*.ingrediente_id.distinct' => 'No puede repetir el mismo ingrediente más de una vez en la receta base.',
+            'items.*.ingrediente_id.exists' => 'El insumo seleccionado no existe.',
+            'items.*.cantidad_por_porcion.required' => 'Debe ingresar la cantidad por porción.',
+            'items.*.cantidad_por_porcion.min' => 'La cantidad por porción debe ser al menos 0.01.',
+        ], self::optionGroupMessages());
     }
 
     public function after(): array
@@ -63,16 +138,10 @@ class UpdateRecipeRequest extends FormRequest
                 }
 
                 // Colectar todos los ingrediente_id para validarlos en una sola consulta
-                $allIngIds = array_column($rawItems, 'ingrediente_id');
-                foreach ($rawGroups as $group) {
-                    foreach (($group['options'] ?? []) as $opt) {
-                        foreach (($opt['ingredients'] ?? []) as $optIng) {
-                            if (! empty($optIng['ingrediente_id'])) {
-                                $allIngIds[] = $optIng['ingrediente_id'];
-                            }
-                        }
-                    }
-                }
+                $allIngIds = array_merge(
+                    array_column($rawItems, 'ingrediente_id'),
+                    self::collectIngredientIdsFromGroups($rawGroups)
+                );
                 $allIngIds = array_values(array_unique(array_filter($allIngIds)));
                 $products = ! empty($allIngIds)
                     ? Product::whereIn('id', $allIngIds)->get()->keyBy('id')
@@ -138,51 +207,7 @@ class UpdateRecipeRequest extends FormRequest
                     $validator->errors()->add('items', 'Una receta base no puede incluir frijoles y lentejas simultáneamente (usa un Grupo de Opciones para elegir entre ellos).');
                 }
 
-                foreach ($rawGroups as $gIdx => $group) {
-                    foreach (($group['options'] ?? []) as $oIdx => $opt) {
-                        $seenOptIngs = [];
-                        foreach (($opt['ingredients'] ?? []) as $iIdx => $optIng) {
-                            $prodId = $optIng['ingrediente_id'] ?? null;
-                            $rawQty = $optIng['cantidad_por_porcion'] ?? null;
-                            $qty = (float) $rawQty;
-
-                            if (! $prodId || ! isset($products[$prodId])) {
-                                continue;
-                            }
-
-                            $product = $products[$prodId];
-
-                            if (in_array((int) $prodId, $seenOptIngs, true)) {
-                                $validator->errors()->add("option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.ingrediente_id", "No repita el mismo insumo dentro de la misma opción '{$opt['nombre']}'.");
-                            }
-                            $seenOptIngs[] = (int) $prodId;
-
-                            $targetDish = $this->route('product');
-                            if ($product->tipo_producto === 'PLATO' || ($targetDish && (int) $product->id === (int) $targetDish->id)) {
-                                $validator->errors()->add(
-                                    "option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.ingrediente_id",
-                                    "El producto '{$product->nombre}' no puede ser utilizado como ingrediente de una opción."
-                                );
-                            }
-
-                            if ($product->unidad_base === 'UNIDAD') {
-                                if (! is_numeric($rawQty) || $qty < 1 || floor($qty) != $qty) {
-                                    $validator->errors()->add(
-                                        "option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.cantidad_por_porcion",
-                                        "El ingrediente '{$product->nombre}' se maneja por UNIDAD y requiere una cantidad entera mínima de 1."
-                                    );
-                                }
-                            } elseif (in_array($product->unidad_base, ['GRAMO', 'MILILITRO'], true)) {
-                                if (! is_numeric($rawQty) || $qty < 0.01) {
-                                    $validator->errors()->add(
-                                        "option_groups.{$gIdx}.options.{$oIdx}.ingredients.{$iIdx}.cantidad_por_porcion",
-                                        "El ingrediente '{$product->nombre}' requiere una cantidad mínima de 0.01 {$product->unidad_base}."
-                                    );
-                                }
-                            }
-                        }
-                    }
-                }
+                self::validateOptionGroups($validator, $rawGroups, $this->route('product'), $products);
             },
         ];
     }

@@ -11,6 +11,7 @@ use App\Models\ProductOptionGroup;
 use App\Models\ProductOptionIngredient;
 use App\Models\Recipe;
 use App\Models\RecipeItem;
+use App\Support\CatalogClassification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -69,12 +70,13 @@ class RecipeController extends Controller
 
         $categories = Category::where('is_active', true)->orderBy('name')->get();
 
-        $insumos = Product::where('tipo_producto', '!=', 'PLATO')
-            ->where('activo', true)
+        $insumos = Product::usableInRecipes()
             ->orderBy('nombre')
             ->get();
 
-        return view('recipes.create', compact('dishes', 'categories', 'insumos'));
+        $templateDishes = $this->buildTemplateDishesPayload();
+
+        return view('recipes.create', compact('dishes', 'categories', 'insumos', 'templateDishes'));
     }
 
     /**
@@ -89,16 +91,26 @@ class RecipeController extends Controller
                 $tipoProducto = in_array($request->input('tipo_producto'), Product::RECIPE_TYPES, true)
                     ? $request->input('tipo_producto')
                     : 'PLATO';
+                $tipoGranular = $tipoProducto === 'PREPARACION' ? 'batido' : 'plato';
                 $sku = $request->filled('sku')
                     ? strtoupper(trim($request->sku))
-                    : Product::generateUniqueSku($tipoProducto);
+                    : Product::generateUniqueSku($tipoGranular);
+                $catDefaults = CatalogClassification::defaultsForType($tipoGranular, 'unidad');
 
                 $product = Product::create([
                     'sku' => $sku,
                     'nombre' => trim($request->nombre),
                     'descripcion' => $request->descripcion,
                     'tipo_producto' => $tipoProducto,
+                    'tipo' => $tipoGranular,
                     'unidad_base' => 'UNIDAD',
+                    'unidad' => 'unidad',
+                    'controla_stock' => $catDefaults['controla_stock'],
+                    'visible_en_mesas' => $catDefaults['visible_en_mesas'],
+                    'visible_en_mostrador' => $catDefaults['visible_en_mostrador'],
+                    'visible_en_kova' => $catDefaults['visible_en_kova'],
+                    'usable_en_recetas' => $catDefaults['usable_en_recetas'],
+                    'descuenta_en_receta' => $catDefaults['descuenta_en_receta'],
                     'category_id' => $request->category_id,
                     'stock' => 0.000,
                     'stock_minimo' => 5,
@@ -108,26 +120,11 @@ class RecipeController extends Controller
                 ]);
             }
 
-            $recipe = Recipe::firstOrCreate(
-                ['producto_plato_id' => $product->id],
-                [
-                    'nombre' => 'Receta ' . $product->nombre,
-                    'activa' => true,
-                ]
+            $this->syncRecipeAndOptions(
+                $product,
+                (array) $request->input('items', []),
+                (array) $request->input('option_groups', [])
             );
-
-            // Reemplazar o asignar items
-            $recipe->items()->delete();
-
-            foreach ($request->items as $item) {
-                $ing = Product::findOrFail($item['ingrediente_id']);
-                RecipeItem::create([
-                    'receta_id' => $recipe->id,
-                    'ingrediente_id' => $ing->id,
-                    'cantidad_por_porcion' => $item['cantidad_por_porcion'],
-                    'unidad' => $ing->unidad_base,
-                ]);
-            }
 
             return $product;
         });
@@ -161,14 +158,25 @@ class RecipeController extends Controller
         $recipe->load('items.ingredient');
         $product->load('optionGroups.options.ingredients.ingrediente');
 
-        $insumos = Product::where('tipo_producto', '!=', 'PLATO')
+        $insumos = Product::usableInRecipes()
             ->where('id', '!=', $product->id)
-            ->where('activo', true)
             ->orderBy('nombre')
             ->get();
 
-        $templateDishes = Product::recipeBacked()
-            ->where('id', '!=', $product->id)
+        $templateDishes = $this->buildTemplateDishesPayload($product->id);
+
+        return view('recipes.edit', compact('product', 'recipe', 'insumos', 'templateDishes'));
+    }
+
+    /**
+     * Construye el catálogo de platos ya configurados para clonar fórmula y opciones en 1 clic.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function buildTemplateDishesPayload(?int $excludeProductId = null): array
+    {
+        return Product::recipeBacked()
+            ->when($excludeProductId !== null, fn ($q) => $q->where('id', '!=', $excludeProductId))
             ->where(function ($q) {
                 $q->whereHas('receta.items')
                   ->orWhereHas('optionGroups');
@@ -208,8 +216,6 @@ class RecipeController extends Controller
                     ])->values()->all(),
                 ];
             })->values()->all();
-
-        return view('recipes.edit', compact('product', 'recipe', 'insumos', 'templateDishes'));
     }
 
     /**
@@ -222,101 +228,113 @@ class RecipeController extends Controller
         }
 
         DB::transaction(function () use ($request, $product) {
-            $recipe = Recipe::firstOrCreate(
-                ['producto_plato_id' => $product->id],
-                [
-                    'nombre' => 'Receta ' . $product->nombre,
-                    'activa' => true,
-                ]
+            $this->syncRecipeAndOptions(
+                $product,
+                (array) $request->input('items', []),
+                (array) $request->input('option_groups', [])
             );
-
-            // 1. Reemplazar ingredientes base fijos
-            $recipe->items()->delete();
-
-            foreach ($request->input('items', []) as $item) {
-                if (empty($item['ingrediente_id'])) {
-                    continue;
-                }
-                $ing = Product::findOrFail($item['ingrediente_id']);
-
-                RecipeItem::create([
-                    'receta_id' => $recipe->id,
-                    'ingrediente_id' => $ing->id,
-                    'cantidad_por_porcion' => $item['cantidad_por_porcion'],
-                    'unidad' => $ing->unidad_base,
-                ]);
-            }
-
-            // 2. Reemplazar grupos de opciones seleccionables (Proteína, Grano, Bebida, Agrandados, etc.)
-            $product->optionGroups()->delete();
-
-            $optionGroups = $request->input('option_groups', []);
-            if (is_array($optionGroups)) {
-                $groupOrder = 0;
-                $createdGroupsByFormIndex = [];
-                $pendingReplacesLinks = [];
-
-                foreach ($optionGroups as $formIdx => $groupData) {
-                    $groupName = trim((string) ($groupData['nombre'] ?? ''));
-                    if ($groupName === '') {
-                        continue;
-                    }
-
-                    $group = ProductOptionGroup::create([
-                        'product_id' => $product->id,
-                        'nombre' => $groupName,
-                        'requerido' => isset($groupData['requerido']) ? (bool) $groupData['requerido'] : false,
-                        'orden' => $groupOrder++,
-                    ]);
-                    $createdGroupsByFormIndex[(string) $formIdx] = $group->id;
-
-                    if (isset($groupData['replaces_group_index']) && $groupData['replaces_group_index'] !== '' && $groupData['replaces_group_index'] !== null) {
-                        $pendingReplacesLinks[$group->id] = (string) $groupData['replaces_group_index'];
-                    }
-
-                    $optOrder = 0;
-                    foreach (($groupData['options'] ?? []) as $optData) {
-                        $optName = trim((string) ($optData['nombre'] ?? ''));
-                        if ($optName === '') {
-                            continue;
-                        }
-
-                        $option = ProductOption::create([
-                            'group_id' => $group->id,
-                            'nombre' => $optName,
-                            'precio_extra' => round((float) ($optData['precio_extra'] ?? 0), 2),
-                            'activo' => true,
-                            'orden' => $optOrder++,
-                        ]);
-
-                        foreach (($optData['ingredients'] ?? []) as $ingData) {
-                            if (empty($ingData['ingrediente_id'])) {
-                                continue;
-                            }
-                            $ing = Product::findOrFail($ingData['ingrediente_id']);
-
-                            ProductOptionIngredient::create([
-                                'option_id' => $option->id,
-                                'ingrediente_id' => $ing->id,
-                                'cantidad_por_porcion' => $ingData['cantidad_por_porcion'],
-                                'unidad' => $ing->unidad_base ?? 'GRAMO',
-                            ]);
-                        }
-                    }
-                }
-
-                foreach ($pendingReplacesLinks as $newGroupId => $targetFormIdx) {
-                    if (isset($createdGroupsByFormIndex[$targetFormIdx]) && $createdGroupsByFormIndex[$targetFormIdx] !== $newGroupId) {
-                        ProductOptionGroup::where('id', $newGroupId)->update([
-                            'replaces_group_id' => $createdGroupsByFormIndex[$targetFormIdx],
-                        ]);
-                    }
-                }
-            }
         });
 
         return redirect()->route('recipes.index')
             ->with('success', "Fórmula y opciones actualizadas para {$product->nombre}.");
+    }
+
+    /**
+     * Sincroniza ingredientes base y grupos de opciones de un plato dentro de una transacción activa.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @param  array<int|string, array<string, mixed>>  $optionGroups
+     */
+    protected function syncRecipeAndOptions(Product $product, array $items, array $optionGroups): void
+    {
+        $recipe = Recipe::firstOrCreate(
+            ['producto_plato_id' => $product->id],
+            [
+                'nombre' => 'Receta ' . $product->nombre,
+                'activa' => true,
+            ]
+        );
+
+        $recipe->items()->delete();
+
+        foreach ($items as $item) {
+            if (empty($item['ingrediente_id'])) {
+                continue;
+            }
+            $ing = Product::findOrFail($item['ingrediente_id']);
+
+            RecipeItem::create([
+                'receta_id' => $recipe->id,
+                'ingrediente_id' => $ing->id,
+                'cantidad_por_porcion' => $item['cantidad_por_porcion'],
+                'unidad' => $ing->unidad_base,
+            ]);
+        }
+
+        $product->optionGroups()->delete();
+
+        if (! empty($optionGroups)) {
+            $groupOrder = 0;
+            $createdGroupsByFormIndex = [];
+            $pendingReplacesLinks = [];
+
+            foreach ($optionGroups as $formIdx => $groupData) {
+                $groupName = trim((string) ($groupData['nombre'] ?? ''));
+                if ($groupName === '') {
+                    continue;
+                }
+
+                $group = ProductOptionGroup::create([
+                    'product_id' => $product->id,
+                    'nombre' => $groupName,
+                    'requerido' => isset($groupData['requerido']) ? (bool) $groupData['requerido'] : false,
+                    'orden' => $groupOrder++,
+                ]);
+                $createdGroupsByFormIndex[(string) $formIdx] = $group->id;
+
+                if (isset($groupData['replaces_group_index']) && $groupData['replaces_group_index'] !== '' && $groupData['replaces_group_index'] !== null) {
+                    $pendingReplacesLinks[$group->id] = (string) $groupData['replaces_group_index'];
+                }
+
+                $optOrder = 0;
+                foreach (($groupData['options'] ?? []) as $optData) {
+                    $optName = trim((string) ($optData['nombre'] ?? ''));
+                    if ($optName === '') {
+                        continue;
+                    }
+
+                    $option = ProductOption::create([
+                        'group_id' => $group->id,
+                        'nombre' => $optName,
+                        'precio_extra' => round((float) ($optData['precio_extra'] ?? 0), 2),
+                        'activo' => true,
+                        'orden' => $optOrder++,
+                    ]);
+
+                    foreach (($optData['ingredients'] ?? []) as $ingData) {
+                        if (empty($ingData['ingrediente_id'])) {
+                            continue;
+                        }
+                        $ing = Product::findOrFail($ingData['ingrediente_id']);
+
+                        ProductOptionIngredient::create([
+                            'option_id' => $option->id,
+                            'ingrediente_id' => $ing->id,
+                            'cantidad_por_porcion' => $ingData['cantidad_por_porcion'],
+                            'unidad' => $ing->unidad_base ?? 'GRAMO',
+                        ]);
+                    }
+                }
+            }
+
+            foreach ($pendingReplacesLinks as $newGroupId => $targetFormIdx) {
+                if (isset($createdGroupsByFormIndex[$targetFormIdx]) && $createdGroupsByFormIndex[$targetFormIdx] !== $newGroupId) {
+                    ProductOptionGroup::where('id', $newGroupId)->update([
+                        'replaces_group_id' => $createdGroupsByFormIndex[$targetFormIdx],
+                    ]);
+                }
+            }
+        }
     }
 
     /**

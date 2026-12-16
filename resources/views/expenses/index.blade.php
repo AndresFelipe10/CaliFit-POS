@@ -5,54 +5,54 @@
 @section('content')
 <div class="container-fluid px-2 px-md-3 py-3">
     {{-- Header --}}
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
         <div>
-            <h1 class="h4 fw-bold mb-1 text-dark">
-                <i class="bi bi-receipt-cutoff text-success me-2"></i>Gastos Operativos y Facturas
+            <h1 class="califit-page-title">
+                <i class="bi bi-receipt-cutoff text-success"></i> Gastos Operativos y Facturas
             </h1>
-            <p class="text-muted small mb-0">Control de egresos, facturas de compras y cuentas por pagar (SaborCaliFit Bochalema).</p>
+            <p class="califit-page-subtitle">Control de egresos, facturas de compras y cuentas por pagar (SaborCaliFit Bochalema).</p>
         </div>
-        <div>
-            <button type="button" class="btn btn-califit btn-sm px-3 py-2 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#createExpenseModal">
-                <i class="bi bi-plus-circle me-1"></i> Registrar Gasto / Factura
+        <div class="califit-header-actions">
+            <button type="button" class="btn btn-califit btn-sm rounded-pill px-3 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#createExpenseModal">
+                <i class="bi bi-plus-circle"></i> Registrar Gasto / Factura
             </button>
         </div>
     </div>
 
     {{-- Alert de regla contable --}}
-    <div class="alert alert-light border shadow-sm d-flex align-items-center gap-2 py-2 px-3 mb-3 rounded-3 small text-dark">
+    <div class="alert alert-light border shadow-sm d-flex align-items-center gap-2 py-2 px-3 mb-3 rounded-4 small text-dark">
         <i class="bi bi-info-circle text-success fs-5"></i>
         <span><strong>Regla contable estricta:</strong> Los gastos de mercancía no alteran stock físico ni generan movimientos en inventario. El inventario físico se controla exclusivamente desde el módulo de <strong>Inventario</strong>.</span>
     </div>
 
     {{-- Tarjetas de Resumen Consolidado --}}
-    <div class="row g-2 mb-3">
+    <div class="row g-2 g-md-3 mb-3">
         <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm p-3 rounded-3 border-start border-4 border-primary">
-                <small class="text-muted fw-semibold d-block">Gastos del Mes (Total)</small>
-                <h4 class="fw-bold mb-0 text-dark">${{ number_format($totalMonthExpenses, 0, ',', '.') }}</h4>
-                <small class="text-muted" style="font-size: 0.72rem;">Egresos del mes actual</small>
+            <div class="card border-0 shadow-sm califit-kpi-card border-start border-4 border-primary">
+                <span class="califit-kpi-label d-block">Gastos del Mes (Total)</span>
+                <div class="califit-kpi-value text-dark">${{ number_format($totalMonthExpenses, 0, ',', '.') }}</div>
+                <small class="text-muted" style="font-size: 0.74rem;">Egresos del mes actual</small>
             </div>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm p-3 rounded-3 border-start border-4 border-success">
-                <small class="text-muted fw-semibold d-block">Total Pagado en Mes</small>
-                <h4 class="fw-bold mb-0 text-success">${{ number_format($totalMonthPaid, 0, ',', '.') }}</h4>
-                <small class="text-muted" style="font-size: 0.72rem;">Egresos liquidados</small>
+            <div class="card border-0 shadow-sm califit-kpi-card border-start border-4 border-success">
+                <span class="califit-kpi-label d-block">Total Pagado en Mes</span>
+                <div class="califit-kpi-value text-success">${{ number_format($totalMonthPaid, 0, ',', '.') }}</div>
+                <small class="text-muted" style="font-size: 0.74rem;">Egresos liquidados</small>
             </div>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm p-3 rounded-3 border-start border-4 border-warning">
-                <small class="text-muted fw-semibold d-block">Pendiente por Pagar</small>
-                <h4 class="fw-bold mb-0 text-warning-emphasis">${{ number_format($totalPending, 0, ',', '.') }}</h4>
-                <small class="text-muted" style="font-size: 0.72rem;">Cuentas por pagar</small>
+            <div class="card border-0 shadow-sm califit-kpi-card border-start border-4 border-warning">
+                <span class="califit-kpi-label d-block">Pendiente por Pagar</span>
+                <div class="califit-kpi-value text-warning-emphasis">${{ number_format($totalPending, 0, ',', '.') }}</div>
+                <small class="text-muted" style="font-size: 0.74rem;">Cuentas por pagar</small>
             </div>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm p-3 rounded-3 border-start border-4 border-danger">
-                <small class="text-muted fw-semibold d-block">Facturas Vencidas</small>
-                <h4 class="fw-bold mb-0 text-danger">${{ number_format($overdueAmount, 0, ',', '.') }}</h4>
-                <small class="text-danger fw-semibold" style="font-size: 0.72rem;">{{ $overdueCount }} factura(s) en mora</small>
+            <div class="card border-0 shadow-sm califit-kpi-card border-start border-4 border-danger">
+                <span class="califit-kpi-label d-block">Facturas Vencidas</span>
+                <div class="califit-kpi-value text-danger">${{ number_format($overdueAmount, 0, ',', '.') }}</div>
+                <small class="text-danger fw-semibold" style="font-size: 0.74rem;">{{ $overdueCount }} factura(s) en mora</small>
             </div>
         </div>
     </div>
@@ -112,13 +112,25 @@
         </div>
     </div>
 
+    @include('components.bulk-select-bar', [
+        'action' => route('expenses.bulk-destroy'),
+        'method' => 'POST',
+        'scopeId' => 'bulkExpenses',
+        'entityName' => 'gasto(s)',
+        'actionLabel' => 'Eliminar seleccionados',
+        'confirmTitle' => 'Eliminar gastos seleccionados',
+    ])
+
     {{-- Tabla de Gastos --}}
     <div class="card border-0 shadow-sm rounded-3">
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light small">
                     <tr>
-                        <th class="ps-3" style="width: 110px;">Emisión</th>
+                        <th class="ps-3" style="width: 38px;">
+                            <input type="checkbox" class="form-check-input bulk-master-checkbox" data-bulk-scope="bulkExpenses" title="Seleccionar visibles">
+                        </th>
+                        <th style="width: 110px;">Emisión</th>
                         <th style="width: 130px;">Factura #</th>
                         <th>Proveedor / Descripción</th>
                         <th style="width: 140px;">Categoría</th>
@@ -171,7 +183,10 @@
                             ];
                         @endphp
                         <tr>
-                            <td class="ps-3 text-muted">
+                            <td class="ps-3">
+                                <input type="checkbox" class="form-check-input bulk-row-checkbox" data-bulk-scope="bulkExpenses" value="{{ $expense->id }}" data-bulk-label="{{ $expense->invoice_number ?: 'S/N' }} - ${{ number_format($expense->amount, 0, ',', '.') }}">
+                            </td>
+                            <td class="text-muted">
                                 {{ $expense->issue_date->format('d/m/Y') }}
                             </td>
                             <td class="font-monospace fw-semibold text-dark">
@@ -309,6 +324,36 @@
                         <label class="form-label small fw-semibold">Descripción o Concepto</label>
                         <input type="text" name="description" class="form-control @error('description') is-invalid @enderror" placeholder="Ej: Compra de pollo, pago energía eléctrica Arbolatta Mall..." value="{{ old('description') }}">
                         @error('description') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                    </div>
+                    <div class="col-12">
+                        <div class="p-2.5 bg-light rounded-3 border">
+                            <div class="fw-bold small text-dark mb-2">
+                                <i class="bi bi-boxes text-success me-1"></i> ¿Sumar compra de insumo al Inventario? (Opcional)
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-md-5">
+                                    <select name="inventory_product_id" id="modal_exp_inv_prod" class="form-select form-select-sm" onchange="syncModalExpenseUnitSelector()">
+                                        <option value="">Solo gasto financiero</option>
+                                        @foreach(($inventoryProducts ?? []) as $ip)
+                                            <option value="{{ $ip->id }}" data-base="{{ $ip->unidad_base }}" data-unidad="{{ $ip->unidad ?? \App\Support\CatalogClassification::unitFromLegacy($ip->unidad_base) }}">{{ $ip->nombre }} ({{ $ip->unidad_base }})</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <input type="text" inputmode="decimal" name="purchase_quantity" class="form-control form-control-sm font-monospace cop-qty-input" placeholder="Ej: 5 ó 5.000">
+                                </div>
+                                <div class="col-md-4">
+                                    <select name="purchase_unit" id="modal_exp_purchase_unit" class="form-select form-select-sm">
+                                        <option value="kilo">Kilos (kg &rarr; 1000 g)</option>
+                                        <option value="libra">Libras (lb &rarr; 500 g)</option>
+                                        <option value="gramo">Gramos (g)</option>
+                                        <option value="litro">Litros (l &rarr; 1000 ml)</option>
+                                        <option value="mililitro">Mililitros (ml)</option>
+                                        <option value="unidad" selected>Unidades (und)</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     <div class="col-12">
                         <label class="form-label small fw-semibold d-block mb-2">Estado de Pago <span class="text-danger">*</span></label>
@@ -580,7 +625,47 @@ function openExpenseDetailsModal(data) {
     new bootstrap.Modal(document.getElementById('expenseDetailsModal')).show();
 }
 
+const MODAL_EXPENSE_UNITS = {
+    GRAMO: [
+        { value: 'gramo', label: 'Gramos (g)' },
+        { value: 'libra', label: 'Libras (1 lb = 500 g)' },
+        { value: 'kilo', label: 'Kilos (1 kg = 1.000 g)' },
+    ],
+    MILILITRO: [
+        { value: 'mililitro', label: 'Mililitros (ml)' },
+        { value: 'litro', label: 'Litros (1 lt = 1.000 ml)' },
+    ],
+    UNIDAD: [
+        { value: 'unidad', label: 'Unidades (und)' },
+    ],
+};
+
+function syncModalExpenseUnitSelector() {
+    const prodSel = document.getElementById('modal_exp_inv_prod');
+    const unitSel = document.getElementById('modal_exp_purchase_unit');
+    if (!prodSel || !unitSel) return;
+    const opt = prodSel.options[prodSel.selectedIndex];
+    const hasProd = Boolean(opt && opt.value);
+    const baseUnit = hasProd ? (opt.dataset.base || 'UNIDAD').toUpperCase() : null;
+    const prodUnidad = hasProd ? (opt.dataset.unidad || '').toLowerCase() : '';
+    const opts = !baseUnit
+        ? [...MODAL_EXPENSE_UNITS.UNIDAD, ...MODAL_EXPENSE_UNITS.GRAMO, ...MODAL_EXPENSE_UNITS.MILILITRO]
+        : (MODAL_EXPENSE_UNITS[baseUnit] || MODAL_EXPENSE_UNITS.UNIDAD);
+    const prev = unitSel.value;
+    unitSel.innerHTML = opts.map(o => `<option value="${o.value}">${o.label}</option>`).join('');
+    if (baseUnit === 'GRAMO') {
+        unitSel.value = prodUnidad === 'kg' ? 'kilo' : (opts.some(o => o.value === prev) ? prev : 'gramo');
+    } else if (baseUnit === 'MILILITRO') {
+        unitSel.value = prodUnidad === 'l' ? 'litro' : (opts.some(o => o.value === prev) ? prev : 'mililitro');
+    } else if (baseUnit === 'UNIDAD') {
+        unitSel.value = 'unidad';
+    } else if (opts.some(o => o.value === prev)) {
+        unitSel.value = prev;
+    }
+}
+
 document.addEventListener('DOMContentLoaded', function () {
+    syncModalExpenseUnitSelector();
     @if(old('status') === 'paid')
         selectExpenseStatus('paid');
     @endif

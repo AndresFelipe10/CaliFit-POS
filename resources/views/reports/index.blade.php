@@ -3,12 +3,12 @@
 @section('title', 'Centro de Reportes')
 
 @section('content')
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-3">
     <div>
-        <h3 class="fw-bold mb-1">Centro de Reportes</h3>
-        <p class="text-muted small mb-0">Informes analíticos, financieros y operativos para <strong>SABORCALIFIT | BOCHALEMA</strong>.</p>
+        <h1 class="califit-page-title"><i class="bi bi-graph-up-arrow text-success"></i> Centro de Reportes</h1>
+        <p class="califit-page-subtitle">Informes analíticos, financieros y operativos para <strong>SABORCALIFIT | BOCHALEMA</strong>.</p>
     </div>
-    <span class="badge bg-success-subtle text-success px-3 py-2 rounded-pill fs-6 border border-success-subtle">
+    <span class="badge bg-success-subtle text-success px-3 py-2 rounded-pill small fw-semibold border border-success-subtle">
         <i class="bi bi-shield-lock me-1"></i> Rol Administrador
     </span>
 </div>

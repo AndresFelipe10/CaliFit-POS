@@ -4,6 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
+use App\Models\AdditionItem;
+use App\Models\AppSetting;
+use App\Models\Business;
 use App\Models\Category;
 use App\Models\InventoryMovement;
 use App\Models\Product;
@@ -14,6 +17,9 @@ use App\Models\Recipe;
 use App\Models\RecipeItem;
 use App\Models\RestaurantOrderItem;
 use App\Models\User;
+use App\Support\CatalogClassification;
+use App\Traits\NormalizesCurrencyInputs;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +29,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProductController extends Controller
 {
+    use NormalizesCurrencyInputs;
     /**
      * Display a listing of products with type filter tabs and search.
      */
@@ -41,6 +48,8 @@ class ProductController extends Controller
         if ($tipo = $request->input('tipo')) {
             if (in_array($tipo, ['INSUMO', 'PREPARACION', 'PLATO', 'SUPLEMENTO'], true)) {
                 $query->where('tipo_producto', $tipo);
+            } elseif (in_array($tipo, ['plato', 'bebida', 'agua', 'batido', 'suplemento', 'insumo'], true)) {
+                $query->where('tipo', $tipo);
             }
         }
 
@@ -52,6 +61,28 @@ class ProductController extends Controller
             $query->where('activo', $request->boolean('status'));
         }
 
+        if ($stockState = $request->input('stock_state')) {
+            match ($stockState) {
+                'agotado' => $query->where('controla_stock', true)->where('stock', '<=', 0),
+                'bajo' => $query->where('controla_stock', true)->where('stock', '>', 0)->whereColumn('stock', '<=', 'stock_minimo'),
+                'disponible' => $query->where('controla_stock', true)->where(function ($q) {
+                    $q->where('stock_minimo', '<=', 0)->orWhereColumn('stock', '>', 'stock_minimo');
+                })->where('stock', '>', 0),
+                'sin_control' => $query->where('controla_stock', false),
+                default => null,
+            };
+        }
+
+        $allBulkItems = (clone $query)
+            ->orderBy('tipo_producto')
+            ->orderBy('nombre')
+            ->get(['id', 'sku', 'nombre'])
+            ->map(fn (Product $p) => [
+                'id' => $p->id,
+                'label' => trim(($p->sku ? $p->sku . ' - ' : '') . $p->nombre),
+            ])
+            ->values();
+
         $products = $query->orderBy('tipo_producto')->orderBy('nombre')->paginate(15)->withQueryString();
         $categories = Category::where('is_active', true)->orderBy('name')->get();
 
@@ -62,15 +93,62 @@ class ProductController extends Controller
         $insumosCount = Product::where('tipo_producto', 'INSUMO')->count();
         $prepCount = Product::where('tipo_producto', 'PREPARACION')->count();
 
+        $disposableProduct = Product::findActiveDisposablePackagingProduct();
+        $disposableSettings = Business::currentDisposableSettings();
+
         return view('products.index', compact(
             'products',
             'categories',
+            'allBulkItems',
             'totalCount',
             'platosCount',
             'suplementosCount',
             'insumosCount',
-            'prepCount'
+            'prepCount',
+            'disposableProduct',
+            'disposableSettings'
         ));
+    }
+
+    /**
+     * Guarda la configuración global de cobro de empaques desechables para el negocio.
+     */
+    public function updateDisposableConfig(Request $request): RedirectResponse
+    {
+        if ($request->has('disposable_default_price')) {
+            $normalizedPrice = $this->normalizeCurrency($request->input('disposable_default_price'));
+            if ($normalizedPrice !== null) {
+                $request->merge(['disposable_default_price' => $normalizedPrice]);
+            }
+        }
+
+        $validated = $request->validate([
+            'disposable_billing_mode' => ['required', 'in:por_plato,por_domicilio'],
+            'disposable_default_price' => ['required', 'numeric', 'min:0', 'max:99999999'],
+        ]);
+
+        $price = round((float) $validated['disposable_default_price'], 2);
+        AppSetting::setValue('disposable_billing_mode', $validated['disposable_billing_mode']);
+        AppSetting::setValue('disposable_default_price', (string) $price);
+
+        if ($disposableProduct = Product::findActiveDisposablePackagingProduct()) {
+            $disposableProduct->update(['precio_venta' => $price]);
+        }
+
+        $modeLabel = $validated['disposable_billing_mode'] === 'por_domicilio'
+            ? 'Valor único por pedido/domicilio'
+            : 'Por cada plato o batido';
+
+        return redirect()->back()->with('success', "Configuración de desechables actualizada: {$modeLabel} ($" . number_format($price, 0, ',', '.') . ').');
+    }
+
+    public function nextSku(Request $request): JsonResponse
+    {
+        $tipo = trim((string) $request->input('tipo', 'plato'));
+
+        return response()->json([
+            'sku' => Product::generateUniqueSku($tipo),
+        ]);
     }
 
     /**
@@ -83,7 +161,9 @@ class ProductController extends Controller
         return view('products.form', [
             'product' => new Product([
                 'tipo_producto' => 'PLATO',
+                'tipo' => 'plato',
                 'unidad_base' => 'UNIDAD',
+                'unidad' => 'unidad',
                 'stock_minimo' => 5,
                 'precio_compra' => 0,
                 'precio_venta' => 0,
@@ -91,6 +171,7 @@ class ProductController extends Controller
             ]),
             'categories' => $categories,
             'isEdit' => false,
+            'suggestedSku' => Product::generateUniqueSku('plato'),
         ]);
     }
 
@@ -107,7 +188,15 @@ class ProductController extends Controller
                 'nombre' => trim($request->nombre),
                 'descripcion' => $request->descripcion,
                 'tipo_producto' => $request->tipo_producto,
+                'tipo' => $request->tipo,
                 'unidad_base' => $request->unidad_base,
+                'unidad' => $request->unidad,
+                'controla_stock' => $request->boolean('controla_stock'),
+                'visible_en_mesas' => $request->boolean('visible_en_mesas'),
+                'visible_en_mostrador' => $request->boolean('visible_en_mostrador'),
+                'visible_en_kova' => $request->boolean('visible_en_kova'),
+                'usable_en_recetas' => $request->boolean('usable_en_recetas'),
+                'descuenta_en_receta' => $request->boolean('descuenta_en_receta'),
                 'category_id' => $request->category_id,
                 'stock' => $initialStock,
                 'stock_minimo' => $request->stock_minimo,
@@ -173,11 +262,21 @@ class ProductController extends Controller
             'nombre' => trim($request->nombre),
             'descripcion' => $request->descripcion,
             'tipo_producto' => $request->tipo_producto,
+            'tipo' => $request->tipo,
             'unidad_base' => $request->unidad_base,
+            'unidad' => $request->unidad,
+            'controla_stock' => $request->boolean('controla_stock'),
+            'visible_en_mesas' => $request->boolean('visible_en_mesas'),
+            'visible_en_mostrador' => $request->boolean('visible_en_mostrador'),
+            'visible_en_kova' => $request->boolean('visible_en_kova'),
+            'usable_en_recetas' => $request->boolean('usable_en_recetas'),
+            'descuenta_en_receta' => $request->boolean('descuenta_en_receta'),
             'category_id' => $request->category_id,
             'stock_minimo' => $request->stock_minimo,
             'precio_compra' => $request->precio_compra ?: 0.00,
             'precio_venta' => $request->precio_venta,
+            'clasificacion_revision' => false,
+            'clasificacion_nota' => null,
         ]);
 
         if ($product->usesRecipe()) {
@@ -207,46 +306,116 @@ class ProductController extends Controller
     }
 
     /**
-     * Elimina un producto del catálogo activo mediante SoftDelete sin afectar ventas, reportes ni movimientos históricos.
+     * Valida si un producto puede eliminarse sin romper mesas activas, recetas ni adiciones vigentes.
      */
-    public function destroy(Product $product): RedirectResponse
+    /**
+     * Lista los lugares exactos donde un producto aún está en uso activo (excluyendo platos eliminados).
+     *
+     * @return array<int, string>
+     */
+    public function describeProductBlockers(Product $product): array
     {
-        $hasActiveRestaurantOrder = RestaurantOrderItem::where('product_id', $product->id)
+        $blockers = [];
+
+        $activeOrderLabels = RestaurantOrderItem::where('product_id', $product->id)
             ->where('status', '!=', 'cancelled')
             ->whereHas('order', fn ($q) => $q->whereIn('status', ['open', 'in_kitchen', 'dispatched', 'delivered', 'billed']))
-            ->exists();
+            ->with('order.table:id,name')
+            ->get()
+            ->toBase()
+            ->map(function ($oi) {
+                $ord = $oi->order;
+                if (! $ord) {
+                    return null;
+                }
+                return $ord->table?->name
+                    ? "Mesa {$ord->table->name} ({$ord->order_number})"
+                    : $ord->order_number;
+            })
+            ->filter()
+            ->unique()
+            ->take(4)
+            ->values();
 
-        if ($hasActiveRestaurantOrder) {
-            return redirect()->route('products.index')
-                ->with('error', "No se puede eliminar '{$product->nombre}' mientras esté incluido en una mesa o domicilio activo sin cobrar.");
+        if ($activeOrderLabels->isNotEmpty()) {
+            $blockers[] = 'Mesas / órdenes activas: ' . $activeOrderLabels->implode(', ');
         }
 
-        if (in_array($product->tipo_producto, ['INSUMO', 'PREPARACION'], true)) {
+        if (in_array($product->tipo_producto, ['INSUMO', 'PREPARACION'], true) || (bool) $product->usable_en_recetas) {
             $usedInActiveRecipes = RecipeItem::where('ingrediente_id', $product->id)
-                ->whereHas('recipe.productoPlato')
-                ->with('recipe.productoPlato:id,nombre')
+                ->whereHas('recipe.product', fn ($q) => $q->whereNull('products.deleted_at'))
+                ->with(['recipe.product' => fn ($q) => $q->whereNull('deleted_at')->select('id', 'nombre')])
                 ->get()
-                ->map(fn ($ri) => $ri->recipe?->productoPlato?->nombre)
+                ->toBase()
+                ->map(fn ($ri) => $ri->recipe?->product?->nombre)
                 ->filter()
                 ->unique()
+                ->take(4)
                 ->values();
+
+            if ($usedInActiveRecipes->isNotEmpty()) {
+                $blockers[] = 'Receta de: ' . $usedInActiveRecipes->implode(', ');
+            }
 
             $usedInActiveOptions = ProductOptionIngredient::where('ingrediente_id', $product->id)
-                ->whereHas('option.group.product')
-                ->with('option.group.product:id,nombre')
+                ->whereHas('option.group.product', fn ($q) => $q->whereNull('products.deleted_at'))
+                ->with(['option.group.product' => fn ($q) => $q->whereNull('deleted_at')->select('id', 'nombre')])
                 ->get()
-                ->map(fn ($poi) => $poi->option?->group?->product?->nombre)
+                ->toBase()
+                ->map(function ($poi) {
+                    $dishName = $poi->option?->group?->product?->nombre;
+                    if (! $dishName) {
+                        return null;
+                    }
+                    $optName = trim((string) ($poi->option?->nombre ?? ''));
+                    return $optName !== '' ? "{$dishName} ({$optName})" : $dishName;
+                })
                 ->filter()
                 ->unique()
+                ->take(4)
                 ->values();
 
-            $usedNames = $usedInActiveRecipes->merge($usedInActiveOptions)->unique()->take(4);
-            if ($usedNames->isNotEmpty()) {
-                return redirect()->route('products.index')
-                    ->with('error', "El insumo '{$product->nombre}' aún se usa en las recetas activas de: " . $usedNames->implode(', ') . ". Quítalo de esas recetas o desactívalo primero.");
+            if ($usedInActiveOptions->isNotEmpty()) {
+                $blockers[] = 'Opciones de: ' . $usedInActiveOptions->implode(', ');
+            }
+
+            $usedInAdditions = AdditionItem::where('ingrediente_id', $product->id)
+                ->whereHas('addition', fn ($q) => $q->where('activo', true))
+                ->with('addition:id,nombre')
+                ->get()
+                ->toBase()
+                ->map(fn ($ai) => $ai->addition?->nombre)
+                ->filter()
+                ->unique()
+                ->take(4)
+                ->values();
+
+            if ($usedInAdditions->isNotEmpty()) {
+                $blockers[] = 'Adición activa: ' . $usedInAdditions->implode(', ');
             }
         }
 
+        return $blockers;
+    }
+
+    /**
+     * Valida si un producto puede eliminarse sin romper mesas activas, recetas ni adiciones vigentes.
+     */
+    public function validateProductDeletion(Product $product): ?string
+    {
+        $blockers = $this->describeProductBlockers($product);
+        if (empty($blockers)) {
+            return null;
+        }
+
+        return "No se puede eliminar '{$product->nombre}' porque se usa en: " . implode(' | ', $blockers) . ". Quítalo o desactiva esas referencias primero.";
+    }
+
+    /**
+     * Ejecuta SoftDelete seguro liberando SKU.
+     */
+    public function softDeleteProductSafely(Product $product): void
+    {
         DB::transaction(function () use ($product) {
             $delSuffix = '_DEL_' . $product->id;
             $baseSku = trim((string) ($product->sku ?? 'PROD'));
@@ -259,9 +428,60 @@ class ProductController extends Controller
             ]);
             $product->delete();
         });
+    }
+
+    /**
+     * Elimina un producto del catálogo activo mediante SoftDelete sin afectar ventas, reportes ni movimientos históricos.
+     */
+    public function destroy(Product $product): RedirectResponse
+    {
+        if ($blockingError = $this->validateProductDeletion($product)) {
+            return redirect()->route('products.index')->with('error', $blockingError);
+        }
+
+        $this->softDeleteProductSafely($product);
 
         return redirect()->route('products.index')
             ->with('success', "Producto '{$product->nombre}' eliminado del catálogo. Todas las ventas e historiales anteriores permanecen intactos.");
+    }
+
+    /**
+     * Eliminación múltiple segura desde selección de catálogo (H2).
+     */
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        if (empty($ids)) {
+            return redirect()->route('products.index')->with('error', 'No seleccionaste ningún producto para eliminar.');
+        }
+
+        $deleted = [];
+        $skipped = [];
+        // Procesar primero platos/preparaciones y por último insumos para permitir borrar ambos en un mismo lote
+        $products = Product::whereIn('id', $ids)
+            ->get()
+            ->sortBy(fn (Product $p) => $p->tipo_producto === 'INSUMO' ? 1 : 0);
+
+        foreach ($products as $product) {
+            $blockers = $this->describeProductBlockers($product);
+            if (! empty($blockers)) {
+                $skipped[] = "{$product->nombre} (" . implode('; ', $blockers) . ")";
+                continue;
+            }
+            $this->softDeleteProductSafely($product);
+            $deleted[] = $product->nombre;
+        }
+
+        $redirect = redirect()->route('products.index');
+        if (! empty($deleted)) {
+            $redirect->with('success', count($deleted) . ' producto(s) eliminado(s) correctamente.');
+        }
+        if (! empty($skipped)) {
+            $extraCount = count($skipped) > 6 ? ' (+ ' . (count($skipped) - 6) . ' más)' : '';
+            $redirect->with('error', 'No se pudieron eliminar porque aún están en uso → ' . implode(' • ', array_slice($skipped, 0, 6)) . $extraCount . '.');
+        }
+
+        return $redirect;
     }
 
     /**

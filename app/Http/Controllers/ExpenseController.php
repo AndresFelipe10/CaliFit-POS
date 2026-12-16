@@ -3,13 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ExpenseCategory;
+use App\Enums\PaymentMethod;
 use App\Http\Requests\MarkExpenseAsPaidRequest;
 use App\Http\Requests\StoreExpenseRequest;
 use App\Models\Expense;
+use App\Models\InventoryMovement;
+use App\Models\Product;
 use App\Models\Supplier;
+use App\Services\Inventory\InventoryService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -83,17 +88,34 @@ class ExpenseController extends Controller
 
         $suppliers = Supplier::orderBy('name')->get();
         $categories = ExpenseCategory::cases();
+        $inventoryProducts = Product::inventoryTracked()->orderBy('nombre')->get();
 
         return view('expenses.index', compact(
             'expenses',
             'suppliers',
             'categories',
+            'inventoryProducts',
             'totalMonthExpenses',
             'totalMonthPaid',
             'totalPending',
             'overdueCount',
             'overdueAmount'
         ));
+    }
+
+    /**
+     * Show the form for creating a new expense or purchase invoice.
+     */
+    public function create(): View
+    {
+        Gate::authorize('create', Expense::class);
+
+        $suppliers = Supplier::orderBy('name')->get();
+        $categories = ExpenseCategory::cases();
+        $paymentMethods = PaymentMethod::cases();
+        $inventoryProducts = Product::inventoryTracked()->orderBy('nombre')->get();
+
+        return view('expenses.create', compact('suppliers', 'categories', 'paymentMethods', 'inventoryProducts'));
     }
 
     /**
@@ -115,26 +137,56 @@ class ExpenseController extends Controller
         $paidAt = $request->status === 'paid' ? ($request->paid_at ?: now()->toDateString()) : null;
         $paymentMethod = $request->status === 'paid' ? $request->payment_method : null;
 
-        Expense::create([
-            'created_by' => auth()->id(),
-            'supplier_id' => $request->supplier_id,
-            'invoice_number' => $request->invoice_number,
-            'issue_date' => $request->issue_date,
-            'due_date' => $request->due_date,
-            'category' => $request->category,
-            'description' => $request->description,
-            'amount' => $request->amount,
-            'status' => $request->status,
-            'paid_at' => $paidAt,
-            'payment_method' => $paymentMethod,
-            'attachment_path' => $attachmentPath,
-        ]);
+        $invAddedMsg = '';
+
+        DB::transaction(function () use ($request, $paidAt, $paymentMethod, $attachmentPath, &$invAddedMsg) {
+            $expense = Expense::create([
+                'created_by' => auth()->id(),
+                'supplier_id' => $request->supplier_id,
+                'invoice_number' => $request->invoice_number,
+                'issue_date' => $request->issue_date,
+                'due_date' => $request->due_date,
+                'category' => $request->category,
+                'description' => $request->description,
+                'amount' => $request->amount,
+                'status' => $request->status,
+                'paid_at' => $paidAt,
+                'payment_method' => $paymentMethod,
+                'attachment_path' => $attachmentPath,
+            ]);
+
+            if ($request->filled('inventory_product_id') && $request->filled('purchase_quantity')) {
+                $invProd = Product::findOrFail($request->input('inventory_product_id'));
+                $invService = app(InventoryService::class);
+                $rawQty = (float) $request->input('purchase_quantity');
+                $unit = (string) $request->input('purchase_unit', $invProd->unidad ?? 'unidad');
+                $convertedQty = $invService->convertPurchaseUnit($rawQty, $unit, $invProd);
+
+                $invService->registerMovement(
+                    product: $invProd,
+                    quantity: $convertedQty,
+                    type: InventoryMovement::TYPE_ENTRADA_COMPRA,
+                    reason: "Compra factura" . ($request->invoice_number ? " #{$request->invoice_number}" : '') . " ({$rawQty} {$unit})",
+                    reference: $expense,
+                    user: auth()->user()
+                );
+
+                if ($convertedQty > 0) {
+                    $unitCost = round((float) $request->amount / $convertedQty, 2);
+                    if ($unitCost > 0) {
+                        $invProd->update(['precio_compra' => $unitCost]);
+                    }
+                }
+
+                $invAddedMsg = " + {$convertedQty} {$invProd->unidad_base} sumados a {$invProd->nombre}.";
+            }
+        });
 
         $statusLabel = $request->status === 'paid' ? 'Pagado' : 'Pendiente';
         $amountStr = number_format((float) $request->amount, 0, ',', '.');
 
         return redirect()->route('expenses.index')
-            ->with('success', "Gasto / Factura registrado exitosamente por \${$amountStr} (Estado: {$statusLabel}).");
+            ->with('success', "Gasto / Factura registrado exitosamente por \${$amountStr} (Estado: {$statusLabel}).{$invAddedMsg}");
     }
 
     /**
@@ -221,6 +273,30 @@ class ExpenseController extends Controller
 
         return redirect()->route('expenses.index')
             ->with('success', 'Gasto eliminado exitosamente.');
+    }
+
+    /**
+     * Eliminación múltiple de gastos seleccionados.
+     */
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        if (empty($ids)) {
+            return redirect()->route('expenses.index')->with('error', 'No seleccionaste ningún gasto para eliminar.');
+        }
+
+        $deleted = 0;
+        foreach (Expense::whereIn('id', $ids)->get() as $expense) {
+            Gate::authorize('delete', $expense);
+            if ($expense->attachment_path && Storage::disk('local')->exists($expense->attachment_path)) {
+                Storage::disk('local')->delete($expense->attachment_path);
+            }
+            $expense->delete();
+            $deleted++;
+        }
+
+        return redirect()->route('expenses.index')
+            ->with('success', "{$deleted} gasto(s) eliminado(s) exitosamente.");
     }
 
     /**

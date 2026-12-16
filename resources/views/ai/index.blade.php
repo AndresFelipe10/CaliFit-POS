@@ -156,12 +156,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     const sourceMap = {
-        'sales_by_channel': '📊 Fuente: Ventas por Canal en Tiempo Real',
-        'daily_cash_summary': '💵 Fuente: Cuadre y Arqueo de Caja',
-        'open_kitchen_orders': '🍳 Fuente: Comandas Activas de Cocina',
-        'low_stock_ingredients': '📦 Fuente: Inventario de Cocina en Tiempo Real',
-        'list_customers': '👥 Fuente: Directorio de Clientes Activos',
-        'count_customers': '👥 Fuente: Directorio de Clientes Registrados',
+        'sales_by_channel': 'Fuente: Ventas por Canal en Tiempo Real',
+        'daily_cash_summary': 'Fuente: Cuadre y Arqueo de Caja',
+        'open_kitchen_orders': 'Fuente: Comandas Activas de Cocina',
+        'low_stock_ingredients': 'Fuente: Inventario de Cocina en Tiempo Real',
+        'list_customers': 'Fuente: Directorio de Clientes Activos',
+        'count_customers': 'Fuente: Directorio de Clientes Registrados',
     };
 
     const keyTranslations = {

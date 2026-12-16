@@ -3,16 +3,18 @@
 @section('title', 'Directorio de Clientes')
 
 @section('content')
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-3">
     <div>
-        <h3 class="fw-bold mb-1" style="color: #111827;">
-            <i class="bi bi-people-fill me-2" style="color: #10B981;"></i>Directorio de Clientes
-        </h3>
-        <p class="text-muted small mb-0">Base de datos de atletas, clientes frecuentes y consumidores de SaborCaliFit.</p>
+        <h1 class="califit-page-title">
+            <i class="bi bi-people-fill text-success"></i> Directorio de Clientes
+        </h1>
+        <p class="califit-page-subtitle">Base de datos de atletas, clientes frecuentes y consumidores de SaborCaliFit.</p>
     </div>
-    <button type="button" class="btn text-white rounded-pill px-4 fw-semibold shadow-sm" style="background-color: #10B981;" data-bs-toggle="modal" data-bs-target="#createCustomerModal">
-        <i class="bi bi-person-plus-fill me-1"></i> Registrar Cliente
-    </button>
+    <div class="califit-header-actions">
+        <button type="button" class="btn btn-califit rounded-pill px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#createCustomerModal">
+            <i class="bi bi-person-plus-fill"></i> Registrar Cliente
+        </button>
+    </div>
 </div>
 
 <!-- Filtro de Búsqueda -->
@@ -46,13 +48,27 @@
     </form>
 </div>
 
+@if(auth()->user()?->isAdmin())
+    @include('components.bulk-select-bar', [
+        'action' => route('customers.bulk-destroy'),
+        'method' => 'POST',
+        'scopeId' => 'bulkCustomers',
+        'entityName' => 'cliente(s)',
+        'actionLabel' => 'Eliminar seleccionados',
+        'confirmTitle' => 'Eliminar / desactivar clientes seleccionados',
+    ])
+@endif
+
 <!-- Tabla de Clientes -->
 <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr class="small text-uppercase text-muted" style="letter-spacing: 0.5px;">
-                    <th class="ps-4">Cliente</th>
+                    <th class="ps-3" style="width: 38px;">
+                        <input type="checkbox" class="form-check-input bulk-master-checkbox" data-bulk-scope="bulkCustomers" title="Seleccionar visibles">
+                    </th>
+                    <th>Cliente</th>
                     <th>Documento / NIT</th>
                     <th>Contacto</th>
                     <th>Dirección</th>
@@ -64,7 +80,10 @@
             <tbody>
                 @forelse ($customers as $customer)
                     <tr>
-                        <td class="ps-4">
+                        <td class="ps-3">
+                            <input type="checkbox" class="form-check-input bulk-row-checkbox" data-bulk-scope="bulkCustomers" value="{{ $customer->id }}" data-bulk-label="{{ $customer->name }}{{ $customer->document ? ' (' . $customer->document . ')' : '' }}">
+                        </td>
+                        <td>
                             <div class="fw-bold text-dark">{{ $customer->name }}</div>
                             <small class="text-muted">Registrado: {{ $customer->created_at ? $customer->created_at->format('d/m/Y') : '—' }}</small>
                         </td>

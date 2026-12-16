@@ -5,14 +5,18 @@
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-3">
     <div>
-        <h3 class="fw-bold mb-1">Panel Inteligente de Inventario</h3>
-        <p class="text-muted small mb-0">Clasificación determinística de existencias y recomendaciones de reposición para <strong>SABORCALIFIT | BOCHALEMA</strong>.</p>
+        <h1 class="califit-page-title">
+            <i class="bi bi-shield-exclamation text-success"></i> Panel Inteligente de Inventario
+        </h1>
+        <p class="califit-page-subtitle">Clasificación determinística de existencias y recomendaciones de reposición para <strong>SABORCALIFIT | BOCHALEMA</strong>.</p>
     </div>
-    @can('create', App\Models\InventoryMovement::class)
-        <a href="{{ route('inventory.create') }}" class="btn btn-primary rounded-pill px-4 fw-semibold shadow-sm">
-            <i class="bi bi-box-arrow-in-down me-1"></i> Registrar Entrada de Stock
-        </a>
-    @endcan
+    <div class="califit-header-actions">
+        @can('create', App\Models\InventoryMovement::class)
+            <a href="{{ route('inventory.create') }}" class="btn btn-primary rounded-pill px-4 fw-semibold shadow-sm">
+                <i class="bi bi-box-arrow-in-down me-1"></i> Registrar Entrada de Stock
+            </a>
+        @endcan
+    </div>
 </div>
 
 {{-- Pestañas de Navegación del Módulo de Inventario --}}
@@ -35,67 +39,67 @@
 {{-- Tarjetas KPI de Estado de Inventario --}}
 <div class="row g-3 mb-4">
     <div class="col-sm-6 col-xl-3">
-        <div class="card card-custom p-3 bg-white h-100 border-0 shadow-sm">
-            <div class="d-flex align-items-center justify-content-between">
+        <div class="card card-custom bg-white border-0 shadow-sm califit-kpi-card">
+            <div class="d-flex align-items-center justify-content-between gap-2">
                 <div>
-                    <span class="text-muted small fw-semibold text-uppercase">Agotados</span>
-                    <h3 class="fw-bold mb-0 mt-1 {{ $out_of_stock_count > 0 ? 'text-danger' : 'text-dark' }}">
+                    <span class="califit-kpi-label d-block">Agotados</span>
+                    <div class="califit-kpi-value {{ $out_of_stock_count > 0 ? 'text-danger' : 'text-dark' }}">
                         {{ $out_of_stock_count }}
-                    </h3>
-                    <small class="text-muted">Stock = 0 unidades</small>
+                    </div>
+                    <small class="text-muted" style="font-size: 0.74rem;">Stock = 0 unidades</small>
                 </div>
-                <div class="{{ $out_of_stock_count > 0 ? 'bg-danger-subtle text-danger' : 'bg-light text-muted' }} p-3 rounded-circle d-flex align-items-center justify-content-center" style="width: 50px; height: 50px;">
-                    <i class="bi bi-x-circle-fill fs-4"></i>
+                <div class="califit-kpi-icon {{ $out_of_stock_count > 0 ? 'bg-danger-subtle text-danger' : 'bg-light text-muted' }}">
+                    <i class="bi bi-x-circle-fill"></i>
                 </div>
             </div>
         </div>
     </div>
 
     <div class="col-sm-6 col-xl-3">
-        <div class="card card-custom p-3 bg-white h-100 border-0 shadow-sm">
-            <div class="d-flex align-items-center justify-content-between">
+        <div class="card card-custom bg-white border-0 shadow-sm califit-kpi-card">
+            <div class="d-flex align-items-center justify-content-between gap-2">
                 <div>
-                    <span class="text-muted small fw-semibold text-uppercase">Bajo Stock</span>
-                    <h3 class="fw-bold mb-0 mt-1 {{ $low_stock_count > 0 ? 'text-warning' : 'text-dark' }}">
+                    <span class="califit-kpi-label d-block">Bajo Stock</span>
+                    <div class="califit-kpi-value {{ $low_stock_count > 0 ? 'text-warning' : 'text-dark' }}">
                         {{ $low_stock_count }}
-                    </h3>
-                    <small class="text-muted">Stock ≤ Stock Mínimo</small>
+                    </div>
+                    <small class="text-muted" style="font-size: 0.74rem;">Stock ≤ Stock Mínimo</small>
                 </div>
-                <div class="{{ $low_stock_count > 0 ? 'bg-warning-subtle text-warning' : 'bg-light text-muted' }} p-3 rounded-circle d-flex align-items-center justify-content-center" style="width: 50px; height: 50px;">
-                    <i class="bi bi-exclamation-triangle-fill fs-4"></i>
+                <div class="califit-kpi-icon {{ $low_stock_count > 0 ? 'bg-warning-subtle text-warning' : 'bg-light text-muted' }}">
+                    <i class="bi bi-exclamation-triangle-fill"></i>
                 </div>
             </div>
         </div>
     </div>
 
     <div class="col-sm-6 col-xl-3">
-        <div class="card card-custom p-3 bg-white h-100 border-0 shadow-sm">
-            <div class="d-flex align-items-center justify-content-between">
+        <div class="card card-custom bg-white border-0 shadow-sm califit-kpi-card">
+            <div class="d-flex align-items-center justify-content-between gap-2">
                 <div>
-                    <span class="text-muted small fw-semibold text-uppercase">Nivel Óptimo</span>
-                    <h3 class="fw-bold mb-0 mt-1 text-success">
+                    <span class="califit-kpi-label d-block">Nivel Óptimo</span>
+                    <div class="califit-kpi-value text-success">
                         {{ $normal_count }}
-                    </h3>
-                    <small class="text-muted">Stock > Stock Mínimo</small>
+                    </div>
+                    <small class="text-muted" style="font-size: 0.74rem;">Stock > Stock Mínimo</small>
                 </div>
-                <div class="bg-success-subtle text-success p-3 rounded-circle d-flex align-items-center justify-content-center" style="width: 50px; height: 50px;">
-                    <i class="bi bi-check-circle-fill fs-4"></i>
+                <div class="califit-kpi-icon bg-success-subtle text-success">
+                    <i class="bi bi-check-circle-fill"></i>
                 </div>
             </div>
         </div>
     </div>
 
     <div class="col-sm-6 col-xl-3">
-        <div class="card card-custom p-3 bg-white h-100 border-0 shadow-sm">
-            <div class="d-flex align-items-center justify-content-between">
+        <div class="card card-custom bg-white border-0 shadow-sm califit-kpi-card">
+            <div class="d-flex align-items-center justify-content-between gap-2">
                 <div>
-                    <span class="text-muted small fw-semibold text-uppercase">Inversión Reposición</span>
-                    <h3 class="fw-bold mb-0 mt-1 text-primary">
+                    <span class="califit-kpi-label d-block">Inversión Reposición</span>
+                    <div class="califit-kpi-value text-primary">
                         ${{ number_format($total_replenishment_cost, 0, ',', '.') }}
-                    </h3>
-                    <small class="text-muted">Costo estimado total</small>
+                    </div>
+                    <small class="text-muted" style="font-size: 0.74rem;">Costo estimado total</small>
                 </div>
-                <div class="bg-primary-subtle text-primary p-3 rounded-circle d-flex align-items-center justify-content-center" style="width: 50px; height: 50px;">
+                <div class="califit-kpi-icon bg-primary-subtle text-primary">
                     <i class="bi bi-cash-coin fs-4"></i>
                 </div>
             </div>
@@ -178,9 +182,9 @@
                         </td>
                         <td class="text-center">
                             <span class="fw-bold {{ $prod->stock <= 0 ? 'text-danger' : ($prod->stock <= $prod->min_stock ? 'text-warning' : 'text-dark') }}">
-                                {{ $prod->stock }}
+                                {{ $prod->formatted_stock }}
                             </span>
-                            <span class="text-muted small">/ {{ $prod->min_stock }}</span>
+                            <span class="text-muted small">/ {{ \App\Models\Product::formatQuantity($prod->min_stock) }}</span>
                         </td>
                         <td class="text-center">
                             @if ($prod->inventory_status === 'out_of_stock')

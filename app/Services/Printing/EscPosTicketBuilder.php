@@ -209,9 +209,9 @@ class EscPosTicketBuilder
 
             $printer->text($this->sanitizeText($locationLabel) . "\n");
 
-            $batch = $batchNumber ?? $order->current_batch ?? 1;
+            $batch = $batchNumber ?? 'TODAS';
             $printer->setTextSize(1, 2);
-            $printer->text("TANDA #{$batch}\n");
+            $printer->text($batchNumber !== null ? "TANDA #{$batch}\n" : "TANDAS: TODAS ACTIVAS\n");
             $printer->setTextSize(1, 1);
             $printer->setEmphasis(false);
             $printer->setJustification(Printer::JUSTIFY_LEFT);
@@ -234,11 +234,11 @@ class EscPosTicketBuilder
             } elseif (!empty($cliente)) {
                 $printer->text("CLIENTE: " . $this->sanitizeText($cliente) . "\n");
             }
-            $printer->text($this->divider());
+            $printer->text($this->doubleDivider());
 
-            // 4. Platos y Adiciones de la Tanda
+            // 4. Platos, Acompañamientos (Con qué va), Adiciones y Notas (80mm = 48 cols)
             $printer->setEmphasis(true);
-            $printer->text("CANT   DESCRIPCION PREPARACION\n");
+            $printer->text("CANT   DESCRIPCION / CON QUE VA / NOTAS\n");
             $printer->setEmphasis(false);
             $printer->text($this->divider('-'));
 
@@ -248,51 +248,87 @@ class EscPosTicketBuilder
             }
             // Filtrar platos no cancelados
             $items = $itemsQuery->where('status', '!=', 'cancelled')
-                ->with(['product', 'additions.addition'])
+                ->with(['product', 'additions.addition', 'options'])
+                ->orderBy('batch_number')
+                ->orderBy('id')
                 ->get();
 
-            foreach ($items as $item) {
+            foreach ($items as $idx => $item) {
                 $qty = (float) $item->quantity;
                 $dishName = $item->product->nombre ?? 'Plato';
+                $batchTag = ($batchNumber === null && !empty($item->batch_number)) ? " [T#{$item->batch_number}]" : '';
 
                 // Plato en doble alto y negrita
+                $printer->setFont(Printer::FONT_A);
                 $printer->setEmphasis(true);
                 $printer->setTextSize(1, 2);
-                $printer->text(sprintf("[ %g ]  %s\n", $qty, $this->sanitizeText($dishName)));
+                $dishLine = wordwrap(sprintf("[%gx] %s%s", $qty, $this->sanitizeText($dishName), $batchTag), self::LINE_WIDTH, "\n      ", true);
+                $printer->text($dishLine . "\n");
                 $printer->setTextSize(1, 1);
                 $printer->setEmphasis(false);
+
+                // Opciones y acompañantes elegidos del plato ("Con qué va")
+                if ($item->options && $item->options->count() > 0) {
+                    $printer->setFont(Printer::FONT_A);
+                    $printer->setEmphasis(true);
+                    $printer->text("  CON QUE VA:\n");
+                    foreach ($item->options as $opt) {
+                        $grpLabel = trim((string) ($opt->group_name ?: 'Opción'));
+                        $optLabel = trim((string) ($opt->option_name ?: ''));
+                        if ($optLabel !== '') {
+                            $optText = wordwrap("  > " . $this->sanitizeText("{$grpLabel}: {$optLabel}"), self::LINE_WIDTH, "\n    ", true);
+                            $printer->text($optText . "\n");
+                        }
+                    }
+                    $printer->setEmphasis(false);
+                }
 
                 // Adiciones en FONT_A, negrita activa y doble altura
                 if ($item->additions && $item->additions->count() > 0) {
                     $printer->setFont(Printer::FONT_A);
                     $printer->setEmphasis(true);
+                    $printer->text("  ADICIONES:\n");
                     $printer->setTextSize(1, 2);
                     foreach ($item->additions as $add) {
                         $addQty = (float) $add->quantity;
                         $addName = $add->addition->nombre ?? $add->nombre ?? 'Adicion';
-                        $printer->text("  • + " . $this->sanitizeText($addName) . " (x{$addQty})\n");
+                        $printer->text("  + " . $this->sanitizeText($addName) . " (x{$addQty})\n");
                     }
                     $printer->setTextSize(1, 1);
                     $printer->setEmphasis(false);
                 }
 
-                // Notas
-                if (!empty($item->notes)) {
-                    $printer->text("       > NOTA: " . $this->sanitizeText($item->notes) . "\n");
+                // Notas limpias del plato MUY VISIBLES en doble alto
+                $noteClean = $item->clean_note;
+                if ($noteClean !== '') {
+                    $printer->setFont(Printer::FONT_A);
+                    $printer->setEmphasis(true);
+                    $printer->text("  ----------------------------------------------\n");
+                    $printer->setTextSize(1, 2);
+                    $noteWrapped = wordwrap("  >> NOTA: " . $this->sanitizeText($noteClean), self::LINE_WIDTH, "\n     ", true);
+                    $printer->text($noteWrapped . "\n");
+                    $printer->setTextSize(1, 1);
+                    $printer->text("  ----------------------------------------------\n");
+                    $printer->setEmphasis(false);
                 }
-                $printer->feed(1);
+
+                if ($idx < $items->count() - 1) {
+                    $printer->text($this->divider('.'));
+                } else {
+                    $printer->feed(1);
+                }
             }
 
-            // 4.1 Observaciones Generales / Instrucciones de la Orden
+            // 4.1 Observaciones Generales / Instrucciones de la Orden (Recuadro muy visible)
             $orderInstructions = trim((string) ($order->clean_notes ?: ($order->notes ?? '')));
             if (!empty($orderInstructions)) {
-                $printer->text($this->divider());
+                $printer->text($this->doubleDivider());
                 $printer->setFont(Printer::FONT_A);
                 $printer->setEmphasis(true);
-                $printer->text("OBSERVACIONES GENERALES:\n");
+                $printer->text(">>> OBSERVACIONES GENERALES / NOTAS <<<\n");
                 $printer->setTextSize(1, 2);
                 $sanitizedInstructions = $this->sanitizeText($orderInstructions);
-                $wrappedNotes = wordwrap($sanitizedInstructions, 48, "\n", true);
+                $wrappedNotes = wordwrap($sanitizedInstructions, self::LINE_WIDTH, "\n", true);
                 $printer->text($wrappedNotes . "\n");
                 $printer->setTextSize(1, 1);
                 $printer->setEmphasis(false);

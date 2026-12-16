@@ -27,10 +27,10 @@ class StoreAdditionRequest extends FormRequest
     {
         return [
             'nombre' => ['required', 'string', 'max:100'],
-            'precio' => ['required', 'numeric', 'min:0'],
-            'ingredients' => ['required', 'array', 'min:1'],
-            'ingredients.*.ingrediente_id' => ['required', 'distinct', 'exists:products,id'],
-            'ingredients.*.cantidad' => ['required', 'numeric', 'min:0.001'],
+            'precio' => ['required', 'numeric', 'min:0', 'max:9999999999.99'],
+            'ingredients' => ['nullable', 'array'],
+            'ingredients.*.ingrediente_id' => ['required_with:ingredients', 'distinct', 'exists:products,id'],
+            'ingredients.*.cantidad' => ['required_with:ingredients', 'numeric', 'min:0.001', 'max:999999999.999'],
             'dish_ids' => ['nullable', 'array'],
             'dish_ids.*' => ['exists:products,id'],
         ];
@@ -69,7 +69,10 @@ class StoreAdditionRequest extends FormRequest
                     $ingIds = array_filter(array_column($ingredients, 'ingrediente_id'));
                     if (! empty($ingIds)) {
                         $invalidProducts = Product::whereIn('id', $ingIds)
-                            ->where('tipo_producto', '!=', 'INSUMO')
+                            ->where(function ($q) {
+                                $q->where('usable_en_recetas', false)
+                                    ->where('tipo_producto', '!=', 'INSUMO');
+                            })
                             ->get(['id', 'nombre'])
                             ->keyBy('id');
 

@@ -4,28 +4,29 @@
 
 @section('content')
 <div class="container-fluid px-2 px-md-3 py-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
         <div>
-            <h1 class="h4 fw-bold mb-1 text-dark">
-                <i class="bi bi-grid-3x3-gap-fill text-success me-2"></i>Salón y Mesas
+            <h1 class="califit-page-title">
+                <i class="bi bi-grid-3x3-gap-fill text-success"></i> Salón y Mesas
             </h1>
-            <p class="text-muted small mb-0">Gestión en tiempo real de mesas y comandas del salón.</p>
+            <p class="califit-page-subtitle">Gestión en tiempo real de mesas y comandas del salón.</p>
         </div>
-        <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="califit-header-actions">
             @if(auth()->user()?->isAdmin())
-                <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#modalNuevaMesa">
-                    <i class="bi bi-plus-circle-fill me-1"></i> Nueva Mesa
+                <button type="button" class="btn btn-califit btn-sm rounded-pill px-3 shadow-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#modalNuevaMesa">
+                    <i class="bi bi-plus-circle-fill"></i> Nueva Mesa
                 </button>
             @endif
             <a href="{{ route('pos.index') }}" class="btn btn-outline-success btn-sm rounded-pill px-3 text-nowrap">
-                <i class="bi bi-calculator me-1"></i> Ir al POS
+                <i class="bi bi-calculator"></i> Ir al POS
             </a>
             <a href="{{ route('restaurant.dispatch.index') }}" class="btn btn-outline-primary btn-sm rounded-pill px-3 text-nowrap">
-                <i class="bi bi-bicycle me-1"></i> Despacho / Domicilios
+                <i class="bi bi-bicycle"></i> Despacho / Domicilios
             </a>
         </div>
     </div>
 
+    <div id="tablesLiveRegion">
     {{-- Resumen de Estados --}}
     @php
         $totalTables = $tables->count();
@@ -33,29 +34,29 @@
         $occupiedCount = $tables->where('status', 'occupied')->count();
         $billedCount = $tables->where('status', 'billed')->count();
     @endphp
-    <div class="row g-2 mb-3">
+    <div class="row g-2 g-md-3 mb-3">
         <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm p-2 rounded-3 text-center">
-                <small class="text-muted fw-semibold">Total Mesas</small>
-                <h5 class="fw-bold mb-0 text-dark">{{ $totalTables }}</h5>
+            <div class="card border-0 shadow-sm califit-kpi-card text-center">
+                <span class="califit-kpi-label d-block">Total Mesas</span>
+                <div class="califit-kpi-value text-dark">{{ $totalTables }}</div>
             </div>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm p-2 rounded-3 text-center border-start border-4 border-success">
-                <small class="text-muted fw-semibold">Libres</small>
-                <h5 class="fw-bold mb-0 text-success">{{ $availableCount }}</h5>
+            <div class="card border-0 shadow-sm califit-kpi-card text-center border-start border-4 border-success">
+                <span class="califit-kpi-label d-block">Libres</span>
+                <div class="califit-kpi-value text-success">{{ $availableCount }}</div>
             </div>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm p-2 rounded-3 text-center border-start border-4 border-danger">
-                <small class="text-muted fw-semibold">Ocupadas</small>
-                <h5 class="fw-bold mb-0 text-danger">{{ $occupiedCount }}</h5>
+            <div class="card border-0 shadow-sm califit-kpi-card text-center border-start border-4 border-danger">
+                <span class="califit-kpi-label d-block">Ocupadas</span>
+                <div class="califit-kpi-value text-danger">{{ $occupiedCount }}</div>
             </div>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm p-2 rounded-3 text-center border-start border-4 border-warning">
-                <small class="text-muted fw-semibold">En Cobro</small>
-                <h5 class="fw-bold mb-0 text-warning">{{ $billedCount }}</h5>
+            <div class="card border-0 shadow-sm califit-kpi-card text-center border-start border-4 border-warning">
+                <span class="califit-kpi-label d-block">En Cobro</span>
+                <div class="califit-kpi-value text-warning">{{ $billedCount }}</div>
             </div>
         </div>
     </div>
@@ -176,14 +177,19 @@
                  data-status="{{ $table->status }}"
                  data-kova="{{ $isKovaOrder ? '1' : '0' }}"
                  data-search="{{ $searchHaystack }}">
-                <div class="card h-100 shadow-sm rounded-3 border-2 d-flex flex-column" 
+                <div class="card h-100 shadow-sm rounded-3 border-2 d-flex flex-column overflow-hidden" 
                      style="border-color: {{ $borderColor }} !important; min-height: 215px;">
                     {{-- Encabezado de la tarjeta --}}
                     <div class="card-header bg-white border-0 p-2 d-flex justify-content-between align-items-center gap-1">
-                        <span class="badge {{ $badgeBg }} rounded-pill px-2 py-1 fw-bold" style="font-size: 0.66rem;">
-                            {{ $statusText }}
-                        </span>
-                        <div class="d-flex align-items-center gap-1">
+                        <div class="d-flex align-items-center gap-1 min-w-0">
+                            <span class="badge {{ $badgeBg }} rounded-pill px-2 py-1 fw-bold" style="font-size: 0.66rem;">
+                                {{ $statusText }}
+                            </span>
+                            @if(! $table->is_active)
+                                <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-1.5" style="font-size: 0.62rem;">Inactiva</span>
+                            @endif
+                        </div>
+                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
                             @if($isKovaOrder)
                                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-1.5" style="font-size: 0.64rem;" title="Pedido enviado desde KOVA">
                                     KOVA
@@ -192,6 +198,27 @@
                             <span class="badge bg-light text-muted border" style="font-size: 0.66rem;" title="Capacidad">
                                 <i class="bi bi-people-fill me-1"></i>{{ $activeOrder->guest_count ?? $table->capacity }}
                             </span>
+                            @if(auth()->user()?->isAdmin())
+                                <button type="button"
+                                        class="btn btn-light btn-sm border p-0 d-inline-flex align-items-center justify-content-center"
+                                        style="width: 24px; height: 24px;"
+                                        title="Editar mesa"
+                                        onclick="openEditTableModal({{ $table->id }}, '{{ addslashes($table->name) }}', {{ (int) $table->capacity }}, {{ $table->is_active ? 'true' : 'false' }})">
+                                    <i class="bi bi-pencil text-secondary" style="font-size: 0.68rem;"></i>
+                                </button>
+                                @if($isAvailable)
+                                    <form method="POST" action="{{ route('restaurant.tables.destroy', $table) }}" class="m-0 d-inline" data-confirm="¿Eliminar '{{ $table->name }}' del salón? Las ventas e historial anteriores no se verán afectados.">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit"
+                                                class="btn btn-light btn-sm border p-0 d-inline-flex align-items-center justify-content-center"
+                                                style="width: 24px; height: 24px;"
+                                                title="Eliminar mesa">
+                                            <i class="bi bi-trash3 text-danger" style="font-size: 0.68rem;"></i>
+                                        </button>
+                                    </form>
+                                @endif
+                            @endif
                         </div>
                     </div>
 
@@ -237,22 +264,41 @@
                                 <i class="bi bi-plus-circle me-1"></i> Abrir Mesa
                             </button>
                         @elseif($activeOrder)
-                            <div class="vstack gap-1">
+                            <div class="vstack gap-1.5">
                                 <a href="{{ route('restaurant.orders.show', $activeOrder) }}" 
                                    class="btn btn-sm btn-califit w-100 fw-bold d-flex align-items-center justify-content-center py-2" 
-                                   style="min-height: 44px; font-size: 0.82rem;">
+                                   style="min-height: 40px; font-size: 0.82rem;">
                                     <i class="bi bi-receipt me-1"></i> Ver / Tandas
                                 </a>
-                                <div class="d-flex gap-1">
-                                    <form action="{{ route('restaurant.orders.pre-bill', $activeOrder) }}" method="POST" target="_blank" class="w-50" onsubmit="setTimeout(() => window.location.reload(), 600)">
-                                        @csrf
-                                        <button type="submit" class="btn btn-sm btn-outline-warning w-100 py-1 text-nowrap" style="font-size: 0.72rem;" title="Generar Pre-cuenta en nueva pestaña">
-                                            Pre-cuenta
-                                        </button>
-                                    </form>
-                                    <a href="{{ route('restaurant.orders.show', $activeOrder) }}#cobro" class="btn btn-sm btn-outline-success w-50 py-1 text-nowrap" style="font-size: 0.72rem;" title="Cobrar comanda">
-                                        Cobrar
-                                    </a>
+                                <div class="row g-1">
+                                    <div class="col-6">
+                                        <a href="{{ route('prints.orders.kitchen', ['order' => $activeOrder, 'batch' => 'all', 'preview' => 1]) }}"
+                                           target="_blank"
+                                           class="btn btn-sm btn-outline-dark w-100 py-1 px-1 text-truncate d-block"
+                                           style="font-size: 0.71rem;"
+                                           title="Ver Comanda 80mm">
+                                            Comanda
+                                        </a>
+                                    </div>
+                                    <div class="col-6">
+                                        <form action="{{ route('restaurant.orders.pre-bill', $activeOrder) }}" method="POST" target="_blank" class="m-0" onsubmit="setTimeout(() => window.location.reload(), 600)">
+                                            @csrf
+                                            <button type="submit"
+                                                    class="btn btn-sm btn-outline-warning w-100 py-1 px-1 text-truncate"
+                                                    style="font-size: 0.71rem;"
+                                                    title="Generar Pre-cuenta en nueva pestaña">
+                                                Pre-cuenta
+                                            </button>
+                                        </form>
+                                    </div>
+                                    <div class="col-12">
+                                        <a href="{{ route('restaurant.orders.show', $activeOrder) }}#cobro"
+                                           class="btn btn-sm btn-outline-success w-100 py-1 px-2 fw-semibold d-flex align-items-center justify-content-center gap-1"
+                                           style="font-size: 0.74rem;"
+                                           title="Ir a cobrar comanda">
+                                            <i class="bi bi-wallet2"></i> Cobrar
+                                        </a>
+                                    </div>
                                 </div>
                             </div>
                         @endif
@@ -266,136 +312,168 @@
             </div>
         @endforelse
     </div>
+    </div>
 </div>
 
 {{-- MODAL PARA ABRIR MESA --}}
 <div class="modal fade" id="openTableModal" tabindex="-1" aria-labelledby="openTableModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <form id="openTableForm" method="POST" action="">
+    <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered modal-dialog-scrollable">
+        <form id="openTableForm" method="POST" action="" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             @csrf
             <input type="hidden" name="items" id="openTableItemsJson" value="[]">
 
-            <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-                <div class="modal-header bg-dark text-white py-2.5 px-3">
-                    <h6 class="modal-title fw-bold d-flex align-items-center" id="openTableModalLabel">
-                        <i class="bi bi-door-open-fill text-success me-2 fs-5"></i>
-                        <span>Apertura de Mesa: <span id="modalTableName" class="text-success fw-bold">Mesa</span></span>
-                    </h6>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-                </div>
+            <div class="modal-header bg-dark text-white py-2.5 px-4">
+                <h6 class="modal-title fw-bold d-flex align-items-center mb-0" id="openTableModalLabel">
+                    <i class="bi bi-door-open-fill text-success me-2 fs-5"></i>
+                    <span>Apertura de Mesa: <span id="modalTableName" class="text-success fw-bold">Mesa</span></span>
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
 
-                <div class="modal-body p-3 p-md-4">
-                    {{-- Parámetros Principales de la Mesa --}}
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-5">
-                            <label for="openTableWaiterName" class="form-label small fw-semibold text-dark">
-                                <i class="bi bi-person-badge text-success me-1"></i>Mesero Responsable: <span class="text-danger">*</span>
-                            </label>
-                            <input type="text" name="waiter_name" id="openTableWaiterName" 
-                                   class="form-control form-control-sm fw-semibold" 
-                                   value="{{ explode(' ', trim(auth()->user()->name ?? ''))[0] ?? 'Mesero' }}" 
-                                   placeholder="Nombre del mesero" required>
-                        </div>
-                        <div class="col-md-3">
-                            <label for="guest_count" class="form-label small fw-semibold text-dark">
-                                <i class="bi bi-people text-primary me-1"></i>N° Comensales: <span class="text-danger">*</span>
-                            </label>
-                            <input type="number" name="guest_count" id="guest_count" class="form-control form-control-sm text-center fw-bold" value="2" min="1" max="99" required>
-                        </div>
-                        <div class="col-md-4">
-                            <label for="order_notes" class="form-label small fw-semibold text-dark">
-                                <i class="bi bi-chat-left-text text-secondary me-1"></i>Notas (opcional):
-                            </label>
-                            <input type="text" name="notes" id="order_notes" class="form-control form-control-sm" placeholder="Ej: Terraza, frecuente...">
-                        </div>
-                    </div>
+            <div class="modal-body p-3 p-lg-4 bg-light bg-opacity-50">
+                <div class="row g-3 align-items-start">
+                    {{-- COLUMNA IZQUIERDA: SELECCIÓN Y CONFIGURACIÓN DEL PLATO --}}
+                    <div class="col-lg-7">
+                        <div class="bg-white border rounded-4 p-3 shadow-xs">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-bold text-dark">
+                                    <i class="bi bi-1-circle-fill text-success me-1"></i>Elige un Plato o Producto (Opcional)
+                                </span>
+                                <span class="badge bg-light text-secondary border" style="font-size: 0.72rem;">Paso 1</span>
+                            </div>
 
-                    <hr class="my-3 border-secondary opacity-25">
+                            @include('restaurant.partials.product-picker', [
+                                'prefix' => 'openTable',
+                                'products' => $products ?? collect(),
+                                'categories' => $categories ?? collect(),
+                                'onChangeFn' => 'onOpenTableProductChange',
+                                'placeholder' => 'Buscar plato, batido, suplemento o categoría...',
+                            ])
 
-                    {{-- Registro Opcional de Primera Tanda de Platos --}}
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <label class="form-label small fw-bold text-dark mb-0">
-                            <i class="bi bi-cart-plus text-success me-1"></i>Registrar Platos / Suplementos (Opcional - Tanda Inicial):
-                        </label>
-                        <span class="badge bg-light text-secondary border small">Primera Comanda</span>
-                    </div>
+                            {{-- Tarjeta contextual de configuración cuando hay un producto elegido --}}
+                            <div id="openTableSelectedConfigCard" class="mt-3 p-3 rounded-4 border border-success border-opacity-50 bg-success bg-opacity-10 d-none">
+                                <div class="d-flex justify-content-between align-items-center gap-2 pb-2 mb-2 border-bottom border-success border-opacity-25">
+                                    <div class="min-w-0">
+                                        <span class="badge bg-success text-white mb-1" style="font-size: 0.68rem;">Configurando para Comanda</span>
+                                        <h6 class="fw-bold text-dark mb-0 text-truncate" id="openTableConfigDishTitle">Producto</h6>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2 shrink-0">
+                                        <span class="fw-black text-success font-monospace" id="openTableConfigDishBasePrice">$0</span>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-2.5 py-0" style="font-size: 0.74rem;" onclick="clearOpenTableProductSearch()">
+                                            <i class="bi bi-x-lg me-1"></i>Cambiar
+                                        </button>
+                                    </div>
+                                </div>
 
-                    <div class="mb-2">
-                        @include('restaurant.partials.product-picker', [
-                            'prefix' => 'openTable',
-                            'products' => $products ?? collect(),
-                            'categories' => $categories ?? collect(),
-                            'onChangeFn' => 'onOpenTableProductChange',
-                            'placeholder' => 'Buscar plato, batido, suplemento o categoría...',
-                        ])
-                    </div>
-
-                    <div class="row g-2 mb-2 align-items-end">
-                        <div class="col-md-3">
-                            <label class="form-label small fw-semibold text-muted mb-1">Cantidad:</label>
-                            <input type="number" id="openTableProductQty" class="form-control form-control-sm text-center fw-bold no-spinners" value="1" min="1" step="1">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold text-muted mb-1">Notas / Prep.:</label>
-                            <input type="text" id="openTableProductNotes" class="form-control form-control-sm" placeholder="Ej: Término 3/4, sin sal">
-                        </div>
-                        <div class="col-md-3">
-                            <button type="button" class="btn btn-success btn-sm w-100 py-1.5 fw-semibold" onclick="addOpenTableStagedItem()">
-                                <i class="bi bi-plus-lg me-1"></i> Añadir a Comanda
-                            </button>
-                        </div>
-                    </div>
-
-                    {{-- Opciones seleccionables del plato (Proteína, Grano, Bebida) --}}
-                    <div id="openTableOptionsSection" class="border rounded-3 p-2 mb-3 bg-white d-none"></div>
-
-                    {{-- Adiciones del plato seleccionado --}}
-                    @if(isset($adiciones) && $adiciones->count() > 0)
-                        <div id="openTableAdditionsSection" class="border rounded-3 p-2 mb-3 bg-light d-none">
-                            <label class="form-label small fw-semibold text-success mb-2">Adiciones para este plato:</label>
-                            <div class="row row-cols-2 g-2" style="max-height: 140px; overflow-y: auto;">
-                                @foreach($adiciones as $add)
-                                    <div class="col">
-                                        <div class="d-flex justify-content-between align-items-center bg-white p-1.5 rounded border">
-                                            <div>
-                                                <div class="small fw-semibold text-dark">{{ $add->nombre }}</div>
-                                                <small class="text-success fw-bold">+${{ number_format($add->precio, 0, ',', '.') }}</small>
-                                            </div>
-                                            <div class="d-flex align-items-center gap-1">
-                                                <button type="button" class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center" style="width: 22px; height: 22px;" onclick="adjustOpenTableAddQty({{ $add->id }}, -1)">-</button>
-                                                <span class="small fw-bold px-1 open-table-add-qty" id="openTableAddQty_{{ $add->id }}" data-id="{{ $add->id }}" data-name="{{ $add->nombre }}" data-price="{{ $add->precio }}">0</span>
-                                                <button type="button" class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center" style="width: 22px; height: 22px;" onclick="adjustOpenTableAddQty({{ $add->id }}, 1)">+</button>
-                                            </div>
+                                <div class="row g-2 mb-2 align-items-end">
+                                    <div class="col-5 col-sm-4">
+                                        <label class="form-label small fw-semibold text-dark mb-1">Cantidad:</label>
+                                        <div class="input-group input-group-sm">
+                                            <button type="button" class="btn btn-outline-secondary fw-bold" onclick="window.CALIFIT_STAGE_UX.adjustQty('openTable', -1)">-</button>
+                                            <input type="number" id="openTableProductQty" class="form-control text-center fw-bold no-spinners bg-white" value="1" min="1" step="1" oninput="window.CALIFIT_STAGE_UX.syncSelectedCard('openTable')">
+                                            <button type="button" class="btn btn-outline-secondary fw-bold" onclick="window.CALIFIT_STAGE_UX.adjustQty('openTable', 1)">+</button>
                                         </div>
                                     </div>
-                                @endforeach
+                                    <div class="col-7 col-sm-8">
+                                        <label class="form-label small fw-semibold text-dark mb-1">Notas / Prep.:</label>
+                                        <input type="text" id="openTableProductNotes" class="form-control form-control-sm bg-white" placeholder="Ej: Término 3/4, sin sal">
+                                    </div>
+                                </div>
+
+                                {{-- Opciones seleccionables del plato (Proteína, Grano, Bebida) --}}
+                                <div id="openTableOptionsSection" class="border rounded-3 p-2 mb-2 bg-white d-none"></div>
+
+                                {{-- Adiciones del plato seleccionado --}}
+                                @if(isset($adiciones) && $adiciones->count() > 0)
+                                    <div id="openTableAdditionsSection" class="border rounded-3 p-2 mb-2 bg-white d-none">
+                                        <label class="form-label small fw-semibold text-success mb-2">Adiciones para este plato:</label>
+                                        <div class="row row-cols-1 row-cols-sm-2 g-2" style="max-height: 150px; overflow-y: auto;">
+                                            @foreach($adiciones as $add)
+                                                <div class="col">
+                                                    <div class="d-flex justify-content-between align-items-center bg-light p-1.5 rounded border">
+                                                        <div class="min-w-0 pe-1">
+                                                            <div class="small fw-semibold text-dark text-truncate">{{ $add->nombre }}</div>
+                                                            <small class="text-success fw-bold">+${{ number_format($add->precio, 0, ',', '.') }}</small>
+                                                        </div>
+                                                        <div class="d-flex align-items-center gap-1 shrink-0">
+                                                            <button type="button" class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;" onclick="adjustOpenTableAddQty({{ $add->id }}, -1)">-</button>
+                                                            <span class="small fw-bold px-1 open-table-add-qty" id="openTableAddQty_{{ $add->id }}" data-id="{{ $add->id }}" data-name="{{ $add->nombre }}" data-price="{{ $add->precio }}">0</span>
+                                                            <button type="button" class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;" onclick="adjustOpenTableAddQty({{ $add->id }}, 1)">+</button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                @endif
+
+                                <button type="button" id="btnAddOpenTableItem" class="btn btn-success w-100 py-2.5 fw-bold rounded-3 shadow-sm d-flex align-items-center justify-content-between gap-2 px-3 mt-2 text-start lh-sm" onclick="addOpenTableStagedItem()">
+                                    <span class="min-w-0"><i class="bi bi-plus-circle-fill me-1.5"></i>Añadir "<span id="openTableAddBtnDishName">Plato</span>" a la Comanda</span>
+                                    <span class="badge bg-white text-success font-monospace fs-6 px-2.5 py-1 shrink-0" id="openTableAddBtnLivePrice">$0</span>
+                                </button>
                             </div>
                         </div>
-                    @endif
+                    </div>
 
-                    {{-- Tabla de ítems a registrar --}}
-                    <div class="table-responsive border rounded-3 bg-white mb-2" style="max-height: 180px; overflow-y: auto;">
-                        <table class="table table-sm align-middle mb-0">
-                            <thead class="table-light small sticky-top">
-                                <tr>
-                                    <th>Ítem</th>
-                                    <th class="text-center" style="width: 15%;">Cant.</th>
-                                    <th style="width: 30%;">Adiciones</th>
-                                    <th style="width: 25%;">Notas</th>
-                                    <th class="text-end" style="width: 10%;">Acción</th>
-                                </tr>
-                            </thead>
-                            <tbody id="openTableStagedTbody">
-                                <tr>
-                                    <td colspan="5" class="text-center text-muted py-2.5 small">Sin platos agregados (se abrirá la mesa vacía).</td>
-                                </tr>
-                            </tbody>
-                        </table>
+                    {{-- COLUMNA DERECHA: DATOS DE LA MESA + RESUMEN EN VIVO DE LA COMANDA --}}
+                    <div class="col-lg-5">
+                        <div class="bg-white border rounded-4 p-3 shadow-xs mb-3">
+                            <div class="small fw-bold text-dark mb-2">
+                                <i class="bi bi-person-badge text-success me-1"></i>Datos de Apertura de Mesa
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-8">
+                                    <label for="openTableWaiterName" class="form-label small fw-semibold text-dark mb-1">Mesero Responsable: <span class="text-danger">*</span></label>
+                                    <input type="text" name="waiter_name" id="openTableWaiterName"
+                                           class="form-control form-control-sm fw-semibold"
+                                           value="{{ explode(' ', trim(auth()->user()->name ?? ''))[0] ?? 'Mesero' }}"
+                                           placeholder="Nombre del mesero" required>
+                                </div>
+                                <div class="col-4">
+                                    <label for="guest_count" class="form-label small fw-semibold text-dark mb-1">Comensales: <span class="text-danger">*</span></label>
+                                    <input type="number" name="guest_count" id="guest_count" class="form-control form-control-sm text-center fw-bold" value="2" min="1" max="99" required>
+                                </div>
+                                <div class="col-12">
+                                    <label for="order_notes" class="form-label small fw-semibold text-dark mb-1">Notas Generales de Mesa (opcional):</label>
+                                    <input type="text" name="notes" id="order_notes" class="form-control form-control-sm" placeholder="Ej: Terraza, cliente frecuente...">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white border rounded-4 p-3 shadow-xs">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-bold text-dark">
+                                    <i class="bi bi-2-circle-fill text-success me-1"></i>Platos en Comanda Inicial
+                                </span>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle" id="openTableStagedCountBadge">0 ítems</span>
+                            </div>
+                            <div class="table-responsive border rounded-3 bg-white" style="max-height: 290px; overflow-y: auto;">
+                                <table class="table table-sm align-middle mb-0">
+                                    <thead class="table-light small sticky-top">
+                                        <tr>
+                                            <th>Ítem</th>
+                                            <th class="text-center" style="width: 14%;">Cant.</th>
+                                            <th style="width: 26%;">Adiciones</th>
+                                            <th style="width: 22%;">Notas</th>
+                                            <th class="text-end" style="width: 10%;">Quitar</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="openTableStagedTbody">
+                                        <tr>
+                                            <td colspan="5" class="text-center text-muted py-3 small">Sin platos agregados (se abrirá la mesa vacía).</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
                     </div>
                 </div>
+            </div>
 
-                <div class="modal-footer bg-light py-2 px-3">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <div class="modal-footer bg-white py-2.5 px-4 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span id="openTableStageFooterStatus" class="badge bg-light text-secondary border px-2.5 py-1.5">Opcional: elige platos o abre la mesa directamente</span>
+                <div class="d-flex gap-2 ms-auto">
+                    <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-califit btn-sm px-4 fw-bold shadow-sm" id="btnSubmitOpenTable">
                         <i class="bi bi-check-circle me-1"></i> Abrir Mesa e Iniciar Comanda
                     </button>
@@ -472,12 +550,61 @@
         </form>
     </div>
 </div>
+{{-- MODAL PARA EDITAR MESA EXISTENTE (SOLO ADMINISTRADOR) --}}
+<div class="modal fade" id="modalEditarMesa" tabindex="-1" aria-labelledby="modalEditarMesaLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form id="editTableForm" method="POST" action="" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            @csrf
+            @method('PUT')
+            <div class="modal-header text-white py-3 px-4" style="background-color: #111827; border-bottom: 3px solid #10B981;">
+                <h6 class="modal-title fw-bold d-flex align-items-center mb-0" id="modalEditarMesaLabel">
+                    <i class="bi bi-pencil-square text-success me-2 fs-5"></i>
+                    <span>Editar Mesa</span>
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="mb-3">
+                    <label for="editTableNameInput" class="form-label fw-bold text-dark small">Nombre o Número de Mesa <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control rounded-3 py-2 px-3" id="editTableNameInput" name="name" required maxlength="50" data-sanitize="none" autocomplete="off">
+                </div>
+                <div class="mb-3">
+                    <label for="editTableCapacityInput" class="form-label fw-bold text-dark small">Capacidad de Personas</label>
+                    <input type="number" class="form-control rounded-3 py-2 px-3" id="editTableCapacityInput" name="capacity" min="1" max="50" value="4">
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="editTableActiveSwitch" name="is_active" value="1" checked>
+                    <label class="form-check-label small fw-bold text-dark" for="editTableActiveSwitch">Mesa activa y disponible para asignar en Salón / KOVA</label>
+                </div>
+            </div>
+            <div class="modal-footer bg-light py-2.5 px-4 d-flex justify-content-end gap-2 border-top">
+                <button type="button" class="btn btn-light rounded-pill px-4 fw-semibold text-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-califit rounded-pill px-4 fw-bold shadow-sm">
+                    <i class="bi bi-check-lg me-1"></i> Guardar Cambios
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
 @endif
 
 @include('restaurant.partials.dish-options-helper', ['products' => $products ?? collect()])
 
 <script>
 let salonStatusFilter = 'all';
+
+function openEditTableModal(id, name, capacity, isActive) {
+    const form = document.getElementById('editTableForm');
+    if (form) form.action = `/restaurant/tables/${id}`;
+    const inpName = document.getElementById('editTableNameInput');
+    if (inpName) inpName.value = name || '';
+    const inpCap = document.getElementById('editTableCapacityInput');
+    if (inpCap) inpCap.value = capacity || 4;
+    const sw = document.getElementById('editTableActiveSwitch');
+    if (sw) sw.checked = Boolean(isActive);
+    const modalEl = document.getElementById('modalEditarMesa');
+    if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+}
 
 function setSalonStatusFilter(status, btn) {
     salonStatusFilter = status || 'all';
@@ -607,6 +734,9 @@ function onOpenTableProductChange(syncInput = true) {
     if (typeof window.renderDishOptionGroupsUI === 'function') {
         window.renderDishOptionGroupsUI('openTableOptionsSection', opt ? opt.value : '', 'openTable');
     }
+    if (window.CALIFIT_STAGE_UX) {
+        window.CALIFIT_STAGE_UX.syncSelectedCard('openTable');
+    }
 }
 
 function adjustOpenTableAddQty(id, delta) {
@@ -615,6 +745,7 @@ function adjustOpenTableAddQty(id, delta) {
     let qty = parseInt(el.textContent) || 0;
     qty = Math.max(0, qty + delta);
     el.textContent = qty;
+    if (window.CALIFIT_STAGE_UX) window.CALIFIT_STAGE_UX.syncSelectedCard('openTable');
 }
 
 function addOpenTableStagedItem() {
@@ -647,11 +778,13 @@ function addOpenTableStagedItem() {
         }
     });
 
+    const combinedNotes = [optRes.skipNote, notes].filter(Boolean).join(' | ');
+
     openTableStagedItems.push({
         product_id: pid,
         name: name,
         quantity: qty,
-        notes: notes || null,
+        notes: combinedNotes || null,
         additions: adds,
         options: optRes.optionIds,
         optionLabels: optRes.labels
@@ -688,11 +821,17 @@ function escapeHtml(text) {
 
 function renderOpenTableStagedTable() {
     const tbody = document.getElementById('openTableStagedTbody');
+    const countBadge = document.getElementById('openTableStagedCountBadge');
     tbody.innerHTML = '';
 
+    if (countBadge) {
+        countBadge.textContent = `${openTableStagedItems.length} ítem(s)`;
+    }
+
     if (openTableStagedItems.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-2.5 small">Sin platos agregados (se abrirá la mesa vacía).</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3 small">Sin platos agregados (se abrirá la mesa vacía).</td></tr>';
         document.getElementById('openTableItemsJson').value = '[]';
+        if (window.CALIFIT_STAGE_UX) window.CALIFIT_STAGE_UX.syncFooterBadge('openTable', 0);
         return;
     }
 
@@ -721,9 +860,14 @@ function renderOpenTableStagedTable() {
     });
 
     document.getElementById('openTableItemsJson').value = JSON.stringify(openTableStagedItems);
+    if (window.CALIFIT_STAGE_UX) window.CALIFIT_STAGE_UX.syncFooterBadge('openTable', openTableStagedItems.length);
 }
 
-document.getElementById('openTableForm').addEventListener('submit', function() {
+document.getElementById('openTableForm').addEventListener('submit', function(e) {
+    if (window.CALIFIT_STAGE_UX && !window.CALIFIT_STAGE_UX.guardBeforeSubmit('openTable', 'btnAddOpenTableItem', 'la comanda inicial')) {
+        e.preventDefault();
+        return false;
+    }
     document.getElementById('openTableItemsJson').value = JSON.stringify(openTableStagedItems);
 });
 
@@ -738,5 +882,30 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 @endif
+
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof window.califitStartLiveSectionRefresh === 'function') {
+        window.califitStartLiveSectionRefresh('tablesLiveRegion', {
+            intervalMs: 4000,
+            beforeSwap: function() {
+                const searchVal = document.getElementById('salonTableSearchInput')?.value || '';
+                const activePill = document.querySelector('.salon-status-pill.active');
+                const activeStatus = activePill?.dataset?.status || 'all';
+                return { searchVal: searchVal, activeStatus: activeStatus };
+            },
+            afterSwap: function(_region, state) {
+                if (!state) return;
+                const inp = document.getElementById('salonTableSearchInput');
+                if (inp) inp.value = state.searchVal || '';
+                if (state.activeStatus && typeof window.setSalonStatusFilter === 'function') {
+                    const btn = document.querySelector(`.salon-status-pill[data-status="${state.activeStatus}"]`);
+                    if (btn) window.setSalonStatusFilter(state.activeStatus, btn);
+                } else if (typeof window.filterSalonTables === 'function') {
+                    window.filterSalonTables();
+                }
+            }
+        });
+    }
+});
 </script>
 @endsection

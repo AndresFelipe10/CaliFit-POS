@@ -30,6 +30,15 @@ class ProcessSaleRequest extends FormRequest
         if ($this->has('packaging_fee')) {
             $merge['packaging_fee'] = $this->normalizeCurrency($this->input('packaging_fee'));
         }
+        if ($this->has('items') && is_array($this->input('items'))) {
+            $items = $this->input('items');
+            foreach ($items as $k => $it) {
+                if (isset($it['unit_price_override']) && $it['unit_price_override'] !== null && $it['unit_price_override'] !== '') {
+                    $items[$k]['unit_price_override'] = $this->normalizeCurrency($it['unit_price_override']);
+                }
+            }
+            $merge['items'] = $items;
+        }
         if ($this->has('tip')) {
             $merge['tip'] = $this->normalizeCurrency($this->input('tip'));
         }
@@ -73,14 +82,15 @@ class ProcessSaleRequest extends FormRequest
             'customer_document' => 'nullable|string|max:30',
             'waiter_name' => 'nullable|string|max:100',
             'discount_percentage' => 'nullable|numeric|min:0|max:100',
-            'discount' => 'nullable|numeric|min:0',
-            'service_fee' => 'nullable|numeric|min:0',
-            'packaging_fee' => 'nullable|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0|max:9999999999.99',
+            'service_fee' => 'nullable|numeric|min:0|max:9999999999.99',
+            'packaging_fee' => 'nullable|numeric|min:0|max:9999999999.99',
+            'disposable_quantity' => 'nullable|numeric|min:0|max:999',
             'order_type' => 'nullable|in:retail,table,takeout,delivery',
             'table_id' => 'nullable|integer|exists:restaurant_tables,id',
-            'tax_inc' => 'nullable|numeric|min:0',
-            'tip' => 'nullable|numeric|min:0',
-            'delivery_fee' => 'nullable|numeric|min:0',
+            'tax_inc' => 'nullable|numeric|min:0|max:9999999999.99',
+            'tip' => 'nullable|numeric|min:0|max:9999999999.99',
+            'delivery_fee' => 'nullable|numeric|min:0|max:9999999999.99',
             'notes' => 'nullable|string|max:500',
             'print_receipt' => 'nullable|boolean',
             'skip_print' => 'nullable|boolean',
@@ -88,6 +98,8 @@ class ProcessSaleRequest extends FormRequest
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
             'items.*.quantity' => 'required|numeric|min:0.001|max:999',
+            'items.*.unit_price_override' => 'nullable|numeric|min:0|max:9999999999.99',
+            'items.*.force_unit_price_override' => 'nullable|boolean',
             'items.*.additions' => 'nullable|array',
             'items.*.additions.*.addition_id' => 'required_with:items.*.additions|exists:adiciones,id',
             'items.*.additions.*.quantity' => 'required_with:items.*.additions|numeric|min:1|max:99',
@@ -100,9 +112,9 @@ class ProcessSaleRequest extends FormRequest
         } else {
             $rules['payments'] = 'required|array|min:1|max:5';
             $rules['payments.*.method'] = 'required|in:cash,card,transfer,other';
-            $rules['payments.*.amount'] = 'required|numeric|min:0.01';
+            $rules['payments.*.amount'] = 'required|numeric|min:0.01|max:9999999999.99';
             $rules['payments.*.reference'] = 'nullable|string|max:60';
-            $rules['payments.*.cash_received'] = 'nullable|numeric|min:0';
+            $rules['payments.*.cash_received'] = 'nullable|numeric|min:0|max:9999999999.99';
         }
 
         return $rules;

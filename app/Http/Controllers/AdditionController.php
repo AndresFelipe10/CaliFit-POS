@@ -40,11 +40,25 @@ class AdditionController extends Controller
             }
         }
 
+        $allBulkAdditions = (clone $query)
+            ->orderBy('nombre')
+            ->get(['id', 'nombre', 'precio'])
+            ->map(fn (Addition $a) => [
+                'id' => $a->id,
+                'label' => $a->nombre . ' ($' . number_format((float) $a->precio, 0, ',', '.') . ')',
+            ])
+            ->values();
+
         $additions = $query->orderBy('nombre')
             ->paginate(15)
             ->withQueryString();
 
-        return view('additions.index', compact('additions'));
+        $dishes = Product::recipeBacked()
+            ->where('activo', true)
+            ->orderBy('nombre')
+            ->get(['id', 'nombre', 'sku']);
+
+        return view('additions.index', compact('additions', 'allBulkAdditions', 'dishes'));
     }
 
     /**
@@ -52,8 +66,7 @@ class AdditionController extends Controller
      */
     public function create(): View
     {
-        $insumos = Product::where('tipo_producto', 'INSUMO')
-            ->where('activo', true)
+        $insumos = Product::usableInRecipes()
             ->orderBy('nombre')
             ->get();
 
@@ -82,7 +95,7 @@ class AdditionController extends Controller
                 'activo' => true,
             ]);
 
-            foreach ($request->ingredients as $item) {
+            foreach (($request->ingredients ?? []) as $item) {
                 AdditionItem::create([
                     'adicion_id' => $addition->id,
                     'ingrediente_id' => $item['ingrediente_id'],
@@ -106,8 +119,7 @@ class AdditionController extends Controller
     {
         $addition->load(['items.ingredient', 'products']);
 
-        $insumos = Product::where('tipo_producto', 'INSUMO')
-            ->where('activo', true)
+        $insumos = Product::usableInRecipes()
             ->orderBy('nombre')
             ->get();
 
@@ -137,7 +149,7 @@ class AdditionController extends Controller
 
             $addition->items()->delete();
 
-            foreach ($request->ingredients as $item) {
+            foreach (($request->ingredients ?? []) as $item) {
                 AdditionItem::create([
                     'adicion_id' => $addition->id,
                     'ingrediente_id' => $item['ingrediente_id'],
@@ -162,5 +174,161 @@ class AdditionController extends Controller
 
         return redirect()->route('additions.index')
             ->with('success', "Adición '{$addition->nombre}' {$statusText}.");
+    }
+
+    /**
+     * Elimina una adición si no tiene historial en ventas (si tiene ventas, la desactiva).
+     */
+    public function destroy(Addition $addition): RedirectResponse
+    {
+        if ($addition->saleDetailAdditions()->exists()) {
+            $addition->update(['activo' => false]);
+
+            return redirect()->route('additions.index')
+                ->with('success', "Adición '{$addition->nombre}' tenía historial de ventas, por lo que fue desactivada para proteger tus reportes.");
+        }
+
+        DB::transaction(function () use ($addition) {
+            $addition->items()->delete();
+            $addition->products()->detach();
+            $addition->delete();
+        });
+
+        return redirect()->route('additions.index')
+            ->with('success', "Adición '{$addition->nombre}' eliminada correctamente.");
+    }
+
+    /**
+     * Eliminación múltiple segura de adiciones.
+     */
+    public function bulkDestroy(\Illuminate\Http\Request $request): RedirectResponse
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        if (empty($ids)) {
+            return redirect()->route('additions.index')->with('error', 'No seleccionaste ninguna adición.');
+        }
+
+        $deleted = 0;
+        $archived = 0;
+
+        foreach (Addition::whereIn('id', $ids)->get() as $addition) {
+            if ($addition->saleDetailAdditions()->exists()) {
+                $addition->update(['activo' => false]);
+                $archived++;
+            } else {
+                DB::transaction(function () use ($addition) {
+                    $addition->items()->delete();
+                    $addition->products()->detach();
+                    $addition->delete();
+                });
+                $deleted++;
+            }
+        }
+
+        $msg = [];
+        if ($deleted > 0) $msg[] = "{$deleted} eliminada(s)";
+        if ($archived > 0) $msg[] = "{$archived} desactivada(s) por tener historial de ventas";
+
+        return redirect()->route('additions.index')->with('success', 'Adiciones procesadas: ' . implode(', ', $msg) . '.');
+    }
+
+    /**
+     * Asigna masivamente las adiciones seleccionadas a todos los platos o a platos específicos.
+     */
+    public function bulkAssign(\Illuminate\Http\Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'exists:adiciones,id'],
+            'assign_mode' => ['required', 'in:all,specific'],
+            'dish_ids' => ['nullable', 'array'],
+            'dish_ids.*' => ['integer', 'exists:products,id'],
+        ]);
+
+        $ids = array_values(array_unique(array_map('intval', $validated['ids'])));
+        $dishIds = $validated['assign_mode'] === 'all'
+            ? []
+            : array_values(array_unique(array_map('intval', $validated['dish_ids'] ?? [])));
+
+        if ($validated['assign_mode'] === 'specific' && empty($dishIds)) {
+            return redirect()->route('additions.index')
+                ->with('error', 'Selecciona al menos un plato específico o elige "Todos los platos".');
+        }
+
+        $additions = Addition::whereIn('id', $ids)->get();
+        DB::transaction(function () use ($additions, $dishIds) {
+            foreach ($additions as $addition) {
+                $addition->products()->sync($dishIds);
+            }
+        });
+
+        $destino = empty($dishIds)
+            ? 'todos los platos de la carta'
+            : count($dishIds) . ' plato(s) específico(s)';
+
+        return redirect()->route('additions.index')
+            ->with('success', count($additions) . " adición(es) asignada(s) a {$destino}.");
+    }
+
+    /**
+     * Edita en lote precio, estado o platos asignados de las adiciones seleccionadas.
+     */
+    public function bulkUpdate(\Illuminate\Http\Request $request): RedirectResponse
+    {
+        $rawPrice = $request->input('precio');
+        if (is_string($rawPrice) && trim($rawPrice) !== '') {
+            $cleanPrice = preg_replace('/[^\d.,]/', '', $rawPrice) ?? '';
+            if (substr_count($cleanPrice, '.') >= 1 && ! str_contains($cleanPrice, ',')) {
+                $cleanPrice = str_replace('.', '', $cleanPrice);
+            } else {
+                $cleanPrice = str_replace(',', '.', str_replace('.', '', $cleanPrice));
+            }
+            $request->merge(['precio' => $cleanPrice]);
+        }
+
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'exists:adiciones,id'],
+            'precio' => ['nullable', 'numeric', 'min:0'],
+            'estado' => ['nullable', 'in:keep,active,inactive'],
+            'assign_mode' => ['nullable', 'in:keep,all,specific'],
+            'dish_ids' => ['nullable', 'array'],
+            'dish_ids.*' => ['integer', 'exists:products,id'],
+        ]);
+
+        $ids = array_values(array_unique(array_map('intval', $validated['ids'])));
+        $additions = Addition::whereIn('id', $ids)->get();
+        $assignMode = $validated['assign_mode'] ?? 'keep';
+        $dishIds = array_values(array_unique(array_map('intval', $validated['dish_ids'] ?? [])));
+
+        if ($assignMode === 'specific' && empty($dishIds)) {
+            return redirect()->route('additions.index')
+                ->with('error', 'Selecciona al menos un plato específico o deja "Sin cambiar platos".');
+        }
+
+        DB::transaction(function () use ($additions, $validated, $assignMode, $dishIds) {
+            foreach ($additions as $addition) {
+                $updates = [];
+                if (isset($validated['precio']) && $validated['precio'] !== null && $validated['precio'] !== '') {
+                    $updates['precio'] = round((float) $validated['precio'], 2);
+                }
+                if (($validated['estado'] ?? 'keep') === 'active') {
+                    $updates['activo'] = true;
+                } elseif (($validated['estado'] ?? 'keep') === 'inactive') {
+                    $updates['activo'] = false;
+                }
+                if (! empty($updates)) {
+                    $addition->update($updates);
+                }
+                if ($assignMode === 'all') {
+                    $addition->products()->sync([]);
+                } elseif ($assignMode === 'specific') {
+                    $addition->products()->sync($dishIds);
+                }
+            }
+        });
+
+        return redirect()->route('additions.index')
+            ->with('success', count($additions) . ' adición(es) actualizada(s) correctamente.');
     }
 }

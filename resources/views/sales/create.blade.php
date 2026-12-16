@@ -785,20 +785,21 @@ document.addEventListener('DOMContentLoaded', function () {
             select.className = 'form-select form-select-sm';
 
             const options = [
-                { val: 'cash', text: '💵 Efectivo' },
-                { val: 'transfer', text: '📲 Transferencia / Nequi' },
-                { val: 'card', text: '💳 Tarjeta' },
-                { val: 'other', text: '✨ Otro' }
+                { val: 'cash', text: 'Efectivo' },
+                { val: 'transfer', text: 'Transferencia' },
+                { val: 'card', text: 'Tarjeta' },
+                { val: 'other', text: 'Otro' }
             ];
 
+            const usedOthers = new Set(payments.filter((_, i) => i !== idx).map(item => item.method));
+
             options.forEach(opt => {
+                if (p.method !== opt.val && usedOthers.has(opt.val)) return;
                 const optEl = document.createElement('option');
                 optEl.value = opt.val;
                 optEl.textContent = opt.text;
                 if (p.method === opt.val) {
                     optEl.selected = true;
-                } else if (opt.val === 'cash' && hasCashSelected) {
-                    optEl.disabled = true;
                 }
                 select.appendChild(optEl);
             });
@@ -1040,31 +1041,16 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 cashSection.appendChild(changeRow);
                 card.appendChild(cashSection);
-            } else {
-                // Input de referencia para transferencias/tarjetas/otros
-                const refSection = document.createElement('div');
-                refSection.className = 'mt-2 pt-2 border-top';
-                const refInput = document.createElement('input');
-                refInput.type = 'text';
-                refInput.className = 'form-control form-control-sm';
-                refInput.maxLength = 60;
-                refInput.placeholder = 'Referencia / # aprobación / Nequi (opcional)';
-                refInput.value = p.reference || '';
-                refInput.addEventListener('input', function() {
-                    p.reference = this.value;
-                    syncHiddenPaymentInputs();
-                });
-                refSection.appendChild(refInput);
-                card.appendChild(refSection);
             }
 
             container.appendChild(card);
         });
 
-        // Deshabilitar botón de agregar si ya hay 5 líneas
         const btnAdd = document.getElementById('btnAddPaymentLine');
         if (btnAdd) {
-            btnAdd.disabled = payments.length >= 5;
+            const usedSet = new Set(payments.map(p => p.method));
+            const avail = ['cash', 'transfer', 'card', 'other'].filter(m => !usedSet.has(m));
+            btnAdd.disabled = avail.length === 0 || payments.length >= 4;
         }
     }
 
@@ -1201,11 +1187,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const btnAddLine = document.getElementById('btnAddPaymentLine');
     if (btnAddLine) {
         btnAddLine.addEventListener('click', function() {
-            if (payments.length >= 5) return;
+            const usedSet = new Set(payments.map(p => p.method));
+            const newMethod = ['cash', 'transfer', 'card', 'other'].find(m => !usedSet.has(m));
+            if (!newMethod) return;
             userModifiedPayments = true;
-
-            const hasCash = payments.some(p => p.method === 'cash');
-            const newMethod = hasCash ? 'transfer' : 'cash';
 
             let sum = 0;
             payments.forEach(p => sum += (p.amount || 0));

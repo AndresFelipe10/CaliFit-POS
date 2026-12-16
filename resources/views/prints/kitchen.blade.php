@@ -128,17 +128,65 @@
         padding: 3px 0;
     }
     .addition-row {
-        font-size: 16px;
-        padding-left: 10px;
-        font-weight: 800;
-        line-height: 1.3;
+        font-size: 15.5px;
+        padding-left: 8px;
+        font-weight: 900;
+        line-height: 1.35;
+    }
+    .section-tag {
+        font-size: 12.5px;
+        font-weight: 900;
+        letter-spacing: 0.4px;
+        text-transform: uppercase;
+        border-bottom: 1.5px solid #000000;
+        display: inline-block;
+        margin: 3px 0 2px 6px;
+    }
+    .dish-block {
+        border-bottom: 1.5px dashed #000000;
+        padding: 5px 0 7px 0;
+        margin-bottom: 4px;
     }
     .notes-box {
-        font-size: 15px;
-        font-weight: 800;
-        font-style: italic;
-        padding-left: 10px;
+        font-size: 15.5px;
+        font-weight: 900;
+        margin: 5px 0 2px 4px;
+        padding: 4px 6px;
+        border: 2px solid #000000;
+        background: #FFFFFF;
         line-height: 1.3;
+        word-break: break-word;
+    }
+    .general-notes-box {
+        border: 2.5px solid #000000;
+        padding: 6px;
+        margin: 6px 0;
+        font-size: 15.5px;
+        font-weight: 900;
+        line-height: 1.35;
+        word-break: break-word;
+    }
+    .no-print-toolbar {
+        background: #111827;
+        color: #FFFFFF !important;
+        padding: 6px 8px;
+        margin-bottom: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        font-family: system-ui, -apple-system, sans-serif;
+        font-size: 12px;
+    }
+    .no-print-toolbar button {
+        background: #10B981;
+        color: #FFFFFF !important;
+        border: none;
+        border-radius: 6px;
+        padding: 5px 10px;
+        font-weight: 800;
+        cursor: pointer;
+        font-size: 12px;
     }
     .box-highlight {
         border: 2px solid #000000;
@@ -160,6 +208,9 @@
             text-shadow: none !important;
             box-shadow: none !important;
         }
+        .no-print-toolbar {
+            display: none !important;
+        }
         body {
             width: 80mm !important;
             max-width: 80mm !important;
@@ -177,13 +228,21 @@
         }
     }
     </style>
+    @if(!($isPreview ?? request()->boolean('preview')))
     <script>
     window.addEventListener('DOMContentLoaded', () => {
         window.print();
     });
     </script>
+    @endif
 </head>
 <body class="thermal-ticket">
+    @if(($isPreview ?? request()->boolean('preview')))
+        <div class="no-print-toolbar">
+            <span>Vista Térmica 80mm</span>
+            <button type="button" onclick="window.print()">Imprimir 80mm</button>
+        </div>
+    @endif
     <div class="ticket-content">
         {{-- Cabecera con Logo --}}
         <div class="ticket-header text-center pb-2 mb-2 border-bottom">
@@ -191,7 +250,7 @@
                  alt="SaborCaliFit" 
                  class="ticket-logo mb-1">
             <div class="ticket-title text-uppercase">*** COMANDA COCINA / BARRA ***</div>
-            <div class="ticket-subtitle">SABORCALIFIT | BOCHALEMA</div>
+            <div class="ticket-subtitle">SABORCALIFIT | BOCHALEMA (80MM)</div>
             @if(request()->boolean('reprint') || !empty($isReprint))
                 <div style="background: #000000; color: #ffffff !important; font-weight: 900; font-size: 13px; padding: 3px 6px; margin: 4px 0; text-align: center; letter-spacing: 0.5px;">
                     ** COMANDA REIMPRESA **
@@ -212,7 +271,9 @@
                     CANAL: SALÓN
                 @endif
             </div>
-            <div class="ticket-bold" style="font-size: 17px; margin-top: 3px;">TANDA #{{ $batch }}</div>
+            <div class="ticket-bold" style="font-size: 17px; margin-top: 3px;">
+                {{ $batch === 'all' ? 'TANDAS: TODAS ACTIVAS' : "TANDA #{$batch}" }}
+            </div>
         </div>
 
         {{-- Metadatos en Tamaño 14.5px --}}
@@ -227,50 +288,61 @@
 
         <div class="ticket-divider-double"></div>
 
-        {{-- LISTA DE PLATOS Y ADICIONES EN TIPOGRAFÍA GIGANTE Y EXTRA-LEGIBLE (17px / 15px) --}}
-        <table class="table-items">
-            <thead>
-                <tr>
-                    <th style="width: 20%; text-align: left;">CANT</th>
-                    <th style="width: 80%; text-align: left;">DESCRIPCIÓN PREPARACIÓN</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($items as $item)
-                    <tr>
-                        <td class="dish-qty">[ {{ (float)$item->quantity }} ]</td>
-                        <td class="dish-name">{{ $item->product->nombre }}</td>
-                    </tr>
-                    @if($item->additions && $item->additions->count() > 0)
-                        @foreach($item->additions as $add)
-                            <tr>
-                                <td></td>
-                                <td class="addition-row">&bull; + {{ $add->addition->nombre ?? $add->nombre }} (x{{ (float)$add->quantity }})</td>
-                            </tr>
-                        @endforeach
-                    @endif
-                    @if($item->notes)
-                        <tr>
-                            <td></td>
-                            <td class="notes-box">>>> NOTA: {{ $item->notes }}</td>
-                        </tr>
-                    @endif
-                @endforeach
-            </tbody>
-        </table>
+        {{-- LISTA DE PLATOS, CON QUÉ VA, ADICIONES Y NOTAS ULTRA-VISIBLES (80mm) --}}
+        <div style="border-bottom: 2px solid #000000; padding: 3px 0; font-size: 13.5px; font-weight: 900; display: flex; justify-content: space-between;">
+            <span>CANT &bull; PREPARACIÓN</span>
+            <span>CON QUÉ VA / NOTAS</span>
+        </div>
+
+        @forelse($items as $item)
+            @php
+                $noteClean = $item->clean_note;
+            @endphp
+            <div class="dish-block">
+                <div style="display: flex; align-items: flex-start; gap: 6px;">
+                    <span class="dish-qty">[{{ (float)$item->quantity }}x]</span>
+                    <span class="dish-name" style="flex: 1;">
+                        {{ $item->product->nombre }}
+                        @if($batch === 'all' && !empty($item->batch_number))
+                            <span style="font-size: 12px; font-weight: 900;">[T#{{ $item->batch_number }}]</span>
+                        @endif
+                    </span>
+                </div>
+
+                @if($item->options && $item->options->count() > 0)
+                    <div class="section-tag">CON QUÉ VA:</div>
+                    @foreach($item->options as $opt)
+                        <div class="addition-row">&rsaquo; <strong>{{ $opt->group_name ?: 'Opción' }}:</strong> {{ $opt->option_name }}</div>
+                    @endforeach
+                @endif
+
+                @if($item->additions && $item->additions->count() > 0)
+                    <div class="section-tag">ADICIONES:</div>
+                    @foreach($item->additions as $add)
+                        <div class="addition-row">&bull; + {{ $add->addition->nombre ?? $add->nombre }} (x{{ (float)$add->quantity }})</div>
+                    @endforeach
+                @endif
+
+                @if($noteClean !== '')
+                    <div class="notes-box">
+                        <div style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px;">*** NOTA DEL PLATO ***</div>
+                        <div>{{ $noteClean }}</div>
+                    </div>
+                @endif
+            </div>
+        @empty
+            <div class="text-center py-2" style="padding: 10px 0; font-size: 14px;">Sin platos pendientes en esta comanda.</div>
+        @endforelse
 
         @php
             $orderInstructions = trim((string) ($order->clean_notes ?: ($order->notes ?? '')));
         @endphp
         @if(!empty($orderInstructions))
-            <div class="ticket-divider"></div>
-            <div style="font-size: 15px; font-weight: 700; line-height: 1.35; padding: 2px 0;">
-                <div style="font-size: 15px; font-weight: 800; text-transform: uppercase; margin-bottom: 2px;">
-                    <strong>OBSERVACIONES GENERALES:</strong>
+            <div class="general-notes-box">
+                <div style="font-size: 13px; text-transform: uppercase; border-bottom: 1.5px solid #000000; margin-bottom: 3px; padding-bottom: 2px;">
+                    OBSERVACIONES GENERALES:
                 </div>
-                <div style="font-size: 15px; font-weight: 800; word-break: break-word;">
-                    {{ $orderInstructions }}
-                </div>
+                <div>{{ $orderInstructions }}</div>
             </div>
         @endif
 

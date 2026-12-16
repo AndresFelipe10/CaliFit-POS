@@ -30,31 +30,7 @@
             <form method="POST" action="{{ route('categories.store') }}" novalidate>
                 @csrf
 
-                <div class="mb-3">
-                    <label for="name" class="form-label small fw-semibold text-secondary">Nombre de la categoría <span class="text-danger">*</span></label>
-                    <input type="text" 
-                           class="form-control @error('name') is-invalid @enderror" 
-                           id="name" 
-                           name="name" 
-                           value="{{ old('name') }}" 
-                           placeholder="Ej. Ropa deportiva, Calzado, Accesorios" 
-                           required 
-                           autofocus>
-                </div>
-
-                <div class="mb-3">
-                    <label for="description" class="form-label small fw-semibold text-secondary">Descripción (Opcional)</label>
-                    <textarea class="form-control @error('description') is-invalid @enderror" 
-                              id="description" 
-                              name="description" 
-                              rows="3" 
-                              placeholder="Breve descripción del tipo de productos en esta categoría...">{{ old('description') }}</textarea>
-                </div>
-
-                <div class="mb-4 form-check form-switch">
-                    <input class="form-check-input" type="checkbox" role="switch" id="is_active" name="is_active" value="1" {{ old('is_active', '1') == '1' ? 'checked' : '' }}>
-                    <label class="form-check-label small fw-semibold text-secondary" for="is_active">Categoría activa</label>
-                </div>
+                @include('categories._form_fields', ['category' => null])
 
                 <div class="d-flex justify-content-end gap-2">
                     <a href="{{ route('categories.index') }}" class="btn btn-outline-secondary px-4 rounded-3">Cancelar</a>

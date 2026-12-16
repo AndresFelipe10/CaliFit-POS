@@ -8,8 +8,10 @@
         <div class="card card-custom p-4 p-md-5 bg-white">
             <div class="d-flex justify-content-between align-items-center mb-4">
                 <div>
-                    <h3 class="fw-bold mb-1">Registrar Movimiento</h3>
-                    <p class="text-muted small mb-0">Modifica y audita las existencias de un producto en <strong>{{ $currentBusiness->name }}</strong>.</p>
+                    <h1 class="califit-page-title">
+                        <i class="bi bi-box-arrow-in-down text-success"></i> Registrar Movimiento
+                    </h1>
+                    <p class="califit-page-subtitle">Modifica y audita las existencias de un producto en <strong>{{ $currentBusiness->name }}</strong>.</p>
                 </div>
                 <a href="{{ route('inventory.index') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
                     <i class="bi bi-arrow-left me-1"></i> Volver
@@ -63,7 +65,7 @@
                                         data-sku="{{ $product->sku }}" 
                                         data-stock="{{ $product->stock }}"
                                         {{ old('product_id', $selectedProductId) == $product->id ? 'selected' : '' }}>
-                                    {{ $product->name }} (SKU: {{ $product->sku }}) — Stock actual: {{ $product->stock }} unid.
+                                    {{ $product->name }} (SKU: {{ $product->sku }}) — Stock actual: {{ $product->formatted_stock }} unid.
                                 </option>
                             @endforeach
                         </select>

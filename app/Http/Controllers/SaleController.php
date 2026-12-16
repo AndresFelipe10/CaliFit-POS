@@ -42,7 +42,7 @@ class SaleController extends Controller
             $selectedCustomer = Customer::find(old('customer_id'));
         }
 
-        $products = Product::sellable()
+        $products = Product::visibleInCounter()
             ->orderBy('nombre')
             ->get();
 
@@ -127,5 +127,35 @@ class SaleController extends Controller
 
         return redirect()->route('reports.sales')
             ->with('status', "Venta {$sale->invoice_number} anulada correctamente. Stock restaurado.");
+    }
+
+    /**
+     * Anulación múltiple de ventas seleccionadas con restauración simétrica de inventario.
+     */
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        if (empty($ids)) {
+            return redirect()->route('reports.sales')->with('error', 'No seleccionaste ninguna venta para anular.');
+        }
+
+        $cancelled = 0;
+        $already = 0;
+        foreach (Sale::whereIn('id', $ids)->get() as $sale) {
+            Gate::authorize('delete', $sale);
+            if ($sale->status === 'cancelled') {
+                $already++;
+                continue;
+            }
+            $this->saleService->cancelSale($sale, $request->user(), 'Anulación múltiple desde reportes');
+            $cancelled++;
+        }
+
+        $msg = "{$cancelled} venta(s) anulada(s) y stock restaurado.";
+        if ($already > 0) {
+            $msg .= " ({$already} ya estaban anuladas).";
+        }
+
+        return redirect()->route('reports.sales')->with('status', $msg);
     }
 }

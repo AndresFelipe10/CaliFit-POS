@@ -2,16 +2,26 @@
 
 namespace App\Http\Requests;
 
+use App\Traits\NormalizesCurrencyInputs;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreInventoryAdjustmentRequest extends FormRequest
 {
+    use NormalizesCurrencyInputs;
+
     /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
     {
         return $this->user()?->isAdmin() ?? false;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('real_stock')) {
+            $this->merge(['real_stock' => $this->normalizeCurrency($this->input('real_stock'))]);
+        }
     }
 
     /**
@@ -23,7 +33,7 @@ class StoreInventoryAdjustmentRequest extends FormRequest
     {
         return [
             'product_id' => 'required|exists:products,id',
-            'real_stock' => 'required|numeric|min:0',
+            'real_stock' => 'required|numeric|min:0|max:999999999.999',
             'reason' => 'required|string|max:255',
         ];
     }
