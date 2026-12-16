@@ -8,6 +8,7 @@ use App\Models\Customer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class CustomerController extends Controller
@@ -175,7 +176,12 @@ class CustomerController extends Controller
      */
     public function bulkDestroy(Request $request): RedirectResponse
     {
-        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        $validated = $request->validate([
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer', 'min:1'],
+        ]);
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($validated['ids'] ?? [])))));
         if (empty($ids)) {
             return redirect()->route('customers.index')->with('error', 'No seleccionaste ningún cliente.');
         }
@@ -184,19 +190,21 @@ class CustomerController extends Controller
         $archived = 0;
         $skipped = 0;
 
-        foreach (Customer::whereIn('id', $ids)->get() as $customer) {
-            if ($customer->document === '222222222222' || str_contains(strtoupper((string) $customer->name), 'CONSUMIDOR FINAL')) {
-                $skipped++;
-                continue;
+        DB::transaction(function () use ($ids, &$deleted, &$archived, &$skipped) {
+            foreach (Customer::whereIn('id', $ids)->get() as $customer) {
+                if ($customer->document === '222222222222' || str_contains(strtoupper((string) $customer->name), 'CONSUMIDOR FINAL')) {
+                    $skipped++;
+                    continue;
+                }
+                if ($customer->sales()->exists()) {
+                    $customer->update(['is_active' => false]);
+                    $archived++;
+                } else {
+                    $customer->delete();
+                    $deleted++;
+                }
             }
-            if ($customer->sales()->exists()) {
-                $customer->update(['is_active' => false]);
-                $archived++;
-            } else {
-                $customer->delete();
-                $deleted++;
-            }
-        }
+        });
 
         $parts = [];
         if ($deleted > 0) $parts[] = "{$deleted} eliminado(s)";

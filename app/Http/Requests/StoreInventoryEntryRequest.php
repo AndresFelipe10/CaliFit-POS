@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Product;
+use App\Services\Inventory\InventoryService;
 use App\Support\CatalogClassification;
 use App\Traits\NormalizesCurrencyInputs;
 use Illuminate\Foundation\Http\FormRequest;
@@ -65,6 +66,17 @@ class StoreInventoryEntryRequest extends FormRequest
                         'purchase_unit',
                         "La unidad '{$unit}' no es compatible con {$product->nombre} (medida: {$product->unidad_base})."
                     );
+                } elseif ($product && is_numeric($this->input('purchase_quantity'))) {
+                    $rawQty = (float) $this->input('purchase_quantity');
+                    if (is_finite($rawQty) && $rawQty > 0) {
+                        $converted = app(InventoryService::class)->convertPurchaseUnit($rawQty, $unit, $product);
+                        if (! is_finite($converted) || $converted > 999999999.999 || ((float) $product->stock + $converted) > 999999999.999) {
+                            $v->errors()->add(
+                                'purchase_quantity',
+                                "La cantidad convertida ({$converted} {$product->unidad_base}) excede el límite máximo permitido de inventario."
+                            );
+                        }
+                    }
                 }
             }
         });

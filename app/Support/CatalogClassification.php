@@ -247,6 +247,8 @@ class CatalogClassification
         if ($legacyUpper === 'SUPLEMENTO') {
             $tipo = self::detectLiquidOrSupplementType(trim($catText . ' ' . $prodText));
             $attrs = self::defaultsForType($tipo, $unit);
+            // Todo SUPLEMENTO legado mantiene control de stock propio
+            $attrs['controla_stock'] = true;
 
             return [
                 'attributes' => $attrs,

@@ -12,6 +12,7 @@ use App\Models\Supplier;
 use App\Services\Inventory\InventoryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class InventoryController extends Controller
@@ -265,7 +266,12 @@ class InventoryController extends Controller
      */
     public function bulkDestroy(Request $request): RedirectResponse
     {
-        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        $validated = $request->validate([
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer', 'min:1'],
+        ]);
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($validated['ids'] ?? [])))));
         if (empty($ids)) {
             return redirect()->route('inventory.index')->with('error', 'No seleccionaste ningún ítem para eliminar.');
         }
@@ -274,14 +280,16 @@ class InventoryController extends Controller
         $deleted = [];
         $skipped = [];
 
-        foreach (Product::whereIn('id', $ids)->get() as $product) {
-            if ($productCtrl->validateProductDeletion($product)) {
-                $skipped[] = $product->nombre;
-                continue;
+        DB::transaction(function () use ($ids, $productCtrl, &$deleted, &$skipped) {
+            foreach (Product::whereIn('id', $ids)->get() as $product) {
+                if ($productCtrl->validateProductDeletion($product)) {
+                    $skipped[] = $product->nombre;
+                    continue;
+                }
+                $productCtrl->softDeleteProductSafely($product);
+                $deleted[] = $product->nombre;
             }
-            $productCtrl->softDeleteProductSafely($product);
-            $deleted[] = $product->nombre;
-        }
+        });
 
         $redirect = redirect()->route('inventory.index');
         if (! empty($deleted)) {

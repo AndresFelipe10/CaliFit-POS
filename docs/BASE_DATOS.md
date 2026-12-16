@@ -39,6 +39,7 @@ Este sistema NO utiliza multi-tenancy. No existe columna `business_id` ni tabla 
 | `product_options` | Opciones individuales dentro de cada grupo con `precio_extra` |
 | `product_option_ingredients` | Sub-recetas de insumos/ingredientes descontados por cada opción |
 | `sale_detail_options` | Snapshot inmutable de opciones e ingredientes cobrados en cada venta |
+| `app_settings` | Parámetros operativos persistentes clave-valor (ej. modo y tarifa por defecto de desechables) |
 
 ---
 
@@ -56,29 +57,65 @@ Este sistema NO utiliza multi-tenancy. No existe columna `business_id` ni tabla 
 | `is_active` | BOOLEAN DEFAULT true | Estado de activación |
 | `timestamps` | — | created_at, updated_at |
 
+### `categories`
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `id` | BIGINT UNSIGNED PK | Identificador único |
+| `name` | VARCHAR(120) | Nombre de la categoría |
+| `slug` | VARCHAR(140) UNIQUE | Slug normalizado |
+| `tipo` | VARCHAR(30) DEFAULT 'plato' | Taxonomía unificada (`plato`, `bebida`, `agua`, `batido`, `suplemento`, `insumo`) |
+| `controla_stock` | BOOLEAN DEFAULT false | Define si los ítems de la categoría controlan inventario propio |
+| `visible_en_mesas` | BOOLEAN DEFAULT true | Visibilidad en módulo Salón / Mesas |
+| `visible_en_mostrador` | BOOLEAN DEFAULT true | Visibilidad en POS Mostrador |
+| `visible_en_kova` | BOOLEAN DEFAULT true | Visibilidad en catálogo de integración KOVA |
+| `usable_en_recetas` | BOOLEAN DEFAULT false | Permite seleccionar ítems como ingredientes de recetas/adiciones |
+| `descuenta_en_receta` | BOOLEAN DEFAULT false | Indica si descuenta inventario al ser usado en receta |
+| `unidad` | VARCHAR(20) DEFAULT 'unidad' | Unidad por defecto (`g`, `kg`, `ml`, `l`, `unidad`) |
+| `is_active` | BOOLEAN DEFAULT true | Estado de activación |
+| `timestamps` | — | created_at, updated_at |
+
 ### `productos`
 | Campo | Tipo | Descripción |
 |---|---|---|
 | `id` | BIGINT UNSIGNED PK | Identificador único |
 | `nombre` | VARCHAR(255) | Nombre del producto/insumo/plato |
 | `descripcion` | TEXT NULLABLE | Descripción opcional |
-| `sku` | VARCHAR(50) UNIQUE | Código único de producto |
-| `tipo_producto` | ENUM('INSUMO', 'PREPARACION', 'PLATO', 'SUPLEMENTO') | Clasificación del ítem |
+| `sku` | VARCHAR(50) UNIQUE | Código único de producto (autogenerado sin colisión con `withTrashed()`) |
+| `tipo_producto` | ENUM('INSUMO', 'PREPARACION', 'PLATO', 'SUPLEMENTO') | Clasificación legada del ítem (sincronizada con `tipo`) |
+| `tipo` | VARCHAR(30) DEFAULT 'plato' | Taxonomía unificada (`plato`, `bebida`, `agua`, `batido`, `suplemento`, `insumo`) |
 | `unidad_base` | ENUM('UNIDAD', 'GRAMO', 'MILILITRO') | Unidad interna de medición |
+| `unidad` | VARCHAR(20) DEFAULT 'unidad' | Unidad normalizada (`g`, `kg`, `ml`, `l`, `unidad`) |
 | `category_id` | FK categories NULLABLE | Categoría del producto |
 | `stock` | DECIMAL(12,3) DEFAULT 0.000 | Stock actual en unidad base |
 | `stock_minimo` | DECIMAL(12,3) DEFAULT 0.000 | Umbral mínimo para alertas |
 | `precio_compra` | DECIMAL(12,2) NULLABLE | Precio de compra por unidad base |
 | `precio_venta` | DECIMAL(12,2) | Precio de venta al público |
 | `activo` | BOOLEAN DEFAULT true | Estado de activación |
+| `controla_stock` | BOOLEAN DEFAULT false | Control de existencias propias |
+| `visible_en_mesas` | BOOLEAN DEFAULT true | Visible en comandas de Salón |
+| `visible_en_mostrador` | BOOLEAN DEFAULT true | Visible en POS Mostrador |
+| `visible_en_kova` | BOOLEAN DEFAULT true | Expuesto en `/api/integrations/kova/catalog` |
+| `usable_en_recetas` | BOOLEAN DEFAULT false | Seleccionable como ingrediente en recetas/adiciones |
+| `descuenta_en_receta` | BOOLEAN DEFAULT false | Descuenta stock al formar parte de una receta |
+| `clasificacion_revision` | BOOLEAN DEFAULT false | Marca ítems ambiguos detectados en el backfill inicial |
+| `clasificacion_nota` | TEXT NULLABLE | Nota explicativa cuando `clasificacion_revision = true` |
 | `requiere_desechable` | BOOLEAN NULLABLE DEFAULT NULL | Indica si el producto aplica cobro de desechables/empaque |
 | `deleted_at` | TIMESTAMP NULLABLE | Eliminación lógica (`SoftDeletes`; libera SKU anexando `_DEL_<id>`) |
 | `timestamps` | — | created_at, updated_at |
 
-**Notas sobre `tipo_producto` (Clasificación Unificada en `Product`):**
-- `SELLABLE_TYPES` (`PLATO`, `PREPARACION`, `SUPLEMENTO`): visibles para venta en POS, Salón, Despachos y catálogo KOVA.
-- `RECIPE_TYPES` (`PLATO`, `PREPARACION`): elaborados mediante motor de recetas y grupos de opciones armables (con soporte `replaces_group_id` en `product_option_groups`).
-- `STOCK_TYPES` (`INSUMO`, `SUPLEMENTO`): controlan stock físico propio en Inventario Físico (`INSUMO` admite `GRAMO`, `MILILITRO` y `UNIDAD`, excluido de ventas directas).
+### `app_settings`
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `id` | BIGINT UNSIGNED PK | Identificador único |
+| `key` | VARCHAR(100) UNIQUE | Clave de configuración (`disposable_billing_mode`, `disposable_default_price`) |
+| `value` | TEXT NULLABLE | Valor persistido de la configuración |
+| `timestamps` | — | created_at, updated_at |
+
+**Notas sobre clasificación (`CatalogClassification` + `Product`):**
+- `tipo` y banderas (`controla_stock`, `visible_en_mesas`, `visible_en_mostrador`, `visible_en_kova`, `usable_en_recetas`, `descuenta_en_receta`) determinan el comportamiento real en todos los canales; `tipo_producto` y `unidad_base` se mantienen sincronizados para compatibilidad histórica.
+- `PLATO` y `PREPARACION`: `controla_stock = false`, visibles en mesas, mostrador y KOVA; elaborados mediante motor de recetas y grupos de opciones armables (con soporte `replaces_group_id` y compatibilidad de agrandados por proteína).
+- `SUPLEMENTO` (incluyendo `agua`/`bebida` envasada): `controla_stock = true` y visibilidad en canales de venta.
+- `INSUMO`: `controla_stock = true`, `usable_en_recetas = true`, `descuenta_en_receta = true`, oculto de ventas directas (`visible_en_* = false`).
 
 ### `recetas`
 | Campo | Tipo | Descripción |

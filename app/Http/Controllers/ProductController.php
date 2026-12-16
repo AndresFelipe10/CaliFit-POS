@@ -450,27 +450,35 @@ class ProductController extends Controller
      */
     public function bulkDestroy(Request $request): RedirectResponse
     {
-        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        $validated = $request->validate([
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer', 'min:1'],
+        ]);
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($validated['ids'] ?? [])))));
         if (empty($ids)) {
             return redirect()->route('products.index')->with('error', 'No seleccionaste ningún producto para eliminar.');
         }
 
         $deleted = [];
         $skipped = [];
-        // Procesar primero platos/preparaciones y por último insumos para permitir borrar ambos en un mismo lote
-        $products = Product::whereIn('id', $ids)
-            ->get()
-            ->sortBy(fn (Product $p) => $p->tipo_producto === 'INSUMO' ? 1 : 0);
 
-        foreach ($products as $product) {
-            $blockers = $this->describeProductBlockers($product);
-            if (! empty($blockers)) {
-                $skipped[] = "{$product->nombre} (" . implode('; ', $blockers) . ")";
-                continue;
+        DB::transaction(function () use ($ids, &$deleted, &$skipped) {
+            // Procesar primero platos/preparaciones y por último insumos para permitir borrar ambos en un mismo lote
+            $products = Product::whereIn('id', $ids)
+                ->get()
+                ->sortBy(fn (Product $p) => $p->tipo_producto === 'INSUMO' ? 1 : 0);
+
+            foreach ($products as $product) {
+                $blockers = $this->describeProductBlockers($product);
+                if (! empty($blockers)) {
+                    $skipped[] = "{$product->nombre} (" . implode('; ', $blockers) . ")";
+                    continue;
+                }
+                $this->softDeleteProductSafely($product);
+                $deleted[] = $product->nombre;
             }
-            $this->softDeleteProductSafely($product);
-            $deleted[] = $product->nombre;
-        }
+        });
 
         $redirect = redirect()->route('products.index');
         if (! empty($deleted)) {

@@ -13,6 +13,7 @@ use App\Models\Sale;
 use App\Services\Sales\SaleService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -134,22 +135,30 @@ class SaleController extends Controller
      */
     public function bulkDestroy(Request $request): RedirectResponse
     {
-        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        $validated = $request->validate([
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer', 'min:1'],
+        ]);
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($validated['ids'] ?? [])))));
         if (empty($ids)) {
             return redirect()->route('reports.sales')->with('error', 'No seleccionaste ninguna venta para anular.');
         }
 
         $cancelled = 0;
         $already = 0;
-        foreach (Sale::whereIn('id', $ids)->get() as $sale) {
-            Gate::authorize('delete', $sale);
-            if ($sale->status === 'cancelled') {
-                $already++;
-                continue;
+
+        DB::transaction(function () use ($ids, $request, &$cancelled, &$already) {
+            foreach (Sale::whereIn('id', $ids)->get() as $sale) {
+                Gate::authorize('delete', $sale);
+                if ($sale->status === 'cancelled') {
+                    $already++;
+                    continue;
+                }
+                $this->saleService->cancelSale($sale, $request->user(), 'Anulación múltiple desde reportes');
+                $cancelled++;
             }
-            $this->saleService->cancelSale($sale, $request->user(), 'Anulación múltiple desde reportes');
-            $cancelled++;
-        }
+        });
 
         $msg = "{$cancelled} venta(s) anulada(s) y stock restaurado.";
         if ($already > 0) {

@@ -280,19 +280,34 @@ class ExpenseController extends Controller
      */
     public function bulkDestroy(Request $request): RedirectResponse
     {
-        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        $validated = $request->validate([
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer', 'min:1'],
+        ]);
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($validated['ids'] ?? [])))));
         if (empty($ids)) {
             return redirect()->route('expenses.index')->with('error', 'No seleccionaste ningún gasto para eliminar.');
         }
 
         $deleted = 0;
-        foreach (Expense::whereIn('id', $ids)->get() as $expense) {
-            Gate::authorize('delete', $expense);
-            if ($expense->attachment_path && Storage::disk('local')->exists($expense->attachment_path)) {
-                Storage::disk('local')->delete($expense->attachment_path);
+        $attachmentsToDelete = [];
+
+        DB::transaction(function () use ($ids, &$deleted, &$attachmentsToDelete) {
+            foreach (Expense::whereIn('id', $ids)->get() as $expense) {
+                Gate::authorize('delete', $expense);
+                if ($expense->attachment_path) {
+                    $attachmentsToDelete[] = $expense->attachment_path;
+                }
+                $expense->delete();
+                $deleted++;
             }
-            $expense->delete();
-            $deleted++;
+        });
+
+        foreach ($attachmentsToDelete as $path) {
+            if (Storage::disk('local')->exists($path)) {
+                Storage::disk('local')->delete($path);
+            }
         }
 
         return redirect()->route('expenses.index')

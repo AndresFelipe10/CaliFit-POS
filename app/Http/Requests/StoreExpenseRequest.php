@@ -79,6 +79,17 @@ class StoreExpenseRequest extends FormRequest
                 $unit = strtolower((string) $this->input('purchase_unit', ''));
                 if ($invProd && ! \App\Support\CatalogClassification::isPurchaseUnitCompatible($invProd->unidad_base, $unit)) {
                     $validator->errors()->add('purchase_unit', "La unidad '{$unit}' no es compatible con {$invProd->nombre} ({$invProd->unidad_base}).");
+                } elseif ($invProd && is_numeric($this->input('purchase_quantity'))) {
+                    $rawQty = (float) $this->input('purchase_quantity');
+                    if (is_finite($rawQty) && $rawQty > 0) {
+                        $converted = app(\App\Services\Inventory\InventoryService::class)->convertPurchaseUnit($rawQty, $unit, $invProd);
+                        if (! is_finite($converted) || $converted > 999999999.999 || ((float) $invProd->stock + $converted) > 999999999.999) {
+                            $validator->errors()->add(
+                                'purchase_quantity',
+                                "La cantidad convertida ({$converted} {$invProd->unidad_base}) excede el límite máximo permitido de inventario."
+                            );
+                        }
+                    }
                 }
             }
         });

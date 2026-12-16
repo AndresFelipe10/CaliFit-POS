@@ -7,6 +7,7 @@ use App\Http\Requests\Category\UpdateCategoryRequest;
 use App\Models\Category;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -130,7 +131,12 @@ class CategoryController extends Controller
     {
         Gate::authorize('viewAny', Category::class);
 
-        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        $validated = $request->validate([
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer', 'min:1'],
+        ]);
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($validated['ids'] ?? [])))));
         if (empty($ids)) {
             return redirect()->route('categories.index')->with('error', 'No seleccionaste ninguna categoría.');
         }
@@ -138,15 +144,17 @@ class CategoryController extends Controller
         $deleted = [];
         $skipped = [];
 
-        foreach (Category::withCount('products')->whereIn('id', $ids)->get() as $cat) {
-            Gate::authorize('delete', $cat);
-            if ($cat->products_count > 0) {
-                $skipped[] = "{$cat->name} ({$cat->products_count} prod.)";
-                continue;
+        DB::transaction(function () use ($ids, &$deleted, &$skipped) {
+            foreach (Category::withCount('products')->whereIn('id', $ids)->get() as $cat) {
+                Gate::authorize('delete', $cat);
+                if ($cat->products_count > 0) {
+                    $skipped[] = "{$cat->name} ({$cat->products_count} prod.)";
+                    continue;
+                }
+                $cat->delete();
+                $deleted[] = $cat->name;
             }
-            $cat->delete();
-            $deleted[] = $cat->name;
-        }
+        });
 
         $redirect = redirect()->route('categories.index');
         if (! empty($deleted)) {

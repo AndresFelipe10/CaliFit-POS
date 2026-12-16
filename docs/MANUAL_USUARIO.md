@@ -95,7 +95,11 @@ Si tu negocio tiene habilitado el perfil de **Restaurante**, dispondrás de mód
    - **LIBRE (Verde)**: Mesa desocupada lista para clientes. Haz clic en **"Abrir Mesa"** para tomar la primera comanda.
    - **OCUPADA (Azul)**: Mesa con consumo activo. Puedes consultar los platos ordenados y agregar nuevas tandas de cocina.
    - **EN COBRO (Amarillo)**: Mesa que ha solicitado la pre-cuenta informativa.
-3. **Comandas por Tandas**: Cada adición de platos se agrupa cronológicamente en tandas (Tanda #1, Tanda #2, etc.), permitiendo enviar únicamente los ítems pendientes a cocina con el botón **"Enviar a Cocina (80 mm)"**.
+3. **Comandas por Tandas, Edición de Mesas y Opciones Armables**:
+   - Cada adición de platos se agrupa cronológicamente en tandas (Tanda #1, Tanda #2, etc.) en vista optimizada de 2 columnas, permitiendo enviar únicamente los ítems pendientes a cocina con el botón **"Enviar a Cocina (80 mm)"**.
+   - Al elegir opciones armables no obligatorias (por ejemplo agrandados o acompañamientos opcionales), puedes usar el botón **"No deseo elegir"** para dejar el grupo sin selección; los agrandados se filtran automáticamente según la proteína compatible elegida.
+   - Los administradores pueden **editar nombre/capacidad o eliminar mesas** directamente desde Salón (el sistema bloquea la eliminación si la mesa tiene una comanda activa).
+   - Desde una comanda activa puedes agregar **empaques desechables** bajo demanda con el botón dedicado; el modo de cobro (`por plato/batido` o `valor único por domicilio`) y su precio por defecto son configurables por el administrador desde **Catálogo Productos → Desechables**.
 
 ### 2. Emisión de Pre-cuenta Informativa (80 mm)
 1. Cuando el cliente en mesa solicita la cuenta antes de pagar, haz clic en **"Pre-cuenta (80 mm)"**.
@@ -125,6 +129,9 @@ Si tu negocio tiene habilitado el perfil de **Restaurante**, dispondrás de mód
 4. **División de Cuenta por Platos (Unitaria y con Venta a Crédito / Fiado)**:
    - Si en una mesa se pidieron varias unidades de un mismo plato (ej. 3 ejecutivos), el modal **"División de Cuenta por Platos"** desagrega automáticamente cada unidad (`Unidad 1 de 3`, `Unidad 2 de 3`, `Unidad 3 de 3`). Basta con **tocar cualquier parte de la fila/tarjeta** (en móvil o escritorio) para seleccionarla y cobrar o emitir **Pre-cuenta Parcial**.
    - También es posible activar la tarjeta destacada **"Despachar bajo Venta a Crédito / Fiado"** sobre las unidades seleccionadas, eligiendo un cliente registrado (o creándolo al instante solo con su **Nombre Completo**; tanto la Cédula/NIT como el Teléfono son opcionales, aunque si falta teléfono verás un aviso sutil recomendado para cobro). La factura parcial queda pendiente en **Cartera / Fiados** sin sumar dinero en caja hasta su abono real, dejando la mesa ocupada/`EN COBRO` por los platos restantes hasta su liquidación final.
+   - En **Cartera / Fiados**, los clientes pueden realizar **abonos parciales o totales combinando múltiples medios de pago** (por ejemplo Efectivo + Transferencia en una sola operación) e imprimir el **comprobante térmico de abono**.
+5. **Acciones Masivas Multi-Selección (Solo Administradores)**:
+   - En **Productos**, **Inventario**, **Adiciones** (incluyendo asignación y edición de precio/estado en lote), **Categorías**, **Clientes**, **Gastos** y **Reportes de Ventas** puedes marcar múltiples registros con la barra flotante de selección múltiple para depurar o actualizar en un solo paso respetando siempre bloqueos de integridad histórica.
 
 ### 5. Cuadre de Caja Diario Adaptativo para Restaurantes
 1. En el menú **Cuadre de Caja**, los restaurantes disfrutan de un desglose especializado:

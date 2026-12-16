@@ -203,7 +203,12 @@ class AdditionController extends Controller
      */
     public function bulkDestroy(\Illuminate\Http\Request $request): RedirectResponse
     {
-        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        $validated = $request->validate([
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer', 'min:1'],
+        ]);
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($validated['ids'] ?? [])))));
         if (empty($ids)) {
             return redirect()->route('additions.index')->with('error', 'No seleccionaste ninguna adición.');
         }
@@ -211,19 +216,19 @@ class AdditionController extends Controller
         $deleted = 0;
         $archived = 0;
 
-        foreach (Addition::whereIn('id', $ids)->get() as $addition) {
-            if ($addition->saleDetailAdditions()->exists()) {
-                $addition->update(['activo' => false]);
-                $archived++;
-            } else {
-                DB::transaction(function () use ($addition) {
+        DB::transaction(function () use ($ids, &$deleted, &$archived) {
+            foreach (Addition::whereIn('id', $ids)->get() as $addition) {
+                if ($addition->saleDetailAdditions()->exists()) {
+                    $addition->update(['activo' => false]);
+                    $archived++;
+                } else {
                     $addition->items()->delete();
                     $addition->products()->detach();
                     $addition->delete();
-                });
-                $deleted++;
+                    $deleted++;
+                }
             }
-        }
+        });
 
         $msg = [];
         if ($deleted > 0) $msg[] = "{$deleted} eliminada(s)";
