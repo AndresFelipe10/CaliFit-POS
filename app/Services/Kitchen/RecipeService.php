@@ -92,13 +92,32 @@ class RecipeService
                 ->keyBy('id');
 
             // Si un grupo opcional seleccionado (ej. "Agrandado") reemplaza a otro grupo (ej. "Proteína"),
-            // se omite el consumo del grupo reemplazado para evitar doble descuento.
+            // se omite el consumo del grupo reemplazado para evitar doble descuento, protegiendo contra
+            // auto-referencias, grupos de otro producto o ciclos mutuos.
             $replacedGroupIds = [];
             foreach ($normalizedOptionIds as $optionId) {
                 $optCheck = $options->get($optionId);
-                if ($optCheck && $optCheck->group && $optCheck->group->replaces_group_id) {
-                    $replacedGroupIds[(int) $optCheck->group->replaces_group_id] = true;
+                if (! $optCheck || ! $optCheck->group || ! $optCheck->group->replaces_group_id) {
+                    continue;
                 }
+
+                $sourceGroupId = (int) $optCheck->group_id;
+                $targetGroupId = (int) $optCheck->group->replaces_group_id;
+                $targetGroup = $optCheck->group->replacesGroup;
+
+                if ($targetGroupId === $sourceGroupId) {
+                    continue;
+                }
+
+                if ($targetGroup && (int) $targetGroup->product_id !== (int) $product->id) {
+                    continue;
+                }
+
+                if (isset($replacedGroupIds[$sourceGroupId])) {
+                    continue;
+                }
+
+                $replacedGroupIds[$targetGroupId] = true;
             }
 
             foreach ($normalizedOptionIds as $optionId) {

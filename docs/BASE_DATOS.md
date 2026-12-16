@@ -71,13 +71,14 @@ Este sistema NO utiliza multi-tenancy. No existe columna `business_id` ni tabla 
 | `precio_compra` | DECIMAL(12,2) NULLABLE | Precio de compra por unidad base |
 | `precio_venta` | DECIMAL(12,2) | Precio de venta al público |
 | `activo` | BOOLEAN DEFAULT true | Estado de activación |
+| `requiere_desechable` | BOOLEAN NULLABLE DEFAULT NULL | Indica si el producto aplica cobro de desechables/empaque |
+| `deleted_at` | TIMESTAMP NULLABLE | Eliminación lógica (`SoftDeletes`; libera SKU anexando `_DEL_<id>`) |
 | `timestamps` | — | created_at, updated_at |
 
-**Notas sobre `tipo_producto`:**
-- `INSUMO`: Materia prima de cocina (carnes, granos, verduras, aceites). Stock en gramos/mililitros.
-- `PREPARACION`: Producto intermedio elaborado en cocina (salsas, bases).
-- `PLATO`: Preparación compuesta con receta y adiciones. Descuenta insumos via motor de recetas.
-- `SUPLEMENTO`: Producto terminado de venta directa. Stock en unidades.
+**Notas sobre `tipo_producto` (Clasificación Unificada en `Product`):**
+- `SELLABLE_TYPES` (`PLATO`, `PREPARACION`, `SUPLEMENTO`): visibles para venta en POS, Salón, Despachos y catálogo KOVA.
+- `RECIPE_TYPES` (`PLATO`, `PREPARACION`): elaborados mediante motor de recetas y grupos de opciones armables (con soporte `replaces_group_id` en `product_option_groups`).
+- `STOCK_TYPES` (`INSUMO`, `SUPLEMENTO`): controlan stock físico propio en Inventario Físico (`INSUMO` admite `GRAMO`, `MILILITRO` y `UNIDAD`, excluido de ventas directas).
 
 ### `recetas`
 | Campo | Tipo | Descripción |

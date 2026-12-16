@@ -730,4 +730,53 @@ class KovaIntegrationTest extends TestCase
         $this->assertEquals(3000.0, (float) $detailEmp->unit_price);
         $this->assertEquals(1.0, (float) $detailEmp->quantity);
     }
+
+    public function test_kova_order_status_enforces_auth_returns_404_when_missing_and_catalog_exposes_replaces_group_id(): void
+    {
+        $headers = ['X-Kova-Token' => $this->validToken];
+
+        // 1. Requiere token válido (401)
+        $this->getJson('/api/integrations/kova/orders/NO-EXISTE/status')->assertStatus(401);
+
+        // 2. Referencia inexistente retorna 404 JSON limpio
+        $this->getJson('/api/integrations/kova/orders/NO-EXISTE-999/status', $headers)
+            ->assertStatus(404)
+            ->assertJsonPath('ok', false)
+            ->assertJsonPath('found', false);
+
+        // 3. Consulta estado de venta directa (sales.external_reference)
+        $this->postJson('/api/integrations/kova/orders', [
+            'external_reference' => 'DOM-STATUS-01',
+            'order_type' => 'delivery',
+            'items' => [['sku' => 'PLATO-FIT-01', 'nombre' => 'Plato Fit Pollo', 'cantidad' => 1]],
+        ], $headers)->assertStatus(201);
+
+        $this->getJson('/api/integrations/kova/orders/DOM-STATUS-01/status', $headers)
+            ->assertStatus(200)
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('found', true)
+            ->assertJsonPath('mode', 'sale')
+            ->assertJsonPath('status', 'closed');
+
+        // 4. /catalog expone replaces_group_id en option_groups
+        $plato = Product::where('sku', 'PLATO-FIT-01')->firstOrFail();
+        $grpBase = ProductOptionGroup::create([
+            'product_id' => $plato->id,
+            'nombre' => 'Proteína Base',
+            'requerido' => true,
+            'orden' => 0,
+        ]);
+        $grpAgr = ProductOptionGroup::create([
+            'product_id' => $plato->id,
+            'nombre' => 'Agrandado',
+            'requerido' => false,
+            'replaces_group_id' => $grpBase->id,
+            'orden' => 1,
+        ]);
+
+        $catRes = $this->getJson('/api/integrations/kova/catalog', $headers)->assertStatus(200);
+        $platoData = collect($catRes->json('products'))->firstWhere('sku', 'PLATO-FIT-01');
+        $agrData = collect($platoData['option_groups'])->firstWhere('id', $grpAgr->id);
+        $this->assertEquals($grpBase->id, $agrData['replaces_group_id']);
+    }
 }

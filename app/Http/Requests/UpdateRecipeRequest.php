@@ -57,7 +57,26 @@ class UpdateRecipeRequest extends FormRequest
 
     public static function validateOptionGroups(Validator $validator, array $rawGroups, ?Product $targetDish, $products): void
     {
+        $replacesMap = [];
         foreach ($rawGroups as $gIdx => $group) {
+            $gKey = (string) $gIdx;
+            if (array_key_exists('replaces_group_index', $group) && $group['replaces_group_index'] !== '' && $group['replaces_group_index'] !== null) {
+                $targetKey = (string) $group['replaces_group_index'];
+                if ($targetKey === $gKey) {
+                    $validator->errors()->add(
+                        "option_groups.{$gIdx}.replaces_group_index",
+                        'Un grupo de opciones no puede reemplazarse a sí mismo.'
+                    );
+                } elseif (! array_key_exists($targetKey, $rawGroups)) {
+                    $validator->errors()->add(
+                        "option_groups.{$gIdx}.replaces_group_index",
+                        'El grupo objetivo a reemplazar no existe en esta receta.'
+                    );
+                } else {
+                    $replacesMap[$gKey] = $targetKey;
+                }
+            }
+
             foreach (($group['options'] ?? []) as $oIdx => $opt) {
                 $seenOptIngs = [];
                 foreach (($opt['ingredients'] ?? []) as $iIdx => $optIng) {
@@ -99,6 +118,28 @@ class UpdateRecipeRequest extends FormRequest
                         }
                     }
                 }
+            }
+        }
+
+        foreach ($replacesMap as $startKey => $nextKey) {
+            $visited = [$startKey => true];
+            $cursor = $nextKey;
+            while ($cursor !== null && isset($replacesMap[$cursor])) {
+                if (isset($visited[$cursor])) {
+                    $validator->errors()->add(
+                        "option_groups.{$startKey}.replaces_group_index",
+                        'No se permiten ciclos de reemplazo entre grupos de opciones.'
+                    );
+                    break;
+                }
+                $visited[$cursor] = true;
+                $cursor = $replacesMap[$cursor];
+            }
+            if ($cursor !== null && isset($visited[$cursor])) {
+                $validator->errors()->add(
+                    "option_groups.{$startKey}.replaces_group_index",
+                    'No se permiten ciclos de reemplazo entre grupos de opciones.'
+                );
             }
         }
     }
