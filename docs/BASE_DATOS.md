@@ -83,6 +83,7 @@ Este sistema NO utiliza multi-tenancy. No existe columna `business_id` ni tabla 
 | `sku` | VARCHAR(50) UNIQUE | Código único de producto (autogenerado sin colisión con `withTrashed()`) |
 | `tipo_producto` | ENUM('INSUMO', 'PREPARACION', 'PLATO', 'SUPLEMENTO') | Clasificación legada del ítem (sincronizada con `tipo`) |
 | `tipo` | VARCHAR(30) DEFAULT 'plato' | Taxonomía unificada (`plato`, `bebida`, `agua`, `batido`, `suplemento`, `insumo`) |
+| `insumo_tipo` | VARCHAR(30) NULLABLE | Subtipo exclusivo para insumos (`cocina`, `bebidas`, `deportivo`); `NULL` en productos de carta |
 | `unidad_base` | ENUM('UNIDAD', 'GRAMO', 'MILILITRO') | Unidad interna de medición |
 | `unidad` | VARCHAR(20) DEFAULT 'unidad' | Unidad normalizada (`g`, `kg`, `ml`, `l`, `unidad`) |
 | `category_id` | FK categories NULLABLE | Categoría del producto |
@@ -113,9 +114,9 @@ Este sistema NO utiliza multi-tenancy. No existe columna `business_id` ni tabla 
 
 **Notas sobre clasificación (`CatalogClassification` + `Product`):**
 - `tipo` y banderas (`controla_stock`, `visible_en_mesas`, `visible_en_mostrador`, `visible_en_kova`, `usable_en_recetas`, `descuenta_en_receta`) determinan el comportamiento real en todos los canales; `tipo_producto` y `unidad_base` se mantienen sincronizados para compatibilidad histórica.
-- `PLATO` y `PREPARACION`: `controla_stock = false`, visibles en mesas, mostrador y KOVA; elaborados mediante motor de recetas y grupos de opciones armables (con soporte `replaces_group_id` y compatibilidad de agrandados por proteína).
-- `SUPLEMENTO` (incluyendo `agua`/`bebida` envasada): `controla_stock = true` y visibilidad en canales de venta.
-- `INSUMO`: `controla_stock = true`, `usable_en_recetas = true`, `descuenta_en_receta = true`, oculto de ventas directas (`visible_en_* = false`).
+- **Categorías de Carta (`/categories`):** Garantiza 5 categorías base (*Ejecutivos*, *Bandejas*, *Bebidas*, *Batidos*, *Platos Especiales*) sin duplicar existentes; los 3 modos de stock (`receta`, `stock_propio`, `sin_control`) se definen por producto con herencia inicial desde la categoría.
+- **3 Modos de Stock en Carta:** `Por Receta` (`usesRecipe()`, sin stock propio, descuenta ingredientes de receta/opciones), `Con Stock Propio` (`controla_stock = true`, aparece en Inventario y alertas de stock crítico), y `Sin control de stock` (`controla_stock = false`, sin receta, se vende libremente en Mostrador, Mesas, Despachos y KOVA sin marcarse `agotado`).
+- **3 Tipos de Insumo (`insumo_tipo`):** `cocina` (*Insumos de Cocina*), `bebidas` (*Insumos de Bebidas*) y `deportivo` (*Insumos Deportivos*). No requieren `category_id` (`nullable`) y el servidor fuerza estrictamente `visible_en_mesas = false`, `visible_en_mostrador = false`, `visible_en_kova = false` y `usable_en_recetas = true`.
 
 ### `recetas`
 | Campo | Tipo | Descripción |

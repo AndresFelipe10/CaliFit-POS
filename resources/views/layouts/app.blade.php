@@ -1473,8 +1473,20 @@
                             try {
                                 const saved = localStorage.getItem(PREFIX + scope);
                                 if (saved && saved.trim() !== '') {
-                                    window.location.replace(window.location.pathname + '?' + saved);
-                                    return;
+                                    const parsed = new URLSearchParams(saved);
+                                    const sanitized = new URLSearchParams();
+                                    fieldNames.forEach(name => {
+                                        const v = parsed.get(name);
+                                        if (v !== null && v.trim() !== '') {
+                                            sanitized.set(name, v.trim());
+                                        }
+                                    });
+                                    const cleanQs = sanitized.toString();
+                                    if (cleanQs !== '') {
+                                        window.location.replace(window.location.pathname + '?' + cleanQs);
+                                        return;
+                                    }
+                                    clearFilters(scope);
                                 }
                             } catch (e) {}
                         }

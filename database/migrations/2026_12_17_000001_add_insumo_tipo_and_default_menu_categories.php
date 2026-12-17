@@ -5,6 +5,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 return new class extends Migration
 {
@@ -97,13 +98,15 @@ return new class extends Migration
             ],
         ];
 
+        $existingNormalized = DB::table('categories')
+            ->pluck('name')
+            ->map(fn ($name) => Str::lower(Str::ascii(trim((string) $name))))
+            ->flip();
+
         $now = now();
         foreach ($defaults as $cat) {
-            $exists = DB::table('categories')
-                ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($cat['name'])])
-                ->exists();
-
-            if ($exists) {
+            $normalizedName = Str::lower(Str::ascii(trim($cat['name'])));
+            if ($existingNormalized->has($normalizedName)) {
                 continue;
             }
 
@@ -122,6 +125,7 @@ return new class extends Migration
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
+            $existingNormalized->put($normalizedName, true);
         }
     }
 };

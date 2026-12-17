@@ -784,6 +784,17 @@ class ProductController extends Controller
                     $stockInicial = round($parseNum($row['stock_inicial'] ?? ($row['stock'] ?? 0), 0.0), 3);
                     $stockMinimo = round($parseNum($row['stock_minimo'] ?? 5, 5.0), 3);
 
+                    if (! is_finite($stockInicial) || $stockInicial > 999999999.999 || ! is_finite($stockMinimo) || $stockMinimo > 999999999.999) {
+                        throw new \InvalidArgumentException("Fila " . ($idx + 1) . " ('{$nombre}'): el stock excede el límite máximo permitido (999.999.999,999).");
+                    }
+                    if (! is_finite($precioCompra) || $precioCompra > 9999999999.99 || ! is_finite($precioVenta) || $precioVenta > 9999999999.99) {
+                        throw new \InvalidArgumentException("Fila " . ($idx + 1) . " ('{$nombre}'): el precio excede el límite máximo permitido.");
+                    }
+
+                    $insumoTipo = $resolvedTipo === 'insumo'
+                        ? CatalogClassification::inferInsumoTipo($nombre, $categoryModel?->name)
+                        : null;
+
                     $rawSku = strtoupper(trim((string) ($row['sku'] ?? '')));
                     $sku = $rawSku !== '' ? Str::limit($rawSku, 50, '') : Product::generateUniqueSku($resolvedTipo);
                     if (Product::withTrashed()->where('sku', $sku)->exists()) {
@@ -796,6 +807,7 @@ class ProductController extends Controller
                         'descripcion' => trim((string) ($row['descripcion'] ?? '')) ?: null,
                         'tipo_producto' => $tipo,
                         'tipo' => $resolvedTipo,
+                        'insumo_tipo' => $insumoTipo,
                         'unidad_base' => $unidad,
                         'unidad' => $defaults['unidad'],
                         'controla_stock' => $defaults['controla_stock'],

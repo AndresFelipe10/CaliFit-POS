@@ -14,6 +14,10 @@ trait PersistsIndexFilters
      */
     protected function syncStickyFilters(Request $request, string $scope, array $keys, string $routeName): ?RedirectResponse
     {
+        if ($request->expectsJson()) {
+            return null;
+        }
+
         if ($request->boolean('clear_filters')) {
             session()->forget("sticky_filters.{$scope}");
             session()->flash('cleared_sticky_filter', $scope);

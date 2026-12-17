@@ -91,11 +91,14 @@ class UpdateProductRequest extends FormRequest
             }
         }
 
-        if ($itemScope === 'insumo') {
+        if ($itemScope === 'insumo' || $tipo === 'insumo' || $tipoProducto === 'INSUMO') {
             $merge['visible_en_mesas'] = false;
             $merge['visible_en_mostrador'] = false;
             $merge['visible_en_kova'] = false;
             $merge['usable_en_recetas'] = true;
+            if ($itemScope === 'insumo' && ! $this->filled('category_id')) {
+                $merge['category_id'] = null;
+            }
             if ($stockMode === 'sin_control') {
                 $merge['controla_stock'] = false;
                 $merge['descuenta_en_receta'] = false;
