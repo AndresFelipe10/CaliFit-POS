@@ -29,7 +29,7 @@
 
 <!-- Barra de Búsqueda y Filtros -->
 <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-4">
-    <form method="GET" action="{{ route('additions.index') }}" class="row g-2 align-items-center">
+    <form method="GET" action="{{ route('additions.index') }}" class="row g-2 align-items-center" data-sticky-filter="additions">
         <div class="col-12 col-md-7">
             <div class="input-group">
                 <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
@@ -52,7 +52,7 @@
                 <i class="bi bi-search me-1"></i> Buscar
             </button>
             @if (request()->hasAny(['search', 'status']))
-                <a href="{{ route('additions.index') }}" class="btn btn-light rounded-pill text-secondary" title="Limpiar búsqueda">
+                <a href="{{ route('additions.index', ['clear_filters' => 1]) }}" class="btn btn-light rounded-pill text-secondary" title="Limpiar búsqueda" data-clear-sticky-filters="additions">
                     <i class="bi bi-x-lg"></i>
                 </a>
             @endif

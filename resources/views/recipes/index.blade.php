@@ -42,7 +42,7 @@
 
 <!-- Barra de Búsqueda y Filtros de Recetas -->
 <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-4">
-    <form method="GET" action="{{ route('recipes.index') }}" class="row g-2 align-items-center">
+    <form method="GET" action="{{ route('recipes.index') }}" class="row g-2 align-items-center" data-sticky-filter="recipes">
         <div class="col-md-5">
             <div class="input-group">
                 <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
@@ -75,7 +75,7 @@
                 Buscar
             </button>
             @if (request()->hasAny(['search', 'category_id', 'status']))
-                <a href="{{ route('recipes.index') }}" class="btn btn-light rounded-pill text-secondary" title="Limpiar búsqueda">
+                <a href="{{ route('recipes.index', ['clear_filters' => 1]) }}" class="btn btn-light rounded-pill text-secondary" title="Limpiar búsqueda" data-clear-sticky-filters="recipes">
                     <i class="bi bi-x-lg"></i>
                 </a>
             @endif

@@ -19,6 +19,7 @@ use App\Models\RestaurantOrderItem;
 use App\Models\User;
 use App\Support\CatalogClassification;
 use App\Traits\NormalizesCurrencyInputs;
+use App\Traits\PersistsIndexFilters;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,12 +30,16 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProductController extends Controller
 {
-    use NormalizesCurrencyInputs;
+    use NormalizesCurrencyInputs, PersistsIndexFilters;
     /**
      * Display a listing of products with type filter tabs and search.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
+        if ($clearRedirect = $this->syncStickyFilters($request, 'products', ['search', 'tipo', 'category_id', 'stock_state', 'status'], 'products.index')) {
+            return $clearRedirect;
+        }
+
         $query = Product::with(['category', 'receta']);
 
         if ($search = $request->input('search')) {
@@ -46,9 +51,11 @@ class ProductController extends Controller
         }
 
         if ($tipo = $request->input('tipo')) {
-            if (in_array($tipo, ['INSUMO', 'PREPARACION', 'PLATO', 'SUPLEMENTO'], true)) {
+            if ($tipo === 'bebida') {
+                $query->whereIn('tipo', ['bebida', 'agua']);
+            } elseif (in_array($tipo, ['INSUMO', 'PREPARACION', 'PLATO', 'SUPLEMENTO'], true)) {
                 $query->where('tipo_producto', $tipo);
-            } elseif (in_array($tipo, ['plato', 'bebida', 'agua', 'batido', 'suplemento', 'insumo'], true)) {
+            } elseif (in_array($tipo, ['plato', 'agua', 'batido', 'suplemento', 'insumo'], true)) {
                 $query->where('tipo', $tipo);
             }
         }
@@ -89,7 +96,12 @@ class ProductController extends Controller
         // Conteos para pestañas
         $totalCount = Product::count();
         $platosCount = Product::where('tipo_producto', 'PLATO')->count();
-        $suplementosCount = Product::where('tipo_producto', 'SUPLEMENTO')->count();
+        $bebidasCount = Product::whereIn('tipo', ['bebida', 'agua'])->count();
+        $suplementosCount = Product::where('tipo_producto', 'SUPLEMENTO')
+            ->where(function ($q) {
+                $q->whereNull('tipo')->orWhereNotIn('tipo', ['bebida', 'agua']);
+            })
+            ->count();
         $insumosCount = Product::where('tipo_producto', 'INSUMO')->count();
         $prepCount = Product::where('tipo_producto', 'PREPARACION')->count();
 
@@ -102,6 +114,7 @@ class ProductController extends Controller
             'allBulkItems',
             'totalCount',
             'platosCount',
+            'bebidasCount',
             'suplementosCount',
             'insumosCount',
             'prepCount',
@@ -234,7 +247,7 @@ class ProductController extends Controller
             return $product;
         });
 
-        return redirect()->route('products.index')
+        return $this->redirectWithStickyFilters('products.index', 'products')
             ->with('success', "Producto '{$product->nombre}' creado exitosamente.");
     }
 
@@ -289,7 +302,7 @@ class ProductController extends Controller
             );
         }
 
-        return redirect()->route('products.index')
+        return $this->redirectWithStickyFilters('products.index', 'products')
             ->with('success', "Producto '{$product->nombre}' actualizado exitosamente.");
     }
 
@@ -301,7 +314,7 @@ class ProductController extends Controller
         $product->update(['activo' => ! $product->activo]);
         $statusText = $product->activo ? 'activado' : 'desactivado';
 
-        return redirect()->route('products.index')
+        return $this->redirectWithStickyFilters('products.index', 'products')
             ->with('success', "Producto '{$product->nombre}' {$statusText}.");
     }
 
@@ -436,12 +449,12 @@ class ProductController extends Controller
     public function destroy(Product $product): RedirectResponse
     {
         if ($blockingError = $this->validateProductDeletion($product)) {
-            return redirect()->route('products.index')->with('error', $blockingError);
+            return $this->redirectWithStickyFilters('products.index', 'products')->with('error', $blockingError);
         }
 
         $this->softDeleteProductSafely($product);
 
-        return redirect()->route('products.index')
+        return $this->redirectWithStickyFilters('products.index', 'products')
             ->with('success', "Producto '{$product->nombre}' eliminado del catálogo. Todas las ventas e historiales anteriores permanecen intactos.");
     }
 
@@ -457,7 +470,7 @@ class ProductController extends Controller
 
         $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($validated['ids'] ?? [])))));
         if (empty($ids)) {
-            return redirect()->route('products.index')->with('error', 'No seleccionaste ningún producto para eliminar.');
+            return $this->redirectWithStickyFilters('products.index', 'products')->with('error', 'No seleccionaste ningún producto para eliminar.');
         }
 
         $deleted = [];
@@ -480,7 +493,7 @@ class ProductController extends Controller
             }
         });
 
-        $redirect = redirect()->route('products.index');
+        $redirect = $this->redirectWithStickyFilters('products.index', 'products');
         if (! empty($deleted)) {
             $redirect->with('success', count($deleted) . ' producto(s) eliminado(s) correctamente.');
         }
@@ -618,7 +631,7 @@ class ProductController extends Controller
             fputcsv($out, ['Pechuga de Pollo', 'INSUMO', 'GRAMO', 'Proteinas', '18', '0', '5000', '1000', ''], ';');
             fputcsv($out, ['Carne de Res Magra', 'INSUMO', 'GRAMO', 'Proteinas', '24', '0', '4000', '1000', ''], ';');
             fputcsv($out, ['Plato Fit Especial', 'PLATO', 'UNIDAD', 'Platos Fit', '0', '24000', '0', '5', ''], ';');
-            fputcsv($out, ['Agua Mineral 500ml', 'SUPLEMENTO', 'UNIDAD', 'Bebidas', '1500', '3500', '24', '6', ''], ';');
+            fputcsv($out, ['Agua Mineral 500ml', 'BEBIDA', 'UNIDAD', 'Bebidas', '1500', '3500', '24', '6', ''], ';');
             fclose($out);
         }, 200, $headers);
     }
@@ -678,13 +691,23 @@ class ProductController extends Controller
             DB::transaction(function () use ($rows, $userId, &$categoriesMap, &$createdCount) {
                 foreach ($rows as $idx => $row) {
                     $nombre = Str::limit(trim((string) ($row['nombre'] ?? '')), 150, '');
-                    $tipo = strtoupper(trim((string) ($row['tipo_producto'] ?? 'PLATO')));
-                    if (! in_array($tipo, ['INSUMO', 'PREPARACION', 'PLATO', 'SUPLEMENTO'], true)) {
-                        throw new \InvalidArgumentException("Fila " . ($idx + 1) . " ('{$nombre}'): tipo '{$tipo}' inválido (usa PLATO, INSUMO, SUPLEMENTO o PREPARACION).");
+                    $rawTipo = strtoupper(trim((string) ($row['tipo_producto'] ?? 'PLATO')));
+                    if (! in_array($rawTipo, ['INSUMO', 'PREPARACION', 'PLATO', 'SUPLEMENTO', 'BEBIDA', 'AGUA', 'BATIDO'], true)) {
+                        throw new \InvalidArgumentException("Fila " . ($idx + 1) . " ('{$nombre}'): tipo '{$rawTipo}' inválido (usa PLATO, BEBIDA, AGUA, INSUMO, SUPLEMENTO o PREPARACION).");
                     }
 
+                    $resolvedTipo = match ($rawTipo) {
+                        'BEBIDA' => 'bebida',
+                        'AGUA' => 'agua',
+                        'BATIDO', 'PREPARACION' => 'batido',
+                        'INSUMO' => 'insumo',
+                        'PLATO' => 'plato',
+                        default => 'suplemento',
+                    };
+                    $tipo = CatalogClassification::legacyTipoFromTipo($resolvedTipo);
+
                     $unidad = strtoupper(trim((string) ($row['unidad_base'] ?? ($tipo === 'INSUMO' ? 'GRAMO' : 'UNIDAD'))));
-                    if ($tipo === 'SUPLEMENTO') {
+                    if ($resolvedTipo === 'suplemento') {
                         $unidad = 'UNIDAD';
                     } elseif ($tipo === 'INSUMO' && ! in_array($unidad, ['GRAMO', 'MILILITRO', 'UNIDAD'], true)) {
                         $unidad = 'GRAMO';
@@ -693,18 +716,29 @@ class ProductController extends Controller
                     }
 
                     $categoryId = ! empty($row['category_id']) ? (int) $row['category_id'] : null;
+                    $categoryModel = $categoryId ? Category::find($categoryId) : null;
                     if (! $categoryId && ! empty($row['categoria'])) {
                         $catName = trim((string) $row['categoria']);
                         $catKey = Str::lower(Str::ascii($catName));
                         if (! $categoriesMap->has($catKey)) {
                             $newCat = Category::create([
                                 'name' => Str::limit($catName, 80, ''),
+                                'tipo' => $resolvedTipo,
                                 'is_active' => true,
                             ]);
                             $categoriesMap->put($catKey, $newCat);
                         }
-                        $categoryId = $categoriesMap->get($catKey)->id;
+                        $categoryModel = $categoriesMap->get($catKey);
+                        $categoryId = $categoryModel->id;
                     }
+
+                    if ($rawTipo === 'SUPLEMENTO' && $categoryModel && in_array($categoryModel->tipo, ['bebida', 'agua'], true)) {
+                        $resolvedTipo = $categoryModel->tipo;
+                    } elseif ($rawTipo === 'SUPLEMENTO') {
+                        $resolvedTipo = CatalogClassification::defaultTipoFromLegacy('SUPLEMENTO', $nombre, $categoryModel?->name);
+                    }
+
+                    $defaults = CatalogClassification::defaultsForType($resolvedTipo, CatalogClassification::unitFromLegacy($unidad));
 
                     $parseNum = function ($val, $default = 0.0) {
                         $s = trim((string) ($val ?? ''));
@@ -726,9 +760,9 @@ class ProductController extends Controller
                     $stockMinimo = round($parseNum($row['stock_minimo'] ?? 5, 5.0), 3);
 
                     $rawSku = strtoupper(trim((string) ($row['sku'] ?? '')));
-                    $sku = $rawSku !== '' ? Str::limit($rawSku, 50, '') : Product::generateUniqueSku($tipo);
+                    $sku = $rawSku !== '' ? Str::limit($rawSku, 50, '') : Product::generateUniqueSku($resolvedTipo);
                     if (Product::withTrashed()->where('sku', $sku)->exists()) {
-                        $sku = Product::generateUniqueSku($tipo);
+                        $sku = Product::generateUniqueSku($resolvedTipo);
                     }
 
                     $product = Product::create([
@@ -736,7 +770,15 @@ class ProductController extends Controller
                         'nombre' => $nombre,
                         'descripcion' => trim((string) ($row['descripcion'] ?? '')) ?: null,
                         'tipo_producto' => $tipo,
+                        'tipo' => $resolvedTipo,
                         'unidad_base' => $unidad,
+                        'unidad' => $defaults['unidad'],
+                        'controla_stock' => $defaults['controla_stock'],
+                        'visible_en_mesas' => $defaults['visible_en_mesas'],
+                        'visible_en_mostrador' => $defaults['visible_en_mostrador'],
+                        'visible_en_kova' => $defaults['visible_en_kova'],
+                        'usable_en_recetas' => $defaults['usable_en_recetas'],
+                        'descuenta_en_receta' => $defaults['descuenta_en_receta'],
                         'category_id' => $categoryId,
                         'stock' => $stockInicial,
                         'stock_minimo' => $stockMinimo,

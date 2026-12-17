@@ -39,12 +39,13 @@
                     @php
                         $isRecipeItem = $p->usesRecipe();
                         $catName = $p->category?->name ?? 'Sin categoría';
+                        $pickerType = in_array($p->tipo ?? null, ['bebida', 'agua'], true) ? 'BEBIDA' : $p->tipo_producto;
                     @endphp
                     <option value="{{ $p->id }}"
                             data-name="{{ $p->nombre }}"
                             data-sku="{{ $p->sku }}"
                             data-price="{{ $p->precio_venta }}"
-                            data-type="{{ $p->tipo_producto }}"
+                            data-type="{{ $pickerType }}"
                             data-cat-id="{{ $p->category_id ?? '' }}"
                             data-cat-name="{{ $catName }}"
                             data-is-dish="{{ $isRecipeItem ? '1' : '0' }}">
@@ -82,6 +83,13 @@
         <button type="button"
                 class="btn btn-sm rounded-pill px-2.5 py-0 fw-semibold btn-outline-secondary picker-type-pill"
                 data-picker-type="{{ $pickerPrefix }}"
+                data-type="BEBIDA"
+                onclick="window.CALIFIT_PICKER.setType('{{ $pickerPrefix }}', 'BEBIDA', this)">
+            <i class="bi bi-cup-straw me-1"></i>Bebidas
+        </button>
+        <button type="button"
+                class="btn btn-sm rounded-pill px-2.5 py-0 fw-semibold btn-outline-secondary picker-type-pill"
+                data-picker-type="{{ $pickerPrefix }}"
                 data-type="SUPLEMENTO"
                 onclick="window.CALIFIT_PICKER.setType('{{ $pickerPrefix }}', 'SUPLEMENTO', this)">
             <i class="bi bi-capsule me-1"></i>Suplementos
@@ -101,13 +109,23 @@
                 Todas
             </button>
             @foreach($pickerCategories as $cat)
+                @php
+                    $catBtnIcon = match($cat->tipo ?? '') {
+                        'bebida' => 'bi-cup-straw',
+                        'agua' => 'bi-droplet-fill',
+                        'batido' => 'bi-cup-hot',
+                        'suplemento' => 'bi-capsule',
+                        'plato' => 'bi-egg-fried',
+                        default => '',
+                    };
+                @endphp
                 <button type="button"
                         class="btn btn-sm rounded-pill px-2 py-0 btn-outline-secondary picker-cat-pill"
                         style="font-size: 0.74rem;"
                         data-picker-cat="{{ $pickerPrefix }}"
                         data-cat-id="{{ $cat->id }}"
                         onclick="window.CALIFIT_PICKER.setCategory('{{ $pickerPrefix }}', '{{ $cat->id }}', this)">
-                    {{ $cat->name }}
+                    @if($catBtnIcon)<i class="bi {{ $catBtnIcon }} me-1"></i>@endif{{ $cat->name }}
                 </button>
             @endforeach
         </div>
@@ -121,10 +139,13 @@
             @php
                 $isRecipeItem = $p->usesRecipe();
                 $catName = $p->category?->name ?? 'General';
-                $badgeMeta = match($p->tipo_producto) {
-                    'PLATO' => ['label' => 'Plato', 'cls' => 'bg-success-subtle text-success'],
-                    'PREPARACION' => ['label' => 'Batido', 'cls' => 'bg-info-subtle text-info'],
-                    default => ['label' => 'Directo', 'cls' => 'bg-primary-subtle text-primary'],
+                $pickerType = in_array($p->tipo ?? null, ['bebida', 'agua'], true) ? 'BEBIDA' : $p->tipo_producto;
+                $badgeMeta = match(true) {
+                    $p->tipo_producto === 'PLATO' => ['label' => 'Plato', 'icon' => 'bi-egg-fried', 'cls' => 'bg-success-subtle text-success'],
+                    $p->tipo_producto === 'PREPARACION' => ['label' => 'Batido', 'icon' => 'bi-cup-hot', 'cls' => 'bg-info-subtle text-info'],
+                    ($p->tipo ?? null) === 'agua' => ['label' => 'Agua', 'icon' => 'bi-droplet-fill', 'cls' => 'bg-info-subtle text-dark'],
+                    ($p->tipo ?? null) === 'bebida' => ['label' => 'Bebida', 'icon' => 'bi-cup-straw', 'cls' => 'bg-primary-subtle text-primary'],
+                    default => ['label' => 'Suplemento', 'icon' => 'bi-capsule', 'cls' => 'bg-secondary-subtle text-dark'],
                 };
             @endphp
             <div class="col picker-card-col"
@@ -134,14 +155,14 @@
                  data-sku="{{ mb_strtolower($p->sku) }}"
                  data-cat-name="{{ mb_strtolower($catName) }}"
                  data-cat-id="{{ $p->category_id ?? '' }}"
-                 data-type="{{ $p->tipo_producto }}">
+                 data-type="{{ $pickerType }}">
                 <button type="button"
                         class="w-100 h-100 text-start btn btn-light border rounded-3 p-2 d-flex flex-column justify-content-between picker-product-card"
                         data-product-id="{{ $p->id }}"
                         onclick="window.CALIFIT_PICKER.selectProduct('{{ $pickerPrefix }}', '{{ $p->id }}')">
                     <div class="d-flex justify-content-between align-items-center gap-1 mb-1 w-100">
                         <span class="badge {{ $badgeMeta['cls'] }} rounded-pill px-1.5 py-0" style="font-size: 0.66rem;">
-                            {{ $badgeMeta['label'] }}
+                            <i class="bi {{ $badgeMeta['icon'] }} me-0.5"></i>{{ $badgeMeta['label'] }}
                         </span>
                         <span class="text-truncate text-muted" style="font-size: 0.67rem; max-width: 90px;" title="{{ $catName }}">
                             {{ $catName }}

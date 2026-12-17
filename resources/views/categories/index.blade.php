@@ -18,7 +18,7 @@
 </div>
 
 <div class="card card-custom p-3 bg-white mb-4">
-    <form method="GET" action="{{ route('categories.index') }}" class="row g-2 align-items-center">
+    <form method="GET" action="{{ route('categories.index') }}" class="row g-2 align-items-center" data-sticky-filter="categories">
         <div class="col-md-4">
             <div class="input-group">
                 <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
@@ -32,7 +32,7 @@
         <div class="col-6 col-md-3">
             <select name="tipo" class="form-select">
                 <option value="">Todos los tipos</option>
-                @foreach(['plato' => 'Platos', 'batido' => 'Batidos', 'bebida' => 'Bebidas', 'suplemento' => 'Suplementos', 'insumo' => 'Insumos'] as $tk => $tl)
+                @foreach(['plato' => 'Platos', 'batido' => 'Batidos', 'bebida' => 'Bebidas', 'agua' => 'Aguas', 'suplemento' => 'Suplementos', 'insumo' => 'Insumos'] as $tk => $tl)
                     <option value="{{ $tk }}" {{ request('tipo') === $tk ? 'selected' : '' }}>{{ $tl }}</option>
                 @endforeach
             </select>
@@ -47,7 +47,7 @@
         <div class="col-auto d-flex gap-2">
             <button type="submit" class="btn btn-outline-primary rounded-pill px-3">Filtrar</button>
             @if ($search || request()->hasAny(['tipo', 'controla_stock']))
-                <a href="{{ route('categories.index') }}" class="btn btn-light rounded-pill px-3 text-secondary">Limpiar</a>
+                <a href="{{ route('categories.index', ['clear_filters' => 1]) }}" class="btn btn-light rounded-pill px-3 text-secondary" data-clear-sticky-filters="categories">Limpiar</a>
             @endif
         </div>
     </form>
@@ -87,9 +87,20 @@
                             <input type="checkbox" class="form-check-input bulk-row-checkbox" data-bulk-scope="bulkCategories" value="{{ $category->id }}" data-bulk-label="{{ $category->name }} ({{ $category->products_count }} productos)">
                         </td>
                         <td class="fw-semibold">
+                            @php
+                                $catTipoKey = $category->tipo ?? 'plato';
+                                $catIconMeta = match ($catTipoKey) {
+                                    'bebida' => ['icon' => 'bi-cup-straw', 'bg' => 'bg-primary-subtle text-primary'],
+                                    'agua' => ['icon' => 'bi-droplet-fill', 'bg' => 'bg-info-subtle text-info'],
+                                    'batido' => ['icon' => 'bi-cup-hot-fill', 'bg' => 'bg-info-subtle text-info'],
+                                    'suplemento' => ['icon' => 'bi-capsule', 'bg' => 'bg-secondary-subtle text-dark'],
+                                    'insumo' => ['icon' => 'bi-archive-fill', 'bg' => 'bg-warning-subtle text-warning'],
+                                    default => ['icon' => 'bi-egg-fried', 'bg' => 'bg-success-subtle text-success'],
+                                };
+                            @endphp
                             <div class="d-flex align-items-center gap-2">
-                                <span class="p-2 bg-primary-subtle text-primary rounded-3">
-                                    <i class="bi bi-tag-fill"></i>
+                                <span class="p-2 {{ $catIconMeta['bg'] }} rounded-3">
+                                    <i class="bi {{ $catIconMeta['icon'] }}"></i>
                                 </span>
                                 <div>
                                     <div>{{ $category->name }}</div>
@@ -101,7 +112,7 @@
                         </td>
                         <td>
                             <span class="badge bg-info-subtle text-dark border border-info-subtle rounded-pill px-2 py-1 text-capitalize">
-                                {{ $category->tipo ?? 'plato' }}
+                                <i class="bi {{ $catIconMeta['icon'] }} me-1"></i>{{ $catTipoKey }}
                             </span>
                             @if ($category->controla_stock)
                                 <span class="badge bg-warning-subtle text-dark border border-warning-subtle rounded-pill px-2 py-1">Con stock ({{ $category->unidad ?? 'unidad' }})</span>

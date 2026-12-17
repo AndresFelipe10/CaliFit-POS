@@ -74,12 +74,24 @@ class Product extends Model
     {
         static::creating(function (Product $product) {
             $attrs = $product->getAttributes();
+            $category = ! empty($attrs['category_id']) ? Category::find($attrs['category_id']) : null;
 
             if (! array_key_exists('tipo', $attrs)) {
-                $product->tipo = CatalogClassification::defaultTipoFromLegacy(
-                    $attrs['tipo_producto'] ?? null,
-                    $attrs['nombre'] ?? null
-                );
+                if ($category && $category->tipo && ! array_key_exists('tipo_producto', $attrs)) {
+                    $product->tipo = CatalogClassification::normalizeTipo($category->tipo);
+                } elseif (
+                    $category
+                    && in_array($category->tipo, ['bebida', 'agua'], true)
+                    && strtoupper((string) ($attrs['tipo_producto'] ?? '')) === 'SUPLEMENTO'
+                ) {
+                    $product->tipo = $category->tipo;
+                } else {
+                    $product->tipo = CatalogClassification::defaultTipoFromLegacy(
+                        $attrs['tipo_producto'] ?? null,
+                        $attrs['nombre'] ?? null,
+                        $category?->name
+                    );
+                }
             }
 
             if (! array_key_exists('tipo_producto', $attrs)) {
@@ -87,7 +99,9 @@ class Product extends Model
             }
 
             if (! array_key_exists('unidad', $attrs)) {
-                $product->unidad = CatalogClassification::unitFromLegacy($attrs['unidad_base'] ?? null);
+                $product->unidad = array_key_exists('unidad_base', $attrs)
+                    ? CatalogClassification::unitFromLegacy($attrs['unidad_base'])
+                    : CatalogClassification::normalizeUnidad($category?->unidad ?? 'unidad');
             }
 
             if (! array_key_exists('unidad_base', $attrs)) {
@@ -97,7 +111,9 @@ class Product extends Model
             $defaults = CatalogClassification::defaultsForType((string) $product->tipo, (string) $product->unidad);
             foreach (['controla_stock', 'visible_en_mesas', 'visible_en_mostrador', 'visible_en_kova', 'usable_en_recetas', 'descuenta_en_receta'] as $flag) {
                 if (! array_key_exists($flag, $attrs)) {
-                    $product->{$flag} = $defaults[$flag];
+                    $product->{$flag} = $category && $category->getAttribute($flag) !== null && ! array_key_exists('tipo_producto', $attrs)
+                        ? (bool) $category->{$flag}
+                        : $defaults[$flag];
                 }
             }
         });
@@ -158,6 +174,11 @@ class Product extends Model
     public function isSupplement(): bool
     {
         return $this->tipo_producto === 'SUPLEMENTO';
+    }
+
+    public function isBeverage(): bool
+    {
+        return in_array($this->tipo, ['bebida', 'agua'], true);
     }
 
     /**

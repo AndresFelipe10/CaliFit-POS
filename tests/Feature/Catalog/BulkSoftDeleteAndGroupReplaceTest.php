@@ -198,7 +198,7 @@ class BulkSoftDeleteAndGroupReplaceTest extends TestCase
             'items' => [
                 ['ingrediente_id' => $insumo->id, 'cantidad_por_porcion' => 1],
             ],
-        ])->assertRedirect(route('recipes.index'));
+        ])->assertRedirect(route('recipes.index', ['search' => 'Batido Proteico Fresa']));
 
         // 3. Mostrador POS y Mesas muestran el Batido (PREPARACION) pero NUNCA el INSUMO
         $posRes = $this->actingAs($this->admin)->get(route('pos.index'));

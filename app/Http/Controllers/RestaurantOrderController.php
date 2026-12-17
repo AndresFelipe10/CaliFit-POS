@@ -280,7 +280,7 @@ class RestaurantOrderController extends Controller
 
         $products = Product::visibleInTables()
             ->with([
-                'category:id,name',
+                'category:id,name,tipo',
                 'adiciones' => function ($q) {
                     $q->where('activo', true);
                 },
@@ -296,7 +296,12 @@ class RestaurantOrderController extends Controller
 
         $platos = $products->filter(fn ($p) => $p->usesRecipe())->values();
         $suplementos = $products->filter(fn ($p) => $p->isSupplement())->values();
-        $categories = $products->pluck('category')->filter()->unique('id')->sortBy('name')->values();
+        $categories = $products->pluck('category')
+            ->filter()
+            ->merge(\App\Models\Category::visibleInTables()->select(['id', 'name', 'tipo'])->get())
+            ->unique('id')
+            ->sortBy('name')
+            ->values();
         $adiciones = Addition::where('activo', true)->orderBy('nombre')->get();
         $customers = Customer::orderBy('name')->get();
 
@@ -357,6 +362,7 @@ class RestaurantOrderController extends Controller
             'products',
             'platos',
             'suplementos',
+            'categories',
             'adiciones',
             'customers',
             'orderItemsData',

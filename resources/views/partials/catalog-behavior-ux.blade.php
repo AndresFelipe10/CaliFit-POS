@@ -309,7 +309,7 @@ window.initCatalogBehaviorUX = function (opts) {
         btnRestore.addEventListener('click', applyDefaultsForCurrentType);
     }
 
-    if (catEl && opts.isCreate) {
+    if (catEl) {
         catEl.addEventListener('change', () => {
             const opt = catEl.options[catEl.selectedIndex];
             if (!opt || !opt.value) return;

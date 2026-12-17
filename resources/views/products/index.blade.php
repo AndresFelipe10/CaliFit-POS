@@ -29,9 +29,9 @@
 </div>
 
 {{-- Tarjetas de Pestañas y Filtro Rápido por Tipo --}}
-<div class="row row-cols-2 row-cols-md-3 row-cols-xl-5 g-2 g-md-3 mb-3">
+<div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 g-md-3 mb-3">
     <div class="col">
-        <a href="{{ route('products.index') }}" class="text-decoration-none d-block h-100">
+        <a href="{{ route('products.index', ['clear_filters' => 1]) }}" class="text-decoration-none d-block h-100" data-clear-sticky-filters="products">
             <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ !request('tipo') ? 'border-start border-4 border-emerald bg-light' : 'bg-white' }}" style="{{ !request('tipo') ? 'border-left-color: #10B981 !important;' : '' }}">
                 <div class="d-flex align-items-center justify-content-between gap-2">
                     <div class="min-w-0">
@@ -46,7 +46,7 @@
         </a>
     </div>
     <div class="col">
-        <a href="{{ route('products.index', ['tipo' => 'PLATO']) }}" class="text-decoration-none d-block h-100">
+        <a href="{{ route('products.index', ['tipo' => 'PLATO']) }}" class="text-decoration-none d-block h-100" data-sticky-type-card="products" data-sticky-type-val="PLATO">
             <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ request('tipo') === 'PLATO' ? 'border-start border-4 border-success bg-light' : 'bg-white' }}" style="{{ request('tipo') === 'PLATO' ? 'border-left-color: #10B981 !important;' : '' }}">
                 <div class="d-flex align-items-center justify-content-between gap-2">
                     <div class="min-w-0">
@@ -61,37 +61,7 @@
         </a>
     </div>
     <div class="col">
-        <a href="{{ route('products.index', ['tipo' => 'SUPLEMENTO']) }}" class="text-decoration-none d-block h-100">
-            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ request('tipo') === 'SUPLEMENTO' ? 'border-start border-4 bg-light' : 'bg-white' }}" style="{{ request('tipo') === 'SUPLEMENTO' ? 'border-color: #7c3aed !important;' : '' }}">
-                <div class="d-flex align-items-center justify-content-between gap-2">
-                    <div class="min-w-0">
-                        <span class="califit-kpi-label d-block text-truncate">Suplementos</span>
-                        <div class="califit-kpi-value" style="color: #6d28d9;">{{ $suplementosCount }}</div>
-                    </div>
-                    <div class="califit-kpi-icon" style="background-color: #ede9fe; color: #6d28d9;">
-                        <i class="bi bi-capsule"></i>
-                    </div>
-                </div>
-            </div>
-        </a>
-    </div>
-    <div class="col">
-        <a href="{{ route('products.index', ['tipo' => 'INSUMO']) }}" class="text-decoration-none d-block h-100">
-            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ request('tipo') === 'INSUMO' ? 'border-start border-4 border-warning bg-light' : 'bg-white' }}">
-                <div class="d-flex align-items-center justify-content-between gap-2">
-                    <div class="min-w-0">
-                        <span class="califit-kpi-label d-block text-truncate" title="Insumos (g/ml/und)">Insumos (g/ml/und)</span>
-                        <div class="califit-kpi-value text-warning">{{ $insumosCount }}</div>
-                    </div>
-                    <div class="califit-kpi-icon bg-warning bg-opacity-10 text-warning">
-                        <i class="bi bi-archive-fill"></i>
-                    </div>
-                </div>
-            </div>
-        </a>
-    </div>
-    <div class="col">
-        <a href="{{ route('products.index', ['tipo' => 'PREPARACION']) }}" class="text-decoration-none d-block h-100">
+        <a href="{{ route('products.index', ['tipo' => 'PREPARACION']) }}" class="text-decoration-none d-block h-100" data-sticky-type-card="products" data-sticky-type-val="PREPARACION">
             <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ request('tipo') === 'PREPARACION' ? 'border-start border-4 border-info bg-light' : 'bg-white' }}">
                 <div class="d-flex align-items-center justify-content-between gap-2">
                     <div class="min-w-0">
@@ -105,16 +75,57 @@
             </div>
         </a>
     </div>
+    <div class="col">
+        <a href="{{ route('products.index', ['tipo' => 'bebida']) }}" class="text-decoration-none d-block h-100" data-sticky-type-card="products" data-sticky-type-val="bebida">
+            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ in_array(request('tipo'), ['bebida', 'agua'], true) ? 'border-start border-4 border-primary bg-light' : 'bg-white' }}">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="min-w-0">
+                        <span class="califit-kpi-label d-block text-truncate">Bebidas / Aguas</span>
+                        <div class="califit-kpi-value text-primary">{{ $bebidasCount ?? 0 }}</div>
+                    </div>
+                    <div class="califit-kpi-icon bg-primary bg-opacity-10 text-primary">
+                        <i class="bi bi-cup-straw"></i>
+                    </div>
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col">
+        <a href="{{ route('products.index', ['tipo' => 'suplemento']) }}" class="text-decoration-none d-block h-100" data-sticky-type-card="products" data-sticky-type-val="suplemento">
+            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ in_array(request('tipo'), ['SUPLEMENTO', 'suplemento'], true) ? 'border-start border-4 bg-light' : 'bg-white' }}" style="{{ in_array(request('tipo'), ['SUPLEMENTO', 'suplemento'], true) ? 'border-color: #7c3aed !important;' : '' }}">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="min-w-0">
+                        <span class="califit-kpi-label d-block text-truncate">Suplementos</span>
+                        <div class="califit-kpi-value" style="color: #6d28d9;">{{ $suplementosCount }}</div>
+                    </div>
+                    <div class="califit-kpi-icon" style="background-color: #ede9fe; color: #6d28d9;">
+                        <i class="bi bi-capsule"></i>
+                    </div>
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col">
+        <a href="{{ route('products.index', ['tipo' => 'INSUMO']) }}" class="text-decoration-none d-block h-100" data-sticky-type-card="products" data-sticky-type-val="INSUMO">
+            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ request('tipo') === 'INSUMO' ? 'border-start border-4 border-warning bg-light' : 'bg-white' }}">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="min-w-0">
+                        <span class="califit-kpi-label d-block text-truncate" title="Insumos (g/ml/und)">Insumos (g/ml/und)</span>
+                        <div class="califit-kpi-value text-warning">{{ $insumosCount }}</div>
+                    </div>
+                    <div class="califit-kpi-icon bg-warning bg-opacity-10 text-warning">
+                        <i class="bi bi-archive-fill"></i>
+                    </div>
+                </div>
+            </div>
+        </a>
+    </div>
 </div>
 
 <!-- Filtros de Búsqueda -->
 <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-4">
-    <form method="GET" action="{{ route('products.index') }}" class="row g-2 align-items-center">
-        @if(request('tipo'))
-            <input type="hidden" name="tipo" value="{{ request('tipo') }}">
-        @endif
-
-        <div class="col-md-5">
+    <form method="GET" action="{{ route('products.index') }}" class="row g-2 align-items-center" data-sticky-filter="products">
+        <div class="col-md-4">
             <div class="input-group">
                 <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
                 <input type="text" 
@@ -125,7 +136,18 @@
             </div>
         </div>
 
-        <div class="col-md-3">
+        <div class="col-6 col-md-2">
+            <select name="tipo" class="form-select">
+                <option value="">Todos los tipos</option>
+                <option value="plato" {{ in_array(request('tipo'), ['plato', 'PLATO'], true) ? 'selected' : '' }}>Platos</option>
+                <option value="batido" {{ in_array(request('tipo'), ['batido', 'PREPARACION'], true) ? 'selected' : '' }}>Batidos</option>
+                <option value="bebida" {{ request('tipo') === 'bebida' ? 'selected' : '' }}>Bebidas y Aguas</option>
+                <option value="suplemento" {{ in_array(request('tipo'), ['suplemento', 'SUPLEMENTO'], true) ? 'selected' : '' }}>Suplementos</option>
+                <option value="insumo" {{ in_array(request('tipo'), ['insumo', 'INSUMO'], true) ? 'selected' : '' }}>Insumos</option>
+            </select>
+        </div>
+
+        <div class="col-6 col-md-2">
             <select name="category_id" class="form-select">
                 <option value="">Todas las categorías</option>
                 @foreach ($categories as $cat)
@@ -159,7 +181,7 @@
                 <i class="bi bi-funnel me-1"></i> Filtrar
             </button>
             @if (request()->hasAny(['search', 'category_id', 'status', 'tipo', 'stock_state']))
-                <a href="{{ route('products.index') }}" class="btn btn-light rounded-pill text-secondary" title="Limpiar filtros">
+                <a href="{{ route('products.index', ['clear_filters' => 1]) }}" class="btn btn-light rounded-pill text-secondary" title="Limpiar filtros" data-clear-sticky-filters="products">
                     <i class="bi bi-x-lg"></i> Limpiar
                 </a>
             @endif

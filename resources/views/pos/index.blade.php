@@ -142,7 +142,7 @@
                         <div class="col-md-5 col-xl-4">
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                                <input type="text" id="catalogSearch" class="form-control border-start-0 ps-0" placeholder="Buscar plato, batido o suplemento..." autocomplete="off">
+                                <input type="text" id="catalogSearch" class="form-control border-start-0 ps-0" placeholder="Buscar plato, batido, bebida o suplemento..." autocomplete="off">
                             </div>
                         </div>
                         <div class="col-md-7 col-xl-8">
@@ -156,6 +156,9 @@
                                 <button type="button" class="btn btn-sm btn-outline-info catalog-filter-btn flex-fill text-nowrap px-2" data-category="preparaciones">
                                     <i class="bi bi-cup-hot me-1"></i> Batidos
                                 </button>
+                                <button type="button" class="btn btn-sm btn-outline-primary catalog-filter-btn flex-fill text-nowrap px-2" data-category="bebidas">
+                                    <i class="bi bi-cup-straw me-1"></i> Bebidas
+                                </button>
                                 <button type="button" class="btn btn-sm btn-outline-success catalog-filter-btn flex-fill text-nowrap px-2" data-category="suplementos">
                                     <i class="bi bi-capsule me-1"></i> Suplementos
                                 </button>
@@ -168,8 +171,18 @@
                             <span class="text-muted small fw-semibold me-1"><i class="bi bi-tags me-1"></i>Categoría:</span>
                             <button type="button" class="btn btn-sm btn-dark rounded-pill px-2.5 py-0 pos-cat-pill active" data-cat-id="all">Todas</button>
                             @foreach($categories as $cat)
+                                @php
+                                    $posCatIcon = match($cat->tipo ?? '') {
+                                        'bebida' => 'bi-cup-straw',
+                                        'agua' => 'bi-droplet-fill',
+                                        'batido' => 'bi-cup-hot',
+                                        'suplemento' => 'bi-capsule',
+                                        'plato' => 'bi-egg-fried',
+                                        default => '',
+                                    };
+                                @endphp
                                 <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0 pos-cat-pill" data-cat-id="{{ $cat->id }}">
-                                    {{ $cat->name }}
+                                    @if($posCatIcon)<i class="bi {{ $posCatIcon }} me-1"></i>@endif{{ $cat->name }}
                                 </button>
                             @endforeach
                         </div>
@@ -180,14 +193,17 @@
                         @foreach($products as $p)
                             @php
                                 $isDish = $p->usesRecipe();
-                                $catClass = match($p->tipo_producto) {
-                                    'PLATO' => 'platos',
-                                    'PREPARACION' => 'preparaciones',
+                                $catClass = match(true) {
+                                    $p->tipo_producto === 'PLATO' => 'platos',
+                                    $p->tipo_producto === 'PREPARACION' => 'preparaciones',
+                                    in_array($p->tipo ?? null, ['bebida', 'agua'], true) => 'bebidas',
                                     default => 'suplementos',
                                 };
-                                $typeBadgeMeta = match($p->tipo_producto) {
-                                    'PLATO' => ['cls' => 'product-badge-dish', 'icon' => 'bi-egg-fried', 'text' => 'Plato'],
-                                    'PREPARACION' => ['cls' => 'bg-info-subtle text-info border border-info-subtle', 'icon' => 'bi-cup-hot', 'text' => 'Batido / Prep.'],
+                                $typeBadgeMeta = match(true) {
+                                    $p->tipo_producto === 'PLATO' => ['cls' => 'product-badge-dish', 'icon' => 'bi-egg-fried', 'text' => 'Plato'],
+                                    $p->tipo_producto === 'PREPARACION' => ['cls' => 'bg-info-subtle text-info border border-info-subtle', 'icon' => 'bi-cup-hot', 'text' => 'Batido / Prep.'],
+                                    ($p->tipo ?? null) === 'agua' => ['cls' => 'bg-info-subtle text-dark border border-info-subtle', 'icon' => 'bi-droplet-fill text-info', 'text' => 'Agua'],
+                                    ($p->tipo ?? null) === 'bebida' => ['cls' => 'bg-primary-subtle text-primary border border-primary-subtle', 'icon' => 'bi-cup-straw', 'text' => 'Bebida'],
                                     default => ['cls' => 'product-badge-supplement', 'icon' => 'bi-capsule', 'text' => 'Suplemento'],
                                 };
                             @endphp

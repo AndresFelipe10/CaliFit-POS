@@ -7,7 +7,7 @@
     <div class="col-lg-9 col-xl-8">
         <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
             <div>
-                <a href="{{ route('products.index') }}" class="text-decoration-none text-muted small fw-semibold">
+                <a href="{{ route('products.index', session('sticky_filters.products', [])) }}" class="text-decoration-none text-muted small fw-semibold">
                     <i class="bi bi-arrow-left me-1"></i> Volver al Catálogo
                 </a>
                 <h1 class="califit-page-title mt-1">
@@ -289,7 +289,7 @@
                 <hr class="my-4">
 
                 <div class="d-flex justify-content-end gap-2">
-                    <a href="{{ route('products.index') }}" class="btn btn-light rounded-pill px-4 text-secondary">
+                    <a href="{{ route('products.index', session('sticky_filters.products', [])) }}" class="btn btn-light rounded-pill px-4 text-secondary">
                         Cancelar
                     </a>
                     <button type="submit" class="btn text-white rounded-pill px-4 fw-semibold shadow-sm" style="background-color: #10B981;">

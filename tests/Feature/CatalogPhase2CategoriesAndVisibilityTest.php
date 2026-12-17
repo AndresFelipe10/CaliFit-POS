@@ -319,4 +319,94 @@ class CatalogPhase2CategoriesAndVisibilityTest extends TestCase
         $this->actingAs($admin)->get(route('categories.index'))->assertOk();
         $this->actingAs($admin)->get(route('inventory.index'))->assertOk();
     }
+
+    public function test_bebidas_category_and_products_remain_visible_across_catalog_inventory_pos_tables_and_bulk(): void
+    {
+        $admin = $this->makeAdmin();
+
+        $catBebidas = Category::create([
+            'name' => 'Bebidas Frias',
+            'tipo' => 'bebida',
+            'unidad' => 'unidad',
+            'controla_stock' => true,
+            'visible_en_mesas' => true,
+            'visible_en_mostrador' => true,
+            'visible_en_kova' => true,
+            'is_active' => true,
+        ]);
+
+        // Crear bebida via formulario web sin perder tipo ni canales
+        $this->actingAs($admin)->post(route('products.store'), [
+            '_has_flags' => '1',
+            'category_id' => $catBebidas->id,
+            'sku_mode' => 'auto',
+            'sku' => '',
+            'tipo' => 'bebida',
+            'unidad' => 'unidad',
+            'controla_stock' => '1',
+            'visible_en_mesas' => '1',
+            'visible_en_mostrador' => '1',
+            'visible_en_kova' => '1',
+            'nombre' => 'Gaseosa Zero 400ml',
+            'precio_compra' => '2000',
+            'precio_venta' => '4500',
+            'stock' => '24',
+            'stock_minimo' => '6',
+        ])->assertRedirect(route('products.index'));
+
+        // Crear bebida via Carga Masiva (BEBIDA)
+        $this->actingAs($admin)->post(route('products.bulk.store'), [
+            'rows' => [
+                [
+                    'nombre' => 'Limonada Soda 350ml',
+                    'tipo_producto' => 'BEBIDA',
+                    'unidad_base' => 'UNIDAD',
+                    'category_id' => $catBebidas->id,
+                    'precio_compra' => '2500',
+                    'precio_venta' => '6000',
+                    'stock_inicial' => '12',
+                    'stock_minimo' => '4',
+                ],
+            ],
+        ])->assertRedirect(route('products.index'));
+
+        $gaseosa = Product::where('nombre', 'Gaseosa Zero 400ml')->firstOrFail();
+        $limonada = Product::where('nombre', 'Limonada Soda 350ml')->firstOrFail();
+
+        $this->assertEquals('bebida', $gaseosa->tipo);
+        $this->assertEquals('bebida', $limonada->tipo);
+        $this->assertTrue((bool) $gaseosa->visible_en_mesas);
+        $this->assertTrue((bool) $gaseosa->visible_en_mostrador);
+        $this->assertTrue((bool) $limonada->visible_en_kova);
+
+        // Panel /products con filtro tipo=bebida muestra ambas bebidas y pestaña Bebidas / Aguas
+        $this->actingAs($admin)->get(route('products.index', ['tipo' => 'bebida']))
+            ->assertOk()
+            ->assertSee('Bebidas / Aguas')
+            ->assertSee('Gaseosa Zero 400ml')
+            ->assertSee('Limonada Soda 350ml');
+
+        // POS Mostrador, Mesas, Despacho e Inventario muestran Bebidas en botones/categorías y tarjetas
+        $this->actingAs($admin)->get(route('pos.index'))
+            ->assertOk()
+            ->assertSee('data-category="bebidas"', false)
+            ->assertSee('Bebidas Frias')
+            ->assertSee('Gaseosa Zero 400ml');
+
+        $this->actingAs($admin)->get(route('restaurant.tables.index'))
+            ->assertOk()
+            ->assertSee('data-type="BEBIDA"', false)
+            ->assertSee('Bebidas Frias')
+            ->assertSee('Gaseosa Zero 400ml');
+
+        $this->actingAs($admin)->get(route('restaurant.dispatch.index'))
+            ->assertOk()
+            ->assertSee('data-type="BEBIDA"', false)
+            ->assertSee('Limonada Soda 350ml');
+
+        $this->actingAs($admin)->get(route('inventory.index'))
+            ->assertOk()
+            ->assertSee('data-type="BEBIDA"', false)
+            ->assertSee('Gaseosa Zero 400ml');
+    }
 }

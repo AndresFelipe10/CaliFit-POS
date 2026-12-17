@@ -11,7 +11,7 @@
                     <h3 class="fw-bold mb-1">Nueva Categoría</h3>
                     <p class="text-muted small mb-0">Crea una nueva clasificación para organizar tus productos.</p>
                 </div>
-                <a href="{{ route('categories.index') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+                <a href="{{ route('categories.index', session('sticky_filters.categories', [])) }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
                     <i class="bi bi-arrow-left me-1"></i> Volver
                 </a>
             </div>
@@ -33,7 +33,7 @@
                 @include('categories._form_fields', ['category' => null])
 
                 <div class="d-flex justify-content-end gap-2">
-                    <a href="{{ route('categories.index') }}" class="btn btn-outline-secondary px-4 rounded-3">Cancelar</a>
+                    <a href="{{ route('categories.index', session('sticky_filters.categories', [])) }}" class="btn btn-outline-secondary px-4 rounded-3">Cancelar</a>
                     <button type="submit" class="btn btn-primary px-4 rounded-3 fw-semibold">
                         <i class="bi bi-check-circle-fill me-1"></i> Guardar Categoría
                     </button>

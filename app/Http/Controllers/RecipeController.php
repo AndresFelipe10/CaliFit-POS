@@ -12,6 +12,7 @@ use App\Models\ProductOptionIngredient;
 use App\Models\Recipe;
 use App\Models\RecipeItem;
 use App\Support\CatalogClassification;
+use App\Traits\PersistsIndexFilters;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,11 +21,17 @@ use Illuminate\View\View;
 
 class RecipeController extends Controller
 {
+    use PersistsIndexFilters;
+
     /**
      * Display a listing of dishes and their recipe configuration status.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
+        if ($clearRedirect = $this->syncStickyFilters($request, 'recipes', ['search', 'category_id', 'status'], 'recipes.index')) {
+            return $clearRedirect;
+        }
+
         $query = Product::recipeBacked()
             ->with(['category', 'receta.items.ingredient', 'optionGroups.options']);
 
@@ -134,7 +141,7 @@ class RecipeController extends Controller
                 ->with('success', "Fórmula base creada para '{$product->nombre}'. Ahora puedes agregar o copiar sus grupos de opciones.");
         }
 
-        return redirect()->route('recipes.index')
+        return $this->redirectWithStickyFilters('recipes.index', 'recipes')
             ->with('success', "Fórmula de receta creada exitosamente para '{$product->nombre}'.");
     }
 
@@ -235,7 +242,7 @@ class RecipeController extends Controller
             );
         });
 
-        return redirect()->route('recipes.index')
+        return $this->redirectWithStickyFilters('recipes.index', 'recipes')
             ->with('success', "Fórmula y opciones actualizadas para {$product->nombre}.");
     }
 

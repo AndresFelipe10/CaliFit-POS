@@ -69,7 +69,7 @@
     {{-- Filtro de Categoría, Tipo, Estado de Stock y Buscador --}}
     <div class="card border-0 shadow-sm rounded-3 mb-3">
         <div class="card-body p-3">
-            <form method="GET" action="{{ route('inventory.index') }}" class="row g-2 align-items-end mb-2">
+            <form method="GET" action="{{ route('inventory.index') }}" class="row g-2 align-items-end mb-2" id="inventoryFilterForm" data-sticky-filter="inventory">
                 <div class="col-12 col-md-3">
                     <label class="form-label small fw-semibold text-muted mb-1">Buscar</label>
                     <input type="text" name="search" id="inventorySearch" class="form-control form-control-sm" placeholder="SKU o nombre..." value="{{ request('search') }}" autocomplete="off">
@@ -85,11 +85,11 @@
                 </div>
                 <div class="col-6 col-md-2">
                     <label class="form-label small fw-semibold text-muted mb-1">Tipo</label>
-                    <select name="tipo" class="form-select form-select-sm">
+                    <select name="tipo" id="inventoryTipoSelect" class="form-select form-select-sm">
                         <option value="">Todos</option>
-                        <option value="insumo" {{ request('tipo') === 'insumo' ? 'selected' : '' }}>Insumos</option>
-                        <option value="bebida" {{ request('tipo') === 'bebida' ? 'selected' : '' }}>Bebidas</option>
-                        <option value="suplemento" {{ request('tipo') === 'suplemento' ? 'selected' : '' }}>Suplementos</option>
+                        <option value="insumo" {{ in_array(request('tipo'), ['insumo', 'INSUMO'], true) ? 'selected' : '' }}>Insumos</option>
+                        <option value="bebida" {{ in_array(request('tipo'), ['bebida', 'agua'], true) ? 'selected' : '' }}>Bebidas</option>
+                        <option value="suplemento" {{ in_array(request('tipo'), ['suplemento', 'SUPLEMENTO'], true) ? 'selected' : '' }}>Suplementos</option>
                     </select>
                 </div>
                 <div class="col-6 col-md-2">
@@ -105,14 +105,16 @@
                 <div class="col-6 col-md-3 d-flex gap-1">
                     <button type="submit" class="btn btn-sm btn-success flex-grow-1 fw-semibold"><i class="bi bi-funnel me-1"></i> Filtrar</button>
                     @if(request()->hasAny(['search', 'category_id', 'tipo', 'stock_state']))
-                        <a href="{{ route('inventory.index') }}" class="btn btn-sm btn-outline-secondary" title="Limpiar"><i class="bi bi-x-lg"></i></a>
+                        <a href="{{ route('inventory.index', ['clear_filters' => 1]) }}" class="btn btn-sm btn-outline-secondary" title="Limpiar" data-clear-sticky-filters="inventory"><i class="bi bi-x-lg"></i></a>
                     @endif
                 </div>
             </form>
+            @php $activeInvTipo = (string) request('tipo', ''); @endphp
             <div class="d-flex flex-wrap gap-1 w-100" role="group">
-                <button type="button" class="btn btn-sm btn-outline-success active inventory-filter-btn flex-fill" data-type="all">Todos ({{ $products->count() }})</button>
-                <button type="button" class="btn btn-sm btn-outline-success inventory-filter-btn flex-fill" data-type="INSUMO">Insumos / Mat. Prima ({{ $insumos->count() }})</button>
-                <button type="button" class="btn btn-sm btn-outline-success inventory-filter-btn flex-fill" data-type="SUPLEMENTO">Venta Directa ({{ $suplementos->count() }})</button>
+                <button type="button" class="btn btn-sm btn-outline-success {{ $activeInvTipo === '' ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="all" data-tipo-val="">Todos ({{ $products->count() }})</button>
+                <button type="button" class="btn btn-sm btn-outline-success {{ in_array($activeInvTipo, ['insumo', 'INSUMO'], true) ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="INSUMO" data-tipo-val="insumo">Insumos / Mat. Prima ({{ $insumos->count() }})</button>
+                <button type="button" class="btn btn-sm btn-outline-primary {{ in_array($activeInvTipo, ['bebida', 'agua'], true) ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="BEBIDA" data-tipo-val="bebida"><i class="bi bi-cup-straw me-1"></i>Bebidas ({{ ($bebidas ?? collect())->count() }})</button>
+                <button type="button" class="btn btn-sm btn-outline-success {{ in_array($activeInvTipo, ['suplemento', 'SUPLEMENTO'], true) ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="SUPLEMENTO" data-tipo-val="suplemento">Suplementos ({{ $suplementos->count() }})</button>
                 <a href="{{ route('recipes.index') }}" class="btn btn-sm btn-outline-secondary flex-fill" title="Platos y batidos descuentan por receta">Por Receta &rarr;</a>
             </div>
         </div>
@@ -149,7 +151,8 @@
                 </thead>
                 <tbody>
                     @forelse($products as $p)
-                        <tr class="inventory-row" data-type="{{ $p->tipo_producto }}" data-name="{{ strtolower($p->nombre) }}" data-sku="{{ strtolower($p->sku) }}">
+                        @php $invRowType = in_array($p->tipo ?? '', ['bebida', 'agua'], true) ? 'BEBIDA' : $p->tipo_producto; @endphp
+                        <tr class="inventory-row" data-type="{{ $invRowType }}" data-name="{{ strtolower($p->nombre) }}" data-sku="{{ strtolower($p->sku) }}">
                             <td class="ps-3">
                                 <input type="checkbox" class="form-check-input bulk-row-checkbox" data-bulk-scope="bulkInventory" value="{{ $p->id }}" data-bulk-label="{{ $p->sku }} - {{ $p->nombre }}">
                             </td>
@@ -160,15 +163,18 @@
                             </td>
                             <td>
                                 @php
-                                    $typeBadge = match($p->tipo_producto) {
-                                        'INSUMO' => 'bg-secondary-subtle text-secondary',
-                                        'SUPLEMENTO' => 'bg-primary-subtle text-primary',
-                                        'PLATO' => 'bg-success-subtle text-success',
-                                        'PREPARACION' => 'bg-info-subtle text-info',
-                                        default => 'bg-light text-dark'
+                                    $invTipoShow = $p->tipo ?? $p->tipo_producto;
+                                    $typeBadge = match(true) {
+                                        $invTipoShow === 'bebida' => ['cls' => 'bg-primary-subtle text-primary', 'icon' => 'bi-cup-straw', 'txt' => 'Bebida'],
+                                        $invTipoShow === 'agua' => ['cls' => 'bg-info-subtle text-dark', 'icon' => 'bi-droplet-fill text-info', 'txt' => 'Agua'],
+                                        $p->tipo_producto === 'INSUMO' => ['cls' => 'bg-secondary-subtle text-secondary', 'icon' => 'bi-archive', 'txt' => 'Insumo'],
+                                        $p->tipo_producto === 'SUPLEMENTO' => ['cls' => 'bg-primary-subtle text-primary', 'icon' => 'bi-capsule', 'txt' => 'Suplemento'],
+                                        $p->tipo_producto === 'PLATO' => ['cls' => 'bg-success-subtle text-success', 'icon' => 'bi-egg-fried', 'txt' => 'Plato'],
+                                        $p->tipo_producto === 'PREPARACION' => ['cls' => 'bg-info-subtle text-info', 'icon' => 'bi-cup-hot', 'txt' => 'Batido'],
+                                        default => ['cls' => 'bg-light text-dark', 'icon' => 'bi-box-seam', 'txt' => (string) $invTipoShow],
                                     };
                                 @endphp
-                                <span class="badge {{ $typeBadge }} rounded-pill px-2 py-1 small">{{ $p->tipo ?? $p->tipo_producto }}</span>
+                                <span class="badge {{ $typeBadge['cls'] }} rounded-pill px-2 py-1 small"><i class="bi {{ $typeBadge['icon'] }} me-1"></i>{{ $typeBadge['txt'] }}</span>
                                 <div class="text-muted mt-1" style="font-size: 0.72rem;">{{ $p->uso_label }}</div>
                             </td>
                             <td class="text-center">
@@ -457,11 +463,29 @@ document.addEventListener('DOMContentLoaded', () => {
     // Buscador en tiempo real de inventario
     document.getElementById('inventorySearch').addEventListener('input', filterInventoryTable);
 
-    // Filtros por botón
+    // Filtros por botón sincronizados con formulario y persistencia
     document.querySelectorAll('.inventory-filter-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             document.querySelectorAll('.inventory-filter-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
+            const tipoSel = document.getElementById('inventoryTipoSelect');
+            const filterForm = document.getElementById('inventoryFilterForm');
+            if (tipoSel && filterForm) {
+                tipoSel.value = btn.dataset.tipoVal || '';
+                const hasOtherFilters = Boolean(
+                    (document.getElementById('inventorySearch')?.value || '').trim() ||
+                    filterForm.querySelector('select[name="category_id"]')?.value ||
+                    filterForm.querySelector('select[name="stock_state"]')?.value
+                );
+                if (!tipoSel.value && !hasOtherFilters) {
+                    try { localStorage.removeItem('califit_sticky_filter_inventory'); } catch (e) {}
+                    window.location.href = "{{ route('inventory.index', ['clear_filters' => 1]) }}";
+                    return;
+                }
+                filterForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+                filterForm.submit();
+                return;
+            }
             filterInventoryTable();
         });
     });
