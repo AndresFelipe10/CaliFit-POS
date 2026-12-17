@@ -290,6 +290,12 @@ window.CALIFIT_STAGE_UX = window.CALIFIT_STAGE_UX || {
                     const q = parseInt(el.textContent, 10) || 0;
                     const p = parseFloat(el.dataset.price || 0) || 0;
                     if (q > 0 && p > 0) addExtra += q * p;
+                    const row = el.closest('.stage-addition-row');
+                    if (row) {
+                        row.classList.toggle('border-success', q > 0);
+                        row.classList.toggle('bg-success-subtle', q > 0);
+                        row.classList.toggle('bg-light', q === 0);
+                    }
                 });
             }
 

@@ -149,36 +149,43 @@
                                     </div>
                                 </div>
 
-                                <div class="row g-2 mb-2 align-items-end">
-                                    <div class="col-6 col-sm-4">
-                                        <label class="form-label small fw-semibold text-dark mb-1">Cantidad:</label>
-                                        <div class="input-group input-group-sm">
-                                            <button type="button" class="btn btn-outline-secondary fw-bold" onclick="window.CALIFIT_STAGE_UX.adjustQty('dispatch', -1)">-</button>
-                                            <input type="number" id="dispatchProductQty" class="form-control text-center fw-bold no-spinners bg-white" value="1" min="1" step="1" oninput="window.CALIFIT_STAGE_UX.syncSelectedCard('dispatch')">
-                                            <button type="button" class="btn btn-outline-secondary fw-bold" onclick="window.CALIFIT_STAGE_UX.adjustQty('dispatch', 1)">+</button>
+                                <div class="row g-2.5 mb-2.5 align-items-end">
+                                    <div class="col-12 col-sm-auto">
+                                        <label class="form-label small fw-semibold text-dark mb-1 d-block">Cantidad:</label>
+                                        <div class="d-inline-flex flex-nowrap align-items-center bg-white border rounded-3 overflow-hidden" style="height: 36px;">
+                                            <button type="button" class="btn btn-light border-0 border-end rounded-0 fw-bold p-0 d-flex align-items-center justify-content-center" style="width: 34px; height: 34px;" onclick="window.CALIFIT_STAGE_UX.adjustQty('dispatch', -1)" aria-label="Disminuir cantidad">
+                                                <i class="bi bi-dash-lg"></i>
+                                            </button>
+                                            <input type="number" id="dispatchProductQty" class="form-control border-0 rounded-0 text-center fw-bold no-spinners bg-white px-1" style="width: 48px; min-width: 48px; flex: 0 0 48px; height: 34px;" value="1" min="1" step="1" oninput="window.CALIFIT_STAGE_UX.syncSelectedCard('dispatch')">
+                                            <button type="button" class="btn btn-light border-0 border-start rounded-0 fw-bold p-0 d-flex align-items-center justify-content-center" style="width: 34px; height: 34px;" onclick="window.CALIFIT_STAGE_UX.adjustQty('dispatch', 1)" aria-label="Aumentar cantidad">
+                                                <i class="bi bi-plus-lg"></i>
+                                            </button>
                                         </div>
                                     </div>
                                 </div>
 
                                 {{-- Opciones seleccionables del plato (Proteína, Grano, Bebida) --}}
-                                <div id="dispatchOptionsSection" class="border rounded-3 p-2 mb-2 bg-white d-none"></div>
+                                <div id="dispatchOptionsSection" class="border rounded-3 p-2.5 mb-2.5 bg-white d-none"></div>
 
                                 {{-- Adiciones del plato --}}
-                                <div id="dispatchAdditionsSection" class="border rounded-3 p-2 mb-2 bg-white d-none">
-                                    <label class="form-label small fw-semibold text-success mb-2">Adiciones para este plato:</label>
-                                    <div class="row row-cols-1 row-cols-sm-2 g-2" style="max-height: 150px; overflow-y: auto;">
+                                <div id="dispatchAdditionsSection" class="border rounded-3 p-2.5 mb-2.5 bg-white d-none">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <label class="form-label small fw-bold text-success mb-0">
+                                            <i class="bi bi-plus-square-dotted me-1"></i>Adiciones para este plato:
+                                        </label>
+                                        <small class="text-muted" style="font-size: 0.72rem;">Ajusta cantidades con + / -</small>
+                                    </div>
+                                    <div class="d-flex flex-column gap-1.5" style="max-height: 210px; overflow-y: auto; overflow-x: hidden;">
                                         @foreach($adiciones as $add)
-                                            <div class="col">
-                                                <div class="d-flex justify-content-between align-items-center bg-light p-1.5 rounded border">
-                                                    <div class="min-w-0 pe-1">
-                                                        <div class="small fw-semibold text-dark text-truncate">{{ $add->nombre }}</div>
-                                                        <small class="text-success fw-bold">+${{ number_format($add->precio, 0, ',', '.') }}</small>
-                                                    </div>
-                                                    <div class="d-flex align-items-center gap-1 shrink-0">
-                                                        <button type="button" class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;" onclick="adjustDispatchAddQty({{ $add->id }}, -1)">-</button>
-                                                        <span class="small fw-bold px-1 dispatch-add-qty" id="dispatchAddQty_{{ $add->id }}" data-id="{{ $add->id }}" data-name="{{ $add->nombre }}" data-price="{{ $add->precio }}">0</span>
-                                                        <button type="button" class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;" onclick="adjustDispatchAddQty({{ $add->id }}, 1)">+</button>
-                                                    </div>
+                                            <div class="d-flex justify-content-between align-items-center gap-2 bg-light bg-opacity-75 px-2.5 py-2 rounded-3 border stage-addition-row">
+                                                <div style="min-width: 0; flex: 1;">
+                                                    <div class="small fw-semibold text-dark lh-sm">{{ $add->nombre }}</div>
+                                                    <small class="text-success fw-bold">+${{ number_format($add->precio, 0, ',', '.') }}</small>
+                                                </div>
+                                                <div class="d-inline-flex flex-nowrap align-items-center bg-white border rounded-3 overflow-hidden shrink-0" style="height: 30px;">
+                                                    <button type="button" class="btn btn-light border-0 border-end rounded-0 p-0 d-flex align-items-center justify-content-center fw-bold" style="width: 30px; height: 28px;" onclick="adjustDispatchAddQty({{ $add->id }}, -1)" aria-label="Quitar {{ $add->nombre }}">-</button>
+                                                    <span class="small fw-bold text-center dispatch-add-qty" style="min-width: 28px;" id="dispatchAddQty_{{ $add->id }}" data-id="{{ $add->id }}" data-name="{{ $add->nombre }}" data-price="{{ $add->precio }}">0</span>
+                                                    <button type="button" class="btn btn-light border-0 border-start rounded-0 p-0 d-flex align-items-center justify-content-center fw-bold text-success" style="width: 30px; height: 28px;" onclick="adjustDispatchAddQty({{ $add->id }}, 1)" aria-label="Agregar {{ $add->nombre }}">+</button>
                                                 </div>
                                             </div>
                                         @endforeach
@@ -186,8 +193,11 @@
                                 </div>
 
                                 <button type="button" id="btnAddDispatchItem" class="btn btn-success w-100 py-2.5 fw-bold rounded-3 shadow-sm d-flex align-items-center justify-content-between gap-2 px-3 mt-2 text-start lh-sm" onclick="addDispatchStagedItem()">
-                                    <span class="min-w-0"><i class="bi bi-plus-circle-fill me-1.5"></i>Añadir "<span id="dispatchAddBtnDishName">Plato</span>" al Pedido</span>
-                                    <span class="badge bg-white text-success font-monospace fs-6 px-2.5 py-1 shrink-0" id="dispatchAddBtnLivePrice">$0</span>
+                                    <span class="d-flex align-items-center gap-2 min-w-0">
+                                        <i class="bi bi-plus-circle-fill shrink-0"></i>
+                                        <span>Añadir "<span id="dispatchAddBtnDishName">Plato</span>" al Pedido</span>
+                                    </span>
+                                    <span class="badge bg-white text-success font-monospace fs-6 px-2.5 py-1 shrink-0 text-nowrap" id="dispatchAddBtnLivePrice">$0</span>
                                 </button>
                             </div>
                         </div>
