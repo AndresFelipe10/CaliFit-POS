@@ -211,7 +211,8 @@ class BulkSoftDeleteAndGroupReplaceTest extends TestCase
         $tablesRes->assertSee('Batido Proteico Fresa');
         $tablesRes->assertDontSee('Pan Brioche');
         $tablesRes->assertSee('califit-product-picker');
-        $tablesRes->assertSee('picker-type-pill');
+        $tablesRes->assertSee('picker-cat-pill');
+        $tablesRes->assertDontSee('picker-type-pill');
     }
 
     public function test_additions_index_search_filters_by_name_and_status(): void

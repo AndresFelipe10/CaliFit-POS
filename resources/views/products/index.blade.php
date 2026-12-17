@@ -28,11 +28,11 @@
     </div>
 </div>
 
-{{-- Tarjetas de Pestañas y Filtro Rápido por Tipo --}}
-<div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 g-md-3 mb-3">
+{{-- Tarjetas de Pestañas: Carta / Menú vs los 3 Tipos de Insumos --}}
+<div class="row row-cols-2 row-cols-md-3 row-cols-xl-5 g-2 g-md-3 mb-3">
     <div class="col">
         <a href="{{ route('products.index', ['clear_filters' => 1]) }}" class="text-decoration-none d-block h-100" data-clear-sticky-filters="products">
-            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ !request('tipo') ? 'border-start border-4 border-emerald bg-light' : 'bg-white' }}" style="{{ !request('tipo') ? 'border-left-color: #10B981 !important;' : '' }}">
+            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ !request('tipo') && !request('insumo_tipo') ? 'border-start border-4 border-emerald bg-light' : 'bg-white' }}" style="{{ !request('tipo') && !request('insumo_tipo') ? 'border-left-color: #10B981 !important;' : '' }}">
                 <div class="d-flex align-items-center justify-content-between gap-2">
                     <div class="min-w-0">
                         <span class="califit-kpi-label d-block text-truncate">Todos</span>
@@ -46,42 +46,42 @@
         </a>
     </div>
     <div class="col">
-        <a href="{{ route('products.index', ['tipo' => 'PLATO']) }}" class="text-decoration-none d-block h-100" data-sticky-type-card="products" data-sticky-type-val="PLATO">
-            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ request('tipo') === 'PLATO' ? 'border-start border-4 border-success bg-light' : 'bg-white' }}" style="{{ request('tipo') === 'PLATO' ? 'border-left-color: #10B981 !important;' : '' }}">
+        <a href="{{ route('products.index', ['tipo' => 'menu']) }}" class="text-decoration-none d-block h-100" data-sticky-type-card="products" data-sticky-type-val="menu" data-sticky-insumo-val="">
+            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ in_array(request('tipo'), ['menu', 'PLATO', 'PREPARACION', 'bebida', 'agua', 'suplemento'], true) ? 'border-start border-4 border-success bg-light' : 'bg-white' }}" style="{{ in_array(request('tipo'), ['menu', 'PLATO', 'PREPARACION', 'bebida', 'agua', 'suplemento'], true) ? 'border-left-color: #10B981 !important;' : '' }}">
                 <div class="d-flex align-items-center justify-content-between gap-2">
                     <div class="min-w-0">
-                        <span class="califit-kpi-label d-block text-truncate">Platos (Receta)</span>
-                        <div class="califit-kpi-value text-success">{{ $platosCount }}</div>
+                        <span class="califit-kpi-label d-block text-truncate">Carta / Menú</span>
+                        <div class="califit-kpi-value text-success">{{ $menuCount ?? 0 }}</div>
                     </div>
                     <div class="califit-kpi-icon bg-success bg-opacity-10 text-success">
-                        <i class="bi bi-egg-fried"></i>
+                        <i class="bi bi-shop"></i>
                     </div>
                 </div>
             </div>
         </a>
     </div>
     <div class="col">
-        <a href="{{ route('products.index', ['tipo' => 'PREPARACION']) }}" class="text-decoration-none d-block h-100" data-sticky-type-card="products" data-sticky-type-val="PREPARACION">
-            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ request('tipo') === 'PREPARACION' ? 'border-start border-4 border-info bg-light' : 'bg-white' }}">
+        <a href="{{ route('products.index', ['insumo_tipo' => 'cocina']) }}" class="text-decoration-none d-block h-100" data-sticky-type-card="products" data-sticky-type-val="INSUMO" data-sticky-insumo-val="cocina">
+            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ request('insumo_tipo') === 'cocina' ? 'border-start border-4 border-warning bg-light' : 'bg-white' }}">
                 <div class="d-flex align-items-center justify-content-between gap-2">
                     <div class="min-w-0">
-                        <span class="califit-kpi-label d-block text-truncate">Batidos / Prep.</span>
-                        <div class="califit-kpi-value text-info">{{ $prepCount }}</div>
+                        <span class="califit-kpi-label d-block text-truncate" title="Insumos de Cocina">Insumos de Cocina</span>
+                        <div class="califit-kpi-value text-warning">{{ $insumoCocinaCount ?? 0 }}</div>
                     </div>
-                    <div class="califit-kpi-icon bg-info bg-opacity-10 text-info">
-                        <i class="bi bi-cup-hot-fill"></i>
+                    <div class="califit-kpi-icon bg-warning bg-opacity-10 text-warning">
+                        <i class="bi bi-basket2-fill"></i>
                     </div>
                 </div>
             </div>
         </a>
     </div>
     <div class="col">
-        <a href="{{ route('products.index', ['tipo' => 'bebida']) }}" class="text-decoration-none d-block h-100" data-sticky-type-card="products" data-sticky-type-val="bebida">
-            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ in_array(request('tipo'), ['bebida', 'agua'], true) ? 'border-start border-4 bg-light' : 'bg-white' }}" style="{{ in_array(request('tipo'), ['bebida', 'agua'], true) ? 'border-color: #0284c7 !important;' : '' }}">
+        <a href="{{ route('products.index', ['insumo_tipo' => 'bebidas']) }}" class="text-decoration-none d-block h-100" data-sticky-type-card="products" data-sticky-type-val="INSUMO" data-sticky-insumo-val="bebidas">
+            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ request('insumo_tipo') === 'bebidas' ? 'border-start border-4 bg-light' : 'bg-white' }}" style="{{ request('insumo_tipo') === 'bebidas' ? 'border-color: #0284c7 !important;' : '' }}">
                 <div class="d-flex align-items-center justify-content-between gap-2">
                     <div class="min-w-0">
-                        <span class="califit-kpi-label d-block text-truncate">Bebidas / Aguas</span>
-                        <div class="califit-kpi-value" style="color: #0284c7;">{{ $bebidasCount ?? 0 }}</div>
+                        <span class="califit-kpi-label d-block text-truncate" title="Insumos de Bebidas">Insumos de Bebidas</span>
+                        <div class="califit-kpi-value" style="color: #0284c7;">{{ $insumoBebidasCount ?? 0 }}</div>
                     </div>
                     <div class="califit-kpi-icon" style="background: #e0f2fe; color: #0284c7;">
                         <i class="bi bi-cup-straw"></i>
@@ -91,30 +91,15 @@
         </a>
     </div>
     <div class="col">
-        <a href="{{ route('products.index', ['tipo' => 'suplemento']) }}" class="text-decoration-none d-block h-100" data-sticky-type-card="products" data-sticky-type-val="suplemento">
-            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ in_array(request('tipo'), ['SUPLEMENTO', 'suplemento'], true) ? 'border-start border-4 bg-light' : 'bg-white' }}" style="{{ in_array(request('tipo'), ['SUPLEMENTO', 'suplemento'], true) ? 'border-color: #7c3aed !important;' : '' }}">
+        <a href="{{ route('products.index', ['insumo_tipo' => 'deportivo']) }}" class="text-decoration-none d-block h-100" data-sticky-type-card="products" data-sticky-type-val="INSUMO" data-sticky-insumo-val="deportivo">
+            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ request('insumo_tipo') === 'deportivo' ? 'border-start border-4 bg-light' : 'bg-white' }}" style="{{ request('insumo_tipo') === 'deportivo' ? 'border-color: #7c3aed !important;' : '' }}">
                 <div class="d-flex align-items-center justify-content-between gap-2">
                     <div class="min-w-0">
-                        <span class="califit-kpi-label d-block text-truncate">Suplementos</span>
-                        <div class="califit-kpi-value" style="color: #6d28d9;">{{ $suplementosCount }}</div>
+                        <span class="califit-kpi-label d-block text-truncate" title="Insumos Deportivos">Insumos Deportivos</span>
+                        <div class="califit-kpi-value" style="color: #6d28d9;">{{ $insumoDeportivoCount ?? 0 }}</div>
                     </div>
                     <div class="califit-kpi-icon" style="background-color: #ede9fe; color: #6d28d9;">
                         <i class="bi bi-capsule"></i>
-                    </div>
-                </div>
-            </div>
-        </a>
-    </div>
-    <div class="col">
-        <a href="{{ route('products.index', ['tipo' => 'INSUMO']) }}" class="text-decoration-none d-block h-100" data-sticky-type-card="products" data-sticky-type-val="INSUMO">
-            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ request('tipo') === 'INSUMO' ? 'border-start border-4 border-warning bg-light' : 'bg-white' }}">
-                <div class="d-flex align-items-center justify-content-between gap-2">
-                    <div class="min-w-0">
-                        <span class="califit-kpi-label d-block text-truncate" title="Insumos (g/ml/und)">Insumos (g/ml/und)</span>
-                        <div class="califit-kpi-value text-warning">{{ $insumosCount }}</div>
-                    </div>
-                    <div class="califit-kpi-icon bg-warning bg-opacity-10 text-warning">
-                        <i class="bi bi-archive-fill"></i>
                     </div>
                 </div>
             </div>
@@ -125,26 +110,15 @@
 <!-- Filtros de Búsqueda -->
 <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-4">
     <form method="GET" action="{{ route('products.index') }}" class="row g-2 align-items-center" data-sticky-filter="products">
-        <div class="col-md-4">
+        <div class="col-md-3">
             <div class="input-group">
                 <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                <input type="text" 
-                       name="search" 
-                       class="form-control border-start-0 ps-0" 
-                       placeholder="Buscar por SKU, nombre del producto o descripción..." 
+                <input type="text"
+                       name="search"
+                       class="form-control border-start-0 ps-0"
+                       placeholder="Buscar por SKU o nombre..."
                        value="{{ request('search') }}">
             </div>
-        </div>
-
-        <div class="col-6 col-md-2">
-            <select name="tipo" class="form-select">
-                <option value="">Todos los tipos</option>
-                <option value="plato" {{ in_array(request('tipo'), ['plato', 'PLATO'], true) ? 'selected' : '' }}>Platos</option>
-                <option value="batido" {{ in_array(request('tipo'), ['batido', 'PREPARACION'], true) ? 'selected' : '' }}>Batidos</option>
-                <option value="bebida" {{ request('tipo') === 'bebida' ? 'selected' : '' }}>Bebidas y Aguas</option>
-                <option value="suplemento" {{ in_array(request('tipo'), ['suplemento', 'SUPLEMENTO'], true) ? 'selected' : '' }}>Suplementos</option>
-                <option value="insumo" {{ in_array(request('tipo'), ['insumo', 'INSUMO'], true) ? 'selected' : '' }}>Insumos</option>
-            </select>
         </div>
 
         <div class="col-6 col-md-2">
@@ -158,29 +132,47 @@
             </select>
         </div>
 
-        <div class="col-md-2">
+        <div class="col-6 col-md-2">
+            <select name="tipo" class="form-select">
+                <option value="">Carta + Insumos</option>
+                <option value="menu" {{ request('tipo') === 'menu' ? 'selected' : '' }}>Solo Carta / Menú</option>
+                <option value="insumo" {{ in_array(request('tipo'), ['insumo', 'INSUMO'], true) ? 'selected' : '' }}>Solo Insumos</option>
+            </select>
+        </div>
+
+        <div class="col-6 col-md-2">
+            <select name="insumo_tipo" class="form-select">
+                <option value="">Tipo de Insumo</option>
+                <option value="cocina" {{ request('insumo_tipo') === 'cocina' ? 'selected' : '' }}>Insumos de Cocina</option>
+                <option value="bebidas" {{ request('insumo_tipo') === 'bebidas' ? 'selected' : '' }}>Insumos de Bebidas</option>
+                <option value="deportivo" {{ request('insumo_tipo') === 'deportivo' ? 'selected' : '' }}>Insumos Deportivos</option>
+            </select>
+        </div>
+
+        <div class="col-6 col-md-2">
             <select name="stock_state" class="form-select">
-                <option value="">Todo stock</option>
-                <option value="disponible" {{ request('stock_state') === 'disponible' ? 'selected' : '' }}>Disponible</option>
+                <option value="">Modo / Stock</option>
+                <option value="receta" {{ request('stock_state') === 'receta' ? 'selected' : '' }}>Por Receta</option>
+                <option value="disponible" {{ request('stock_state') === 'disponible' ? 'selected' : '' }}>Con Stock (Disponible)</option>
                 <option value="bajo" {{ request('stock_state') === 'bajo' ? 'selected' : '' }}>Bajo stock</option>
                 <option value="agotado" {{ request('stock_state') === 'agotado' ? 'selected' : '' }}>Agotado</option>
                 <option value="sin_control" {{ request('stock_state') === 'sin_control' ? 'selected' : '' }}>Sin control</option>
             </select>
         </div>
 
-        <div class="col-md-2">
+        <div class="col-12 col-md-1">
             <select name="status" class="form-select">
-                <option value="">Todos los estados</option>
+                <option value="">Estado</option>
                 <option value="1" {{ request('status') === '1' ? 'selected' : '' }}>Activos</option>
                 <option value="0" {{ request('status') === '0' ? 'selected' : '' }}>Inactivos</option>
             </select>
         </div>
 
-        <div class="col-12 col-md-12 col-lg-12 text-end d-flex gap-2 justify-content-end mt-2">
+        <div class="col-12 text-end d-flex gap-2 justify-content-end mt-2">
             <button type="submit" class="btn text-white rounded-pill px-4 fw-semibold" style="background-color: #10B981;">
                 <i class="bi bi-funnel me-1"></i> Filtrar
             </button>
-            @if (request()->hasAny(['search', 'category_id', 'status', 'tipo', 'stock_state']))
+            @if (request()->hasAny(['search', 'category_id', 'status', 'tipo', 'insumo_tipo', 'stock_state']))
                 <a href="{{ route('products.index', ['clear_filters' => 1]) }}" class="btn btn-light rounded-pill text-secondary" title="Limpiar filtros" data-clear-sticky-filters="products">
                     <i class="bi bi-x-lg"></i> Limpiar
                 </a>
@@ -209,7 +201,7 @@
                         <input type="checkbox" class="form-check-input bulk-master-checkbox" data-bulk-scope="bulkProducts" title="Seleccionar visibles">
                     </th>
                     <th>SKU / Producto</th>
-                    <th>Tipo</th>
+                    <th>Categoría / Tipo Insumo</th>
                     <th>Unidad</th>
                     <th>Stock Físico</th>
                     <th>P. Compra</th>
@@ -245,39 +237,33 @@
                             </div>
                         </td>
                         <td>
-                            @php $tipoMostrar = $prod->tipo ?? strtolower($prod->tipo_producto); @endphp
-                            @switch($tipoMostrar)
-                                @case('plato')
-                                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
-                                        <i class="bi bi-egg-fried me-1"></i> Plato
-                                    </span>
-                                    @break
-                                @case('bebida')
-                                    <span class="badge px-2.5 py-1 rounded-pill fw-semibold" style="background-color: #e0f2fe; color: #0284c7; border: 1px solid #bae6fd;">
-                                        <i class="bi bi-cup-straw me-1"></i> Bebida
-                                    </span>
-                                    @break
-                                @case('agua')
-                                    <span class="badge px-2.5 py-1 rounded-pill fw-semibold" style="background-color: #cffafe; color: #0891b2; border: 1px solid #a5f3fc;">
-                                        <i class="bi bi-droplet-fill me-1"></i> Agua
-                                    </span>
-                                    @break
-                                @case('suplemento')
-                                    <span class="badge rounded-pill px-2.5 py-1 fw-semibold" style="background-color: #ede9fe; color: #6d28d9; border: 1px solid #ddd6fe;">
-                                        <i class="bi bi-capsule me-1"></i> Suplemento
-                                    </span>
-                                    @break
-                                @case('insumo')
-                                    <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
-                                        <i class="bi bi-archive me-1"></i> Insumo Base
-                                    </span>
-                                    @break
-                                @case('batido')
-                                    <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
-                                        <i class="bi bi-cup-hot me-1"></i> Batido / Prep.
-                                    </span>
-                                    @break
-                            @endswitch
+                            @if($prod->isRawMaterial() || ($prod->tipo ?? '') === 'insumo')
+                                @php
+                                    $insMeta = match($prod->insumo_tipo ?? 'cocina') {
+                                        'bebidas' => ['lbl' => 'Insumos de Bebidas', 'icon' => 'bi-cup-straw', 'style' => 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;'],
+                                        'deportivo' => ['lbl' => 'Insumos Deportivos', 'icon' => 'bi-capsule', 'style' => 'background:#ede9fe;color:#6d28d9;border:1px solid #ddd6fe;'],
+                                        default => ['lbl' => 'Insumos de Cocina', 'icon' => 'bi-basket2-fill', 'style' => 'background:#fef3c7;color:#b45309;border:1px solid #fde68a;'],
+                                    };
+                                @endphp
+                                <span class="badge px-2.5 py-1 rounded-pill fw-semibold" style="{{ $insMeta['style'] }}">
+                                    <i class="bi {{ $insMeta['icon'] }} me-1"></i> {{ $insMeta['lbl'] }}
+                                </span>
+                            @else
+                                @php
+                                    $catNameShow = $prod->category?->name ?? 'Sin categoría';
+                                    $catTipoShow = $prod->category?->tipo ?? ($prod->tipo ?? 'plato');
+                                    $menuMeta = match($catTipoShow) {
+                                        'bebida' => ['icon' => 'bi-cup-straw', 'style' => 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;'],
+                                        'agua' => ['icon' => 'bi-droplet-fill', 'style' => 'background:#cffafe;color:#0891b2;border:1px solid #a5f3fc;'],
+                                        'batido' => ['icon' => 'bi-cup-hot-fill', 'style' => 'background:#cffafe;color:#0e7490;border:1px solid #a5f3fc;'],
+                                        'suplemento' => ['icon' => 'bi-capsule', 'style' => 'background:#ede9fe;color:#6d28d9;border:1px solid #ddd6fe;'],
+                                        default => ['icon' => 'bi-egg-fried', 'style' => 'background:#dcfce7;color:#15803d;border:1px solid #bbf7d0;'],
+                                    };
+                                @endphp
+                                <span class="badge px-2.5 py-1 rounded-pill fw-semibold" style="{{ $menuMeta['style'] }}">
+                                    <i class="bi {{ $menuMeta['icon'] }} me-1"></i> {{ $catNameShow }}
+                                </span>
+                            @endif
                         </td>
                         <td>
                             <span class="badge bg-secondary bg-opacity-10 text-secondary fw-semibold">
@@ -286,8 +272,12 @@
                         </td>
                         <td>
                             @if($prod->usesRecipe())
-                                <span class="text-muted small" title="No maneja stock propio: se descuenta por ingredientes en Recetas">
+                                <span class="text-success small fw-semibold" title="No maneja stock propio: se descuenta por ingredientes en Recetas">
                                     <i class="bi bi-diagram-3 me-1"></i> Por Receta
+                                </span>
+                            @elseif(! $prod->controla_stock)
+                                <span class="text-muted small fw-semibold">
+                                    <i class="bi bi-infinity me-1"></i> Sin control
                                 </span>
                             @else
                                 <div class="fw-bold {{ (float)$prod->stock <= (float)$prod->stock_minimo ? 'text-danger' : 'text-dark' }}">

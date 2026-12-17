@@ -56,53 +56,13 @@
         </div>
     </div>
 
-    {{-- Filtros por Tipo de Producto --}}
-    <div class="d-flex flex-wrap align-items-center gap-1 mb-1.5">
-        <span class="text-muted fw-semibold me-1" style="font-size: 0.72rem;"><i class="bi bi-layers me-1"></i>Tipo:</span>
-        <button type="button"
-                class="btn btn-sm rounded-pill px-2.5 py-0 fw-semibold btn-success picker-type-pill active"
-                data-picker-type="{{ $pickerPrefix }}"
-                data-type="all"
-                onclick="window.CALIFIT_PICKER.setType('{{ $pickerPrefix }}', 'all', this)">
-            Todos
-        </button>
-        <button type="button"
-                class="btn btn-sm rounded-pill px-2.5 py-0 fw-semibold btn-outline-secondary picker-type-pill"
-                data-picker-type="{{ $pickerPrefix }}"
-                data-type="PLATO"
-                onclick="window.CALIFIT_PICKER.setType('{{ $pickerPrefix }}', 'PLATO', this)">
-            <i class="bi bi-egg-fried me-1"></i>Platos
-        </button>
-        <button type="button"
-                class="btn btn-sm rounded-pill px-2.5 py-0 fw-semibold btn-outline-secondary picker-type-pill"
-                data-picker-type="{{ $pickerPrefix }}"
-                data-type="PREPARACION"
-                onclick="window.CALIFIT_PICKER.setType('{{ $pickerPrefix }}', 'PREPARACION', this)">
-            <i class="bi bi-cup-hot me-1"></i>Batidos / Prep.
-        </button>
-        <button type="button"
-                class="btn btn-sm rounded-pill px-2.5 py-0 fw-semibold btn-outline-secondary picker-type-pill"
-                data-picker-type="{{ $pickerPrefix }}"
-                data-type="BEBIDA"
-                onclick="window.CALIFIT_PICKER.setType('{{ $pickerPrefix }}', 'BEBIDA', this)">
-            <i class="bi bi-cup-straw me-1"></i>Bebidas
-        </button>
-        <button type="button"
-                class="btn btn-sm rounded-pill px-2.5 py-0 fw-semibold btn-outline-secondary picker-type-pill"
-                data-picker-type="{{ $pickerPrefix }}"
-                data-type="SUPLEMENTO"
-                onclick="window.CALIFIT_PICKER.setType('{{ $pickerPrefix }}', 'SUPLEMENTO', this)">
-            <i class="bi bi-capsule me-1"></i>Suplementos
-        </button>
-    </div>
-
-    {{-- Filtros por Categoría de Carta --}}
+    {{-- Filtros únicamente por Categoría de Carta --}}
     @if($pickerCategories->isNotEmpty())
-        <div class="d-flex flex-wrap align-items-center gap-1 mb-2 pb-1 border-bottom">
-            <span class="text-muted fw-semibold me-1" style="font-size: 0.72rem;"><i class="bi bi-tags me-1"></i>Categoría:</span>
+        <div class="d-flex flex-wrap align-items-center gap-1 mb-2 pb-1.5 border-bottom">
+            <span class="text-muted fw-semibold me-1" style="font-size: 0.72rem;"><i class="bi bi-tags me-1"></i>Categorías:</span>
             <button type="button"
-                    class="btn btn-sm rounded-pill px-2 py-0 btn-dark picker-cat-pill active"
-                    style="font-size: 0.74rem;"
+                    class="btn btn-sm rounded-pill px-2.5 py-0.5 btn-dark picker-cat-pill active"
+                    style="font-size: 0.75rem;"
                     data-picker-cat="{{ $pickerPrefix }}"
                     data-cat-id="all"
                     onclick="window.CALIFIT_PICKER.setCategory('{{ $pickerPrefix }}', 'all', this)">
@@ -113,19 +73,25 @@
                     $catBtnIcon = match($cat->tipo ?? '') {
                         'bebida' => 'bi-cup-straw',
                         'agua' => 'bi-droplet-fill',
-                        'batido' => 'bi-cup-hot',
+                        'batido' => 'bi-cup-hot-fill',
                         'suplemento' => 'bi-capsule',
                         'plato' => 'bi-egg-fried',
+                        default => 'bi-tag',
+                    };
+                    $catPillStyle = match($cat->tipo ?? '') {
+                        'bebida' => 'border-color:#bae6fd;color:#0284c7;',
+                        'agua' => 'border-color:#a5f3fc;color:#0891b2;',
                         default => '',
                     };
                 @endphp
                 <button type="button"
-                        class="btn btn-sm rounded-pill px-2 py-0 btn-outline-secondary picker-cat-pill"
-                        style="font-size: 0.74rem;"
+                        class="btn btn-sm rounded-pill px-2.5 py-0.5 btn-outline-secondary picker-cat-pill fw-semibold"
+                        data-inactive-style="{{ $catPillStyle }}"
+                        style="font-size: 0.75rem;{{ $catPillStyle }}"
                         data-picker-cat="{{ $pickerPrefix }}"
                         data-cat-id="{{ $cat->id }}"
                         onclick="window.CALIFIT_PICKER.setCategory('{{ $pickerPrefix }}', '{{ $cat->id }}', this)">
-                    @if($catBtnIcon)<i class="bi {{ $catBtnIcon }} me-1"></i>@endif{{ $cat->name }}
+                    <i class="bi {{ $catBtnIcon }} me-1"></i>{{ $cat->name }}
                 </button>
             @endforeach
         </div>
@@ -139,13 +105,14 @@
             @php
                 $isRecipeItem = $p->usesRecipe();
                 $catName = $p->category?->name ?? 'General';
+                $pickerCatTipo = $p->category?->tipo ?? ($p->tipo ?? 'plato');
                 $pickerType = in_array($p->tipo ?? null, ['bebida', 'agua'], true) ? 'BEBIDA' : $p->tipo_producto;
-                $badgeMeta = match(true) {
-                    $p->tipo_producto === 'PLATO' => ['label' => 'Plato', 'icon' => 'bi-egg-fried', 'cls' => 'bg-success-subtle text-success', 'style' => ''],
-                    $p->tipo_producto === 'PREPARACION' => ['label' => 'Batido', 'icon' => 'bi-cup-hot', 'cls' => 'bg-info-subtle text-info', 'style' => ''],
-                    ($p->tipo ?? null) === 'agua' => ['label' => 'Agua', 'icon' => 'bi-droplet-fill', 'cls' => '', 'style' => 'background:#cffafe;color:#0891b2;border:1px solid #a5f3fc;'],
-                    ($p->tipo ?? null) === 'bebida' => ['label' => 'Bebida', 'icon' => 'bi-cup-straw', 'cls' => '', 'style' => 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;'],
-                    default => ['label' => 'Suplemento', 'icon' => 'bi-capsule', 'cls' => '', 'style' => 'background:#ede9fe;color:#6d28d9;border:1px solid #ddd6fe;'],
+                $badgeMeta = match($pickerCatTipo) {
+                    'plato' => ['label' => $catName, 'icon' => 'bi-egg-fried', 'cls' => 'bg-success-subtle text-success', 'style' => ''],
+                    'batido' => ['label' => $catName, 'icon' => 'bi-cup-hot-fill', 'cls' => 'bg-info-subtle text-info', 'style' => ''],
+                    'agua' => ['label' => $catName, 'icon' => 'bi-droplet-fill', 'cls' => '', 'style' => 'background:#cffafe;color:#0891b2;border:1px solid #a5f3fc;'],
+                    'bebida' => ['label' => $catName, 'icon' => 'bi-cup-straw', 'cls' => '', 'style' => 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;'],
+                    default => ['label' => $catName, 'icon' => 'bi-capsule', 'cls' => '', 'style' => 'background:#ede9fe;color:#6d28d9;border:1px solid #ddd6fe;'],
                 };
             @endphp
             <div class="col picker-card-col"
@@ -161,11 +128,8 @@
                         data-product-id="{{ $p->id }}"
                         onclick="window.CALIFIT_PICKER.selectProduct('{{ $pickerPrefix }}', '{{ $p->id }}')">
                     <div class="d-flex justify-content-between align-items-center gap-1 mb-1 w-100">
-                        <span class="badge {{ $badgeMeta['cls'] }} rounded-pill px-1.5 py-0" style="{{ $badgeMeta['style'] }}font-size: 0.66rem;">
+                        <span class="badge {{ $badgeMeta['cls'] }} rounded-pill px-1.5 py-0 text-truncate" style="{{ $badgeMeta['style'] }}font-size: 0.66rem; max-width: 100%;" title="{{ $catName }}">
                             <i class="bi {{ $badgeMeta['icon'] }} me-0.5"></i>{{ $badgeMeta['label'] }}
-                        </span>
-                        <span class="text-truncate text-muted" style="font-size: 0.67rem; max-width: 90px;" title="{{ $catName }}">
-                            {{ $catName }}
                         </span>
                     </div>
                     <div class="fw-bold text-dark lh-sm mb-1" style="font-size: 0.8rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
@@ -177,6 +141,8 @@
                         </span>
                         @if($isRecipeItem)
                             <span class="text-muted" style="font-size: 0.66rem;"><i class="bi bi-journal-check"></i> Receta</span>
+                        @elseif(! $p->controla_stock)
+                            <span class="text-muted" style="font-size: 0.66rem;">Libre</span>
                         @else
                             <span class="{{ (float)$p->stock <= 0 ? 'text-danger' : 'text-muted' }}" style="font-size: 0.66rem;">
                                 Stock: {{ $p->formatted_stock }}
@@ -254,6 +220,7 @@ window.CALIFIT_PICKER = window.CALIFIT_PICKER || {
             el.classList.toggle('active', active);
             el.classList.toggle('btn-dark', active);
             el.classList.toggle('btn-outline-secondary', !active);
+            el.style.cssText = active ? 'font-size: 0.75rem;' : ('font-size: 0.75rem;' + (el.dataset.inactiveStyle || ''));
         });
         this.filter(prefix);
     },
@@ -400,6 +367,7 @@ window.CALIFIT_PICKER = window.CALIFIT_PICKER || {
                 el.classList.toggle('active', active);
                 el.classList.toggle('btn-dark', active);
                 el.classList.toggle('btn-outline-secondary', !active);
+                el.style.cssText = active ? 'font-size: 0.75rem;' : ('font-size: 0.75rem;' + (el.dataset.inactiveStyle || ''));
             });
         }
 

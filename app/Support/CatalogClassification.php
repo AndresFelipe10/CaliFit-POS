@@ -13,6 +13,14 @@ class CatalogClassification
 {
     public const TIPOS = ['plato', 'bebida', 'agua', 'batido', 'suplemento', 'insumo'];
 
+    public const INSUMO_TIPOS = ['cocina', 'bebidas', 'deportivo'];
+
+    public const INSUMO_TIPO_LABELS = [
+        'cocina' => 'Insumos de Cocina',
+        'bebidas' => 'Insumos de Bebidas',
+        'deportivo' => 'Insumos Deportivos',
+    ];
+
     public const UNIDADES = ['g', 'kg', 'ml', 'l', 'unidad'];
 
     public const LEGACY_TIPO_MAP = [
@@ -166,7 +174,7 @@ class CatalogClassification
             $tipo = 'batido';
         } elseif (preg_match('/\b(suplemento|suplementos|suplementacion|proteina en polvo|creatina)\b/', $norm)) {
             $tipo = 'suplemento';
-        } elseif (preg_match('/\b(plato|platos|almuerzo|almuerzos|desayuno|desayunos|cena|bowl|bowls|ejecutivo|combo|menu|comida)\b/', $norm)) {
+        } elseif (preg_match('/\b(plato|platos|ejecutivo|ejecutivos|bandeja|bandejas|especial|especiales|almuerzo|almuerzos|desayuno|desayunos|cena|bowl|bowls|combo|menu|comida)\b/', $norm)) {
             $tipo = 'plato';
         }
 
@@ -286,5 +294,40 @@ class CatalogClassification
         }
 
         return 'suplemento';
+    }
+
+    public static function normalizeInsumoTipo(?string $insumoTipo): string
+    {
+        $clean = Str::lower(Str::ascii(trim((string) $insumoTipo)));
+
+        return match ($clean) {
+            'bebida', 'bebidas' => 'bebidas',
+            'deportivo', 'deportivos', 'suplemento', 'suplementos' => 'deportivo',
+            default => 'cocina',
+        };
+    }
+
+    public static function insumoTipoLabel(?string $insumoTipo): ?string
+    {
+        if (! $insumoTipo) {
+            return null;
+        }
+
+        return self::INSUMO_TIPO_LABELS[self::normalizeInsumoTipo($insumoTipo)] ?? 'Insumos de Cocina';
+    }
+
+    public static function inferInsumoTipo(string $nombre, ?string $categoryName = null): string
+    {
+        $text = Str::lower(Str::ascii(trim(($categoryName ?? '') . ' ' . $nombre)));
+
+        if (preg_match('/\b(whey|proteina|creatina|bcaa|aminoacido|aminoacidos|glutamina|colageno|pre.?entreno|deportiv|suplement)\b/', $text)) {
+            return 'deportivo';
+        }
+
+        if (preg_match('/\b(bebida|bebidas|jugo|pulpa|limon|limonada|naranja|maracuya|mora|fresa|lulo|mango|agua|gaseosa|soda|infusion|cafe|te\b|panela|hielo|almendra)\b/', $text)) {
+            return 'bebidas';
+        }
+
+        return 'cocina';
     }
 }

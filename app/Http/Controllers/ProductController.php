@@ -36,7 +36,7 @@ class ProductController extends Controller
      */
     public function index(Request $request): View|RedirectResponse
     {
-        if ($clearRedirect = $this->syncStickyFilters($request, 'products', ['search', 'tipo', 'category_id', 'stock_state', 'status'], 'products.index')) {
+        if ($clearRedirect = $this->syncStickyFilters($request, 'products', ['search', 'tipo', 'insumo_tipo', 'category_id', 'stock_state', 'status'], 'products.index')) {
             return $clearRedirect;
         }
 
@@ -51,13 +51,20 @@ class ProductController extends Controller
         }
 
         if ($tipo = $request->input('tipo')) {
-            if ($tipo === 'bebida') {
+            if ($tipo === 'menu') {
+                $query->where('tipo', '!=', 'insumo')->where('tipo_producto', '!=', 'INSUMO');
+            } elseif ($tipo === 'bebida') {
                 $query->whereIn('tipo', ['bebida', 'agua']);
             } elseif (in_array($tipo, ['INSUMO', 'PREPARACION', 'PLATO', 'SUPLEMENTO'], true)) {
                 $query->where('tipo_producto', $tipo);
             } elseif (in_array($tipo, ['plato', 'agua', 'batido', 'suplemento', 'insumo'], true)) {
                 $query->where('tipo', $tipo);
             }
+        }
+
+        if ($insumoTipo = $request->input('insumo_tipo')) {
+            $query->where('tipo_producto', 'INSUMO')
+                ->where('insumo_tipo', CatalogClassification::normalizeInsumoTipo($insumoTipo));
         }
 
         if ($categoryId = $request->input('category_id')) {
@@ -70,12 +77,13 @@ class ProductController extends Controller
 
         if ($stockState = $request->input('stock_state')) {
             match ($stockState) {
-                'agotado' => $query->where('controla_stock', true)->where('stock', '<=', 0),
-                'bajo' => $query->where('controla_stock', true)->where('stock', '>', 0)->whereColumn('stock', '<=', 'stock_minimo'),
-                'disponible' => $query->where('controla_stock', true)->where(function ($q) {
+                'receta' => $query->whereIn('tipo_producto', Product::RECIPE_TYPES),
+                'agotado' => $query->where('controla_stock', true)->whereNotIn('tipo_producto', Product::RECIPE_TYPES)->where('stock', '<=', 0),
+                'bajo' => $query->where('controla_stock', true)->whereNotIn('tipo_producto', Product::RECIPE_TYPES)->where('stock', '>', 0)->whereColumn('stock', '<=', 'stock_minimo'),
+                'disponible' => $query->where('controla_stock', true)->whereNotIn('tipo_producto', Product::RECIPE_TYPES)->where(function ($q) {
                     $q->where('stock_minimo', '<=', 0)->orWhereColumn('stock', '>', 'stock_minimo');
                 })->where('stock', '>', 0),
-                'sin_control' => $query->where('controla_stock', false),
+                'sin_control' => $query->where('controla_stock', false)->whereNotIn('tipo_producto', Product::RECIPE_TYPES),
                 default => null,
             };
         }
@@ -91,10 +99,11 @@ class ProductController extends Controller
             ->values();
 
         $products = $query->orderBy('tipo_producto')->orderBy('nombre')->paginate(15)->withQueryString();
-        $categories = Category::where('is_active', true)->orderBy('name')->get();
+        $categories = Category::menuCategories()->orderBy('name')->get();
 
         // Conteos para pestañas
         $totalCount = Product::count();
+        $menuCount = Product::where('tipo_producto', '!=', 'INSUMO')->where('tipo', '!=', 'insumo')->count();
         $platosCount = Product::where('tipo_producto', 'PLATO')->count();
         $bebidasCount = Product::whereIn('tipo', ['bebida', 'agua'])->count();
         $suplementosCount = Product::where('tipo_producto', 'SUPLEMENTO')
@@ -103,6 +112,11 @@ class ProductController extends Controller
             })
             ->count();
         $insumosCount = Product::where('tipo_producto', 'INSUMO')->count();
+        $insumoCocinaCount = Product::where('tipo_producto', 'INSUMO')->where(function ($q) {
+            $q->where('insumo_tipo', 'cocina')->orWhereNull('insumo_tipo');
+        })->count();
+        $insumoBebidasCount = Product::where('tipo_producto', 'INSUMO')->where('insumo_tipo', 'bebidas')->count();
+        $insumoDeportivoCount = Product::where('tipo_producto', 'INSUMO')->where('insumo_tipo', 'deportivo')->count();
         $prepCount = Product::where('tipo_producto', 'PREPARACION')->count();
 
         $disposableProduct = Product::findActiveDisposablePackagingProduct();
@@ -113,10 +127,14 @@ class ProductController extends Controller
             'categories',
             'allBulkItems',
             'totalCount',
+            'menuCount',
             'platosCount',
             'bebidasCount',
             'suplementosCount',
             'insumosCount',
+            'insumoCocinaCount',
+            'insumoBebidasCount',
+            'insumoDeportivoCount',
             'prepCount',
             'disposableProduct',
             'disposableSettings'
@@ -169,7 +187,7 @@ class ProductController extends Controller
      */
     public function create(): View
     {
-        $categories = Category::where('is_active', true)->orderBy('name')->get();
+        $categories = Category::menuCategories()->orderBy('name')->get();
 
         return view('products.form', [
             'product' => new Product([
@@ -202,6 +220,7 @@ class ProductController extends Controller
                 'descripcion' => $request->descripcion,
                 'tipo_producto' => $request->tipo_producto,
                 'tipo' => $request->tipo,
+                'insumo_tipo' => $request->insumo_tipo,
                 'unidad_base' => $request->unidad_base,
                 'unidad' => $request->unidad,
                 'controla_stock' => $request->boolean('controla_stock'),
@@ -256,7 +275,12 @@ class ProductController extends Controller
      */
     public function edit(Product $product): View
     {
-        $categories = Category::where('is_active', true)->orderBy('name')->get();
+        $categories = Category::menuCategories()->orderBy('name')->get();
+        if ($product->category_id && ! $categories->contains('id', $product->category_id)) {
+            if ($currentCat = Category::find($product->category_id)) {
+                $categories = $categories->push($currentCat)->sortBy('name')->values();
+            }
+        }
 
         return view('products.form', [
             'product' => $product,
@@ -276,6 +300,7 @@ class ProductController extends Controller
             'descripcion' => $request->descripcion,
             'tipo_producto' => $request->tipo_producto,
             'tipo' => $request->tipo,
+            'insumo_tipo' => $request->insumo_tipo,
             'unidad_base' => $request->unidad_base,
             'unidad' => $request->unidad,
             'controla_stock' => $request->boolean('controla_stock'),

@@ -1500,11 +1500,19 @@
                     document.querySelectorAll(`[data-sticky-type-card="${scope}"]`).forEach(cardLink => {
                         cardLink.addEventListener('click', (e) => {
                             const tipoVal = cardLink.getAttribute('data-sticky-type-val') || '';
+                            const insumoVal = cardLink.getAttribute('data-sticky-insumo-val') || '';
                             const params = readFormFilters(form);
                             if (tipoVal !== '') {
                                 params.set('tipo', tipoVal);
                             } else {
                                 params.delete('tipo');
+                            }
+                            if (cardLink.hasAttribute('data-sticky-insumo-val')) {
+                                if (insumoVal !== '') {
+                                    params.set('insumo_tipo', insumoVal);
+                                } else {
+                                    params.delete('insumo_tipo');
+                                }
                             }
                             saveFilters(scope, params);
                             e.preventDefault();

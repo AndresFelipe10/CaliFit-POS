@@ -12,15 +12,21 @@
 
 <input type="hidden" name="_has_flags" value="1">
 
+<div class="alert alert-light border rounded-4 p-3 mb-3 small text-muted">
+    <i class="bi bi-info-circle-fill text-success me-1"></i>
+    Las <strong>Categorías</strong> son las secciones visibles de tu menú en <strong>Mesas, Mostrador POS y KOVA</strong>
+    (ej. <em>Ejecutivos, Bandejas, Bebidas, Batidos, Platos Especiales</em>). Luego, al crear cada producto, podrás decidir individualmente si maneja <strong>Por Receta</strong>, <strong>Stock Propio</strong> o <strong>Sin control de stock</strong>.
+</div>
+
 <div class="row g-3 mb-3">
-    <div class="col-md-7">
+    <div class="col-md-8">
         <label for="name" class="form-label small fw-semibold text-secondary">Nombre de la categoría <span class="text-danger">*</span></label>
         <input type="text"
                class="form-control @error('name') is-invalid @enderror"
                id="name"
                name="name"
                value="{{ old('name', $category->name ?? '') }}"
-               placeholder="Ej. Bebidas Frías, Platos Ejecutivos, Batidos, Insumos"
+               placeholder="Ej. Ejecutivos, Bandejas, Bebidas, Batidos, Platos Especiales"
                required
                autofocus>
         @error('name')
@@ -28,8 +34,8 @@
         @enderror
     </div>
 
-    <div class="col-md-5">
-        <label for="cat_unidad" class="form-label small fw-semibold text-secondary">Unidad por defecto <span class="text-danger">*</span></label>
+    <div class="col-md-4">
+        <label for="cat_unidad" class="form-label small fw-semibold text-secondary">Unidad sugerida <span class="text-danger">*</span></label>
         <select name="unidad" id="cat_unidad" class="form-select @error('unidad') is-invalid @enderror" required>
             <option value="unidad" {{ $currentUnidad === 'unidad' ? 'selected' : '' }}>Unidad (und)</option>
             <option value="g" {{ $currentUnidad === 'g' ? 'selected' : '' }}>Gramos (g)</option>
@@ -42,7 +48,7 @@
         @enderror
     </div>
 
-    {{-- Campo real sincronizado por las tarjetas visuales de comportamiento --}}
+    {{-- Valor interno sincronizado por las tarjetas visuales --}}
     <select name="tipo" id="cat_tipo" class="d-none" aria-hidden="true">
         <option value="plato" {{ $currentTipo === 'plato' ? 'selected' : '' }}>plato</option>
         <option value="batido" {{ $currentTipo === 'batido' ? 'selected' : '' }}>batido</option>
@@ -62,7 +68,7 @@
               id="description"
               name="description"
               rows="2"
-              placeholder="Breve descripción del tipo de productos en esta categoría...">{{ old('description', $category->description ?? '') }}</textarea>
+              placeholder="Ej. Almuerzos completos del día con proteína y acompañantes...">{{ old('description', $category->description ?? '') }}</textarea>
 </div>
 
 @include('partials.catalog-behavior-ux', [
@@ -76,14 +82,14 @@
     <div class="mb-3 form-check form-switch p-3 bg-primary-subtle bg-opacity-25 border border-primary-subtle rounded-4">
         <input class="form-check-input ms-0 me-2" type="checkbox" role="switch" id="apply_to_products" name="apply_to_products" value="1">
         <label class="form-check-label small fw-semibold text-dark" for="apply_to_products">
-            Aplicar también estas reglas de stock y visibilidad a los productos que ya pertenecen a esta categoría
+            Aplicar también esta visibilidad por canales a todos los productos que pertenecen a esta categoría
         </label>
     </div>
 @endif
 
 <div class="mb-4 form-check form-switch">
     <input class="form-check-input" type="checkbox" role="switch" id="is_active" name="is_active" value="1" {{ old('is_active', ($category ? ($category->is_active ? '1' : '0') : '1')) == '1' ? 'checked' : '' }}>
-    <label class="form-check-label small fw-semibold text-secondary" for="is_active">Categoría activa</label>
+    <label class="form-check-label small fw-semibold text-secondary" for="is_active">Categoría activa en el menú</label>
 </div>
 
 @push('scripts')

@@ -379,34 +379,34 @@ class CatalogPhase2CategoriesAndVisibilityTest extends TestCase
         $this->assertTrue((bool) $gaseosa->visible_en_mostrador);
         $this->assertTrue((bool) $limonada->visible_en_kova);
 
-        // Panel /products con filtro tipo=bebida muestra ambas bebidas y pestaña Bebidas / Aguas
+        // Panel /products con filtro tipo=bebida muestra ambas bebidas y la vista de Carta / Menú
         $this->actingAs($admin)->get(route('products.index', ['tipo' => 'bebida']))
             ->assertOk()
-            ->assertSee('Bebidas / Aguas')
+            ->assertSee('Carta / Menú')
             ->assertSee('Gaseosa Zero 400ml')
             ->assertSee('Limonada Soda 350ml');
 
-        // POS Mostrador, Mesas, Despacho e Inventario muestran Bebidas en botones/categorías y tarjetas
+        // POS Mostrador, Mesas, Despacho e Inventario muestran las categorías reales de carta y Carta con Stock
         $this->actingAs($admin)->get(route('pos.index'))
             ->assertOk()
-            ->assertSee('data-category="bebidas"', false)
+            ->assertSee('pos-cat-pill')
             ->assertSee('Bebidas Frias')
             ->assertSee('Gaseosa Zero 400ml');
 
         $this->actingAs($admin)->get(route('restaurant.tables.index'))
             ->assertOk()
-            ->assertSee('data-type="BEBIDA"', false)
+            ->assertSee('picker-cat-pill')
             ->assertSee('Bebidas Frias')
             ->assertSee('Gaseosa Zero 400ml');
 
         $this->actingAs($admin)->get(route('restaurant.dispatch.index'))
             ->assertOk()
-            ->assertSee('data-type="BEBIDA"', false)
+            ->assertSee('picker-cat-pill')
             ->assertSee('Limonada Soda 350ml');
 
         $this->actingAs($admin)->get(route('inventory.index'))
             ->assertOk()
-            ->assertSee('data-type="BEBIDA"', false)
+            ->assertSee('Carta con Stock')
             ->assertSee('Gaseosa Zero 400ml');
     }
 }

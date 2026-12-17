@@ -29,7 +29,7 @@ class InventoryController extends Controller
      */
     public function index(Request $request): View|RedirectResponse
     {
-        if ($clearRedirect = $this->syncStickyFilters($request, 'inventory', ['search', 'category_id', 'tipo', 'stock_state'], 'inventory.index')) {
+        if ($clearRedirect = $this->syncStickyFilters($request, 'inventory', ['search', 'category_id', 'tipo', 'insumo_tipo', 'stock_state'], 'inventory.index')) {
             return $clearRedirect;
         }
 
@@ -55,11 +55,22 @@ class InventoryController extends Controller
         if ($tipo = $request->input('tipo')) {
             if ($tipo === 'bebida') {
                 $baseQuery->whereIn('tipo', ['bebida', 'agua']);
+            } elseif ($tipo === 'venta_directa') {
+                $baseQuery->where('tipo_producto', 'SUPLEMENTO');
             } elseif (in_array($tipo, ['plato', 'agua', 'batido', 'suplemento', 'insumo'], true)) {
                 $baseQuery->where('tipo', $tipo);
             } elseif (in_array($tipo, ['INSUMO', 'SUPLEMENTO'], true)) {
                 $baseQuery->where('tipo_producto', $tipo);
             }
+        }
+        if ($insumoTipo = $request->input('insumo_tipo')) {
+            $normInsumo = \App\Support\CatalogClassification::normalizeInsumoTipo($insumoTipo);
+            $baseQuery->where('tipo_producto', 'INSUMO')->where(function ($q) use ($normInsumo) {
+                $q->where('insumo_tipo', $normInsumo);
+                if ($normInsumo === 'cocina') {
+                    $q->orWhereNull('insumo_tipo');
+                }
+            });
         }
 
         $products = $baseQuery->orderBy('tipo_producto')->orderBy('nombre')->get();
@@ -109,8 +120,12 @@ class InventoryController extends Controller
         }
 
         $insumos = $products->filter(fn ($p) => ($p->tipo ?? null) === 'insumo' || $p->tipo_producto === 'INSUMO')->values();
+        $insumosCocina = $insumos->filter(fn ($p) => ($p->insumo_tipo ?? 'cocina') === 'cocina')->values();
+        $insumosBebidas = $insumos->filter(fn ($p) => $p->insumo_tipo === 'bebidas')->values();
+        $insumosDeportivos = $insumos->filter(fn ($p) => $p->insumo_tipo === 'deportivo')->values();
         $bebidas = $products->filter(fn ($p) => in_array($p->tipo ?? '', ['bebida', 'agua'], true))->values();
         $suplementos = $products->filter(fn ($p) => ! in_array($p->tipo ?? '', ['bebida', 'agua'], true) && (($p->tipo ?? null) === 'suplemento' || $p->tipo_producto === 'SUPLEMENTO'))->values();
+        $ventaDirecta = $products->filter(fn ($p) => $p->tipo_producto === 'SUPLEMENTO')->values();
         $platos = collect();
         $preparaciones = collect();
 
@@ -120,7 +135,7 @@ class InventoryController extends Controller
         $totalEstimatedValue = $products->sum(fn ($p) => (float) $p->stock * (float) $p->precio_compra);
 
         $suppliers = Supplier::where('is_active', true)->orderBy('name')->get();
-        $categories = \App\Models\Category::where('is_active', true)->orderBy('name')->get();
+        $categories = \App\Models\Category::menuCategories()->orderBy('name')->get();
         $disposableProduct = Product::findActiveDisposablePackagingProduct();
         $disposableSettings = \App\Models\Business::currentDisposableSettings();
 
@@ -128,6 +143,10 @@ class InventoryController extends Controller
             'products',
             'allInventoryProducts',
             'insumos',
+            'insumosCocina',
+            'insumosBebidas',
+            'insumosDeportivos',
+            'ventaDirecta',
             'bebidas',
             'suplementos',
             'platos',

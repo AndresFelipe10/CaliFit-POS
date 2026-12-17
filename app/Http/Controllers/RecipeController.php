@@ -60,7 +60,7 @@ class RecipeController extends Controller
         }
 
         $dishes = $query->orderBy('nombre')->paginate(15)->withQueryString();
-        $categories = Category::where('is_active', true)->orderBy('name')->get();
+        $categories = Category::menuCategories()->orderBy('name')->get();
 
         return view('recipes.index', compact('dishes', 'categories'));
     }
@@ -75,7 +75,7 @@ class RecipeController extends Controller
             ->orderBy('nombre')
             ->get();
 
-        $categories = Category::where('is_active', true)->orderBy('name')->get();
+        $categories = Category::menuCategories()->orderBy('name')->get();
 
         $insumos = Product::usableInRecipes()
             ->orderBy('nombre')

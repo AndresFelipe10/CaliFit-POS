@@ -32,6 +32,7 @@ class Product extends Model
         'descripcion',
         'tipo_producto',
         'tipo',
+        'insumo_tipo',
         'controla_stock',
         'visible_en_mesas',
         'visible_en_mostrador',
@@ -96,6 +97,19 @@ class Product extends Model
 
             if (! array_key_exists('tipo_producto', $attrs)) {
                 $product->tipo_producto = CatalogClassification::legacyTipoFromTipo((string) $product->tipo);
+            }
+
+            if ($product->tipo === 'insumo' || $product->tipo_producto === 'INSUMO') {
+                if (empty($attrs['insumo_tipo'])) {
+                    $product->insumo_tipo = CatalogClassification::inferInsumoTipo(
+                        (string) ($attrs['nombre'] ?? ''),
+                        $category?->name
+                    );
+                } else {
+                    $product->insumo_tipo = CatalogClassification::normalizeInsumoTipo((string) $attrs['insumo_tipo']);
+                }
+            } elseif (! array_key_exists('insumo_tipo', $attrs)) {
+                $product->insumo_tipo = null;
             }
 
             if (! array_key_exists('unidad', $attrs)) {
@@ -268,21 +282,43 @@ class Product extends Model
 
     public function getTipoLabelAttribute(): string
     {
+        if (($this->tipo === 'insumo' || $this->tipo_producto === 'INSUMO') && $this->insumo_tipo) {
+            return CatalogClassification::insumoTipoLabel($this->insumo_tipo) ?? 'Insumos de Cocina';
+        }
+
         return match ($this->tipo) {
-            'plato' => 'Plato (Con Receta)',
-            'batido' => 'Batido / Prep. (Con Receta)',
-            'bebida' => 'Bebida (Con Stock)',
-            'agua' => 'Agua (Con Stock)',
-            'suplemento' => 'Suplemento (Con Stock)',
-            'insumo' => 'Insumo / Materia Prima',
+            'plato' => 'Por Receta (Plato)',
+            'batido' => 'Por Receta (Batido)',
+            'bebida' => $this->controla_stock ? 'Con Stock Propio (Bebida)' : 'Sin control de stock',
+            'agua' => $this->controla_stock ? 'Con Stock Propio (Agua)' : 'Sin control de stock',
+            'suplemento' => $this->controla_stock ? 'Con Stock Propio' : 'Sin control de stock',
+            'insumo' => 'Insumos de Cocina',
             default => match ($this->tipo_producto) {
                 'PLATO' => 'Plato (Con Receta)',
                 'PREPARACION' => 'Batido / Prep. (Con Receta)',
-                'SUPLEMENTO' => 'Venta Directa (Stock)',
+                'SUPLEMENTO' => $this->controla_stock ? 'Venta Directa (Stock)' : 'Sin control de stock',
                 'INSUMO' => 'Insumo / Materia Prima',
                 default => (string) $this->tipo_producto,
             },
         };
+    }
+
+    public function getInsumoTipoLabelAttribute(): ?string
+    {
+        if ($this->tipo !== 'insumo' && $this->tipo_producto !== 'INSUMO') {
+            return null;
+        }
+
+        return CatalogClassification::insumoTipoLabel($this->insumo_tipo ?: 'cocina');
+    }
+
+    public function getStockModeAttribute(): string
+    {
+        if ($this->usesRecipe()) {
+            return 'receta';
+        }
+
+        return $this->controla_stock ? 'stock_propio' : 'sin_control';
     }
 
     /**

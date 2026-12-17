@@ -5,8 +5,8 @@
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-3">
     <div>
-        <h1 class="califit-page-title"><i class="bi bi-tags text-success"></i> Categorías de Productos</h1>
-        <p class="califit-page-subtitle">Organiza los productos de <strong>SaborCaliFit</strong> en categorías.</p>
+        <h1 class="califit-page-title"><i class="bi bi-tags text-success"></i> Categorías del Menú</h1>
+        <p class="califit-page-subtitle">Define las secciones de tu carta visibles en <strong>Mesas, Mostrador y KOVA</strong> (ej. Ejecutivos, Bandejas, Bebidas, Batidos, Platos Especiales).</p>
     </div>
     @can('create', App\Models\Category::class)
         <div class="califit-header-actions">
@@ -73,7 +73,7 @@
                         <input type="checkbox" class="form-check-input bulk-master-checkbox" data-bulk-scope="bulkCategories" title="Seleccionar visibles">
                     </th>
                     <th>Nombre</th>
-                    <th>Tipo / Stock</th>
+                    <th>Estilo y Regla Sugerida</th>
                     <th>Visibilidad por Canal</th>
                     <th>Productos</th>
                     <th>Estado</th>

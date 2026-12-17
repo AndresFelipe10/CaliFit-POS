@@ -84,12 +84,20 @@
                     </select>
                 </div>
                 <div class="col-6 col-md-2">
-                    <label class="form-label small fw-semibold text-muted mb-1">Tipo</label>
+                    <label class="form-label small fw-semibold text-muted mb-1">Tipo de Inventario</label>
+                    <select name="insumo_tipo" id="inventoryInsumoTipoSelect" class="form-select form-select-sm">
+                        <option value="">Todos los insumos</option>
+                        <option value="cocina" {{ request('insumo_tipo') === 'cocina' ? 'selected' : '' }}>Insumos de Cocina</option>
+                        <option value="bebidas" {{ request('insumo_tipo') === 'bebidas' ? 'selected' : '' }}>Insumos de Bebidas</option>
+                        <option value="deportivo" {{ request('insumo_tipo') === 'deportivo' ? 'selected' : '' }}>Insumos Deportivos</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold text-muted mb-1">Origen</label>
                     <select name="tipo" id="inventoryTipoSelect" class="form-select form-select-sm">
                         <option value="">Todos</option>
-                        <option value="insumo" {{ in_array(request('tipo'), ['insumo', 'INSUMO'], true) ? 'selected' : '' }}>Insumos</option>
-                        <option value="bebida" {{ in_array(request('tipo'), ['bebida', 'agua'], true) ? 'selected' : '' }}>Bebidas</option>
-                        <option value="suplemento" {{ in_array(request('tipo'), ['suplemento', 'SUPLEMENTO'], true) ? 'selected' : '' }}>Suplementos</option>
+                        <option value="insumo" {{ in_array(request('tipo'), ['insumo', 'INSUMO'], true) ? 'selected' : '' }}>Solo Insumos</option>
+                        <option value="venta_directa" {{ in_array(request('tipo'), ['venta_directa', 'bebida', 'agua', 'suplemento', 'SUPLEMENTO'], true) ? 'selected' : '' }}>Carta con Stock</option>
                     </select>
                 </div>
                 <div class="col-6 col-md-2">
@@ -104,17 +112,21 @@
                 </div>
                 <div class="col-6 col-md-3 d-flex gap-1">
                     <button type="submit" class="btn btn-sm btn-success flex-grow-1 fw-semibold"><i class="bi bi-funnel me-1"></i> Filtrar</button>
-                    @if(request()->hasAny(['search', 'category_id', 'tipo', 'stock_state']))
+                    @if(request()->hasAny(['search', 'category_id', 'tipo', 'insumo_tipo', 'stock_state']))
                         <a href="{{ route('inventory.index', ['clear_filters' => 1]) }}" class="btn btn-sm btn-outline-secondary" title="Limpiar" data-clear-sticky-filters="inventory"><i class="bi bi-x-lg"></i></a>
                     @endif
                 </div>
             </form>
-            @php $activeInvTipo = (string) request('tipo', ''); @endphp
+            @php
+                $activeInvTipo = (string) request('tipo', '');
+                $activeInvInsumoTipo = (string) request('insumo_tipo', '');
+            @endphp
             <div class="d-flex flex-wrap gap-1 w-100" role="group">
-                <button type="button" class="btn btn-sm btn-outline-success {{ $activeInvTipo === '' ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="all" data-tipo-val="">Todos ({{ $products->count() }})</button>
-                <button type="button" class="btn btn-sm btn-outline-success {{ in_array($activeInvTipo, ['insumo', 'INSUMO'], true) ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="INSUMO" data-tipo-val="insumo">Insumos / Mat. Prima ({{ $insumos->count() }})</button>
-                <button type="button" class="btn btn-sm {{ in_array($activeInvTipo, ['bebida', 'agua'], true) ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="BEBIDA" data-tipo-val="bebida" style="{{ in_array($activeInvTipo, ['bebida', 'agua'], true) ? 'background:#0284c7;color:#fff;border:1px solid #0284c7;' : 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;' }}"><i class="bi bi-cup-straw me-1"></i>Bebidas ({{ ($bebidas ?? collect())->count() }})</button>
-                <button type="button" class="btn btn-sm btn-outline-success {{ in_array($activeInvTipo, ['suplemento', 'SUPLEMENTO'], true) ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="SUPLEMENTO" data-tipo-val="suplemento">Suplementos ({{ $suplementos->count() }})</button>
+                <button type="button" class="btn btn-sm btn-outline-success {{ $activeInvTipo === '' && $activeInvInsumoTipo === '' ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="all" data-tipo-val="" data-insumo-val="">Todos ({{ $products->count() }})</button>
+                <button type="button" class="btn btn-sm btn-outline-warning text-dark {{ $activeInvInsumoTipo === 'cocina' ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="INSUMO_COCINA" data-tipo-val="" data-insumo-val="cocina"><i class="bi bi-basket2-fill me-1"></i>Insumos de Cocina ({{ ($insumosCocina ?? collect())->count() }})</button>
+                <button type="button" class="btn btn-sm {{ $activeInvInsumoTipo === 'bebidas' ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="INSUMO_BEBIDAS" data-tipo-val="" data-insumo-val="bebidas" style="{{ $activeInvInsumoTipo === 'bebidas' ? 'background:#0284c7;color:#fff;border:1px solid #0284c7;' : 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;' }}"><i class="bi bi-cup-straw me-1"></i>Insumos de Bebidas ({{ ($insumosBebidas ?? collect())->count() }})</button>
+                <button type="button" class="btn btn-sm {{ $activeInvInsumoTipo === 'deportivo' ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="INSUMO_DEPORTIVO" data-tipo-val="" data-insumo-val="deportivo" style="{{ $activeInvInsumoTipo === 'deportivo' ? 'background:#6d28d9;color:#fff;border:1px solid #6d28d9;' : 'background:#ede9fe;color:#6d28d9;border:1px solid #ddd6fe;' }}"><i class="bi bi-capsule me-1"></i>Insumos Deportivos ({{ ($insumosDeportivos ?? collect())->count() }})</button>
+                <button type="button" class="btn btn-sm btn-outline-success {{ in_array($activeInvTipo, ['venta_directa', 'bebida', 'agua', 'suplemento', 'SUPLEMENTO'], true) ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="VENTA_DIRECTA" data-tipo-val="venta_directa" data-insumo-val=""><i class="bi bi-shop me-1"></i>Carta con Stock ({{ ($ventaDirecta ?? collect())->count() }})</button>
                 <a href="{{ route('recipes.index') }}" class="btn btn-sm btn-outline-secondary flex-fill" title="Platos y batidos descuentan por receta">Por Receta &rarr;</a>
             </div>
         </div>
@@ -164,13 +176,14 @@
                             <td>
                                 @php
                                     $invTipoShow = $p->tipo ?? $p->tipo_producto;
+                                    $invInsumoKey = $p->insumo_tipo ?: 'cocina';
                                     $typeBadge = match(true) {
-                                        $invTipoShow === 'bebida' => ['cls' => '', 'style' => 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;', 'icon' => 'bi-cup-straw', 'txt' => 'Bebida'],
-                                        $invTipoShow === 'agua' => ['cls' => '', 'style' => 'background:#cffafe;color:#0891b2;border:1px solid #a5f3fc;', 'icon' => 'bi-droplet-fill', 'txt' => 'Agua'],
-                                        $p->tipo_producto === 'INSUMO' => ['cls' => 'bg-secondary-subtle text-secondary', 'style' => '', 'icon' => 'bi-archive', 'txt' => 'Insumo'],
-                                        $p->tipo_producto === 'SUPLEMENTO' => ['cls' => '', 'style' => 'background:#ede9fe;color:#6d28d9;border:1px solid #ddd6fe;', 'icon' => 'bi-capsule', 'txt' => 'Suplemento'],
-                                        $p->tipo_producto === 'PLATO' => ['cls' => 'bg-success-subtle text-success', 'style' => '', 'icon' => 'bi-egg-fried', 'txt' => 'Plato'],
-                                        $p->tipo_producto === 'PREPARACION' => ['cls' => 'bg-info-subtle text-info', 'style' => '', 'icon' => 'bi-cup-hot', 'txt' => 'Batido'],
+                                        $p->tipo_producto === 'INSUMO' && $invInsumoKey === 'bebidas' => ['cls' => '', 'style' => 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;', 'icon' => 'bi-cup-straw', 'txt' => 'Insumos de Bebidas'],
+                                        $p->tipo_producto === 'INSUMO' && $invInsumoKey === 'deportivo' => ['cls' => '', 'style' => 'background:#ede9fe;color:#6d28d9;border:1px solid #ddd6fe;', 'icon' => 'bi-capsule', 'txt' => 'Insumos Deportivos'],
+                                        $p->tipo_producto === 'INSUMO' => ['cls' => 'bg-warning-subtle text-dark border border-warning-subtle', 'style' => '', 'icon' => 'bi-basket2-fill', 'txt' => 'Insumos de Cocina'],
+                                        $invTipoShow === 'bebida' => ['cls' => '', 'style' => 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;', 'icon' => 'bi-cup-straw', 'txt' => $p->category?->name ?? 'Bebida'],
+                                        $invTipoShow === 'agua' => ['cls' => '', 'style' => 'background:#cffafe;color:#0891b2;border:1px solid #a5f3fc;', 'icon' => 'bi-droplet-fill', 'txt' => $p->category?->name ?? 'Agua'],
+                                        $p->tipo_producto === 'SUPLEMENTO' => ['cls' => '', 'style' => 'background:#dcfce7;color:#15803d;border:1px solid #bbf7d0;', 'icon' => 'bi-shop', 'txt' => $p->category?->name ?? 'Carta con Stock'],
                                         default => ['cls' => 'bg-light text-dark', 'style' => '', 'icon' => 'bi-box-seam', 'txt' => (string) $invTipoShow],
                                     };
                                 @endphp
@@ -469,15 +482,17 @@ document.addEventListener('DOMContentLoaded', () => {
             document.querySelectorAll('.inventory-filter-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             const tipoSel = document.getElementById('inventoryTipoSelect');
+            const insumoSel = document.getElementById('inventoryInsumoTipoSelect');
             const filterForm = document.getElementById('inventoryFilterForm');
-            if (tipoSel && filterForm) {
-                tipoSel.value = btn.dataset.tipoVal || '';
+            if ((tipoSel || insumoSel) && filterForm) {
+                if (tipoSel) tipoSel.value = btn.dataset.tipoVal || '';
+                if (insumoSel) insumoSel.value = btn.dataset.insumoVal || '';
                 const hasOtherFilters = Boolean(
                     (document.getElementById('inventorySearch')?.value || '').trim() ||
                     filterForm.querySelector('select[name="category_id"]')?.value ||
                     filterForm.querySelector('select[name="stock_state"]')?.value
                 );
-                if (!tipoSel.value && !hasOtherFilters) {
+                if ((!tipoSel || !tipoSel.value) && (!insumoSel || !insumoSel.value) && !hasOtherFilters) {
                     try { localStorage.removeItem('califit_sticky_filter_inventory'); } catch (e) {}
                     window.location.href = "{{ route('inventory.index', ['clear_filters' => 1]) }}";
                     return;
