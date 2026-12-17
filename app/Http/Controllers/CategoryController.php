@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Category\StoreCategoryRequest;
 use App\Http\Requests\Category\UpdateCategoryRequest;
 use App\Models\Category;
+use App\Traits\PersistsIndexFilters;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,11 +14,17 @@ use Illuminate\View\View;
 
 class CategoryController extends Controller
 {
+    use PersistsIndexFilters;
+
     /**
      * Display a listing of the categories.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
+        if ($clearRedirect = $this->syncStickyFilters($request, 'categories', ['search', 'tipo', 'controla_stock'], 'categories.index')) {
+            return $clearRedirect;
+        }
+
         Gate::authorize('viewAny', Category::class);
 
         $query = Category::withCount('products');
@@ -62,7 +69,7 @@ class CategoryController extends Controller
     {
         $category = Category::create($request->validated());
 
-        return redirect()->route('categories.index')
+        return $this->redirectWithStickyFilters('categories.index', 'categories')
             ->with('status', "Categoría '{$category->name}' creada exitosamente.");
     }
 
@@ -100,7 +107,7 @@ class CategoryController extends Controller
             ]);
         }
 
-        return redirect()->route('categories.index')
+        return $this->redirectWithStickyFilters('categories.index', 'categories')
             ->with('status', "Categoría '{$category->name}' actualizada correctamente.");
     }
 
@@ -113,14 +120,14 @@ class CategoryController extends Controller
 
         $assignedCount = $category->products()->count();
         if ($assignedCount > 0) {
-            return redirect()->route('categories.index')
+            return $this->redirectWithStickyFilters('categories.index', 'categories')
                 ->with('error', "No se puede eliminar la categoría '{$category->name}' porque está en {$assignedCount} producto(s). Reasígnalos o desactiva la categoría.");
         }
 
         $name = $category->name;
         $category->delete();
 
-        return redirect()->route('categories.index')
+        return $this->redirectWithStickyFilters('categories.index', 'categories')
             ->with('status', "Categoría '{$name}' eliminada correctamente.");
     }
 
@@ -138,7 +145,7 @@ class CategoryController extends Controller
 
         $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($validated['ids'] ?? [])))));
         if (empty($ids)) {
-            return redirect()->route('categories.index')->with('error', 'No seleccionaste ninguna categoría.');
+            return $this->redirectWithStickyFilters('categories.index', 'categories')->with('error', 'No seleccionaste ninguna categoría.');
         }
 
         $deleted = [];
@@ -156,7 +163,7 @@ class CategoryController extends Controller
             }
         });
 
-        $redirect = redirect()->route('categories.index');
+        $redirect = $this->redirectWithStickyFilters('categories.index', 'categories');
         if (! empty($deleted)) {
             $redirect->with('status', count($deleted) . ' categoría(s) eliminada(s) correctamente.');
         }

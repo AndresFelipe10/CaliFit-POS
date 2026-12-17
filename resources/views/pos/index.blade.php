@@ -137,39 +137,38 @@
         <div class="col-lg-7 col-xl-8">
             <div class="card border-0 shadow-sm rounded-3 h-100">
                 <div class="card-body p-3">
-                    {{-- Buscador y Filtros Rápidos --}}
-                    <div class="row g-2 mb-2">
-                        <div class="col-md-5 col-xl-4">
+                    {{-- Buscador y Filtro por Categorías de Carta --}}
+                    <div class="row g-2 mb-2 align-items-center">
+                        <div class="col-12">
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                                <input type="text" id="catalogSearch" class="form-control border-start-0 ps-0" placeholder="Buscar plato, batido o suplemento..." autocomplete="off">
-                            </div>
-                        </div>
-                        <div class="col-md-7 col-xl-8">
-                            <div class="d-flex flex-wrap gap-1 w-100" role="group" aria-label="Filtro de productos">
-                                <button type="button" class="btn btn-sm btn-outline-success active catalog-filter-btn flex-fill text-nowrap px-2" data-category="all">
-                                    <i class="bi bi-grid-fill me-1"></i> Todos
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline-success catalog-filter-btn flex-fill text-nowrap px-2" data-category="platos">
-                                    <i class="bi bi-egg-fried me-1"></i> Platos Fit
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline-info catalog-filter-btn flex-fill text-nowrap px-2" data-category="preparaciones">
-                                    <i class="bi bi-cup-hot me-1"></i> Batidos
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline-success catalog-filter-btn flex-fill text-nowrap px-2" data-category="suplementos">
-                                    <i class="bi bi-capsule me-1"></i> Suplementos
-                                </button>
+                                <input type="text" id="catalogSearch" class="form-control border-start-0 ps-0" placeholder="Buscar producto por nombre, SKU o categoría..." autocomplete="off">
                             </div>
                         </div>
                     </div>
 
                     @if(isset($categories) && $categories->isNotEmpty())
-                        <div class="d-flex flex-wrap align-items-center gap-1 mb-3 pb-2 border-bottom">
-                            <span class="text-muted small fw-semibold me-1"><i class="bi bi-tags me-1"></i>Categoría:</span>
-                            <button type="button" class="btn btn-sm btn-dark rounded-pill px-2.5 py-0 pos-cat-pill active" data-cat-id="all">Todas</button>
+                        <div class="d-flex flex-wrap align-items-center gap-1.5 mb-3 pb-2 border-bottom">
+                            <span class="text-muted small fw-semibold me-1"><i class="bi bi-tags me-1"></i>Categorías:</span>
+                            <button type="button" class="btn btn-sm btn-dark rounded-pill px-3 py-1 pos-cat-pill active" data-cat-id="all">Todas</button>
                             @foreach($categories as $cat)
-                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0 pos-cat-pill" data-cat-id="{{ $cat->id }}">
-                                    {{ $cat->name }}
+                                @php
+                                    $posCatIcon = match($cat->tipo ?? '') {
+                                        'bebida' => 'bi-cup-straw',
+                                        'agua' => 'bi-droplet-fill',
+                                        'batido' => 'bi-cup-hot-fill',
+                                        'suplemento' => 'bi-capsule',
+                                        'plato' => 'bi-egg-fried',
+                                        default => 'bi-tag',
+                                    };
+                                    $posCatHintStyle = match($cat->tipo ?? '') {
+                                        'bebida' => 'border-color:#bae6fd;color:#0284c7;',
+                                        'agua' => 'border-color:#a5f3fc;color:#0891b2;',
+                                        default => '',
+                                    };
+                                @endphp
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 pos-cat-pill fw-semibold" data-cat-id="{{ $cat->id }}" data-inactive-style="{{ $posCatHintStyle }}" style="{{ $posCatHintStyle }}">
+                                    <i class="bi {{ $posCatIcon }} me-1"></i>{{ $cat->name }}
                                 </button>
                             @endforeach
                         </div>
@@ -180,20 +179,19 @@
                         @foreach($products as $p)
                             @php
                                 $isDish = $p->usesRecipe();
-                                $catClass = match($p->tipo_producto) {
-                                    'PLATO' => 'platos',
-                                    'PREPARACION' => 'preparaciones',
-                                    default => 'suplementos',
-                                };
-                                $typeBadgeMeta = match($p->tipo_producto) {
-                                    'PLATO' => ['cls' => 'product-badge-dish', 'icon' => 'bi-egg-fried', 'text' => 'Plato'],
-                                    'PREPARACION' => ['cls' => 'bg-info-subtle text-info border border-info-subtle', 'icon' => 'bi-cup-hot', 'text' => 'Batido / Prep.'],
-                                    default => ['cls' => 'product-badge-supplement', 'icon' => 'bi-capsule', 'text' => 'Suplemento'],
+                                $catLabel = $p->category?->name ?? 'General';
+                                $catTipo = $p->category?->tipo ?? ($p->tipo ?? 'plato');
+                                $typeBadgeMeta = match($catTipo) {
+                                    'plato' => ['cls' => 'product-badge-dish', 'style' => '', 'icon' => 'bi-egg-fried', 'text' => $catLabel],
+                                    'batido' => ['cls' => 'bg-info-subtle text-info border border-info-subtle', 'style' => '', 'icon' => 'bi-cup-hot-fill', 'text' => $catLabel],
+                                    'agua' => ['cls' => '', 'style' => 'background:#cffafe;color:#0891b2;border:1px solid #a5f3fc;', 'icon' => 'bi-droplet-fill', 'text' => $catLabel],
+                                    'bebida' => ['cls' => '', 'style' => 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;', 'icon' => 'bi-cup-straw', 'text' => $catLabel],
+                                    default => ['cls' => 'product-badge-supplement', 'style' => '', 'icon' => 'bi-capsule', 'text' => $catLabel],
                                 };
                             @endphp
                             <div class="col product-card-col"
-                                 data-category="{{ $catClass }}"
                                  data-cat-id="{{ $p->category_id ?? '' }}"
+                                 data-cat-name="{{ strtolower($catLabel) }}"
                                  data-name="{{ strtolower($p->nombre) }}"
                                  data-sku="{{ strtolower($p->sku) }}">
                                 <div class="product-tactile-card shadow-sm"
@@ -201,12 +199,16 @@
                                      tabindex="0"
                                      onclick="handleProductClick({{ $p->id }}, {{ $isDish ? 'true' : 'false' }})">
                                     <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
-                                        <span class="badge {{ $typeBadgeMeta['cls'] }} rounded-pill px-1.5 py-0.5 text-truncate" style="font-size: 0.68rem; font-weight: 600; max-width: 62%;">
+                                        <span class="badge {{ $typeBadgeMeta['cls'] }} rounded-pill px-1.5 py-0.5 text-truncate" style="{{ $typeBadgeMeta['style'] }}font-size: 0.68rem; font-weight: 600; max-width: 64%;" title="{{ $catLabel }}">
                                             <i class="bi {{ $typeBadgeMeta['icon'] }} me-1"></i>{{ $typeBadgeMeta['text'] }}
                                         </span>
                                         @if($isDish)
                                             <span class="badge bg-light text-success border rounded-pill text-nowrap px-1.5" style="font-size: 0.66rem;">
                                                 <i class="bi bi-journal-check me-0.5"></i>Receta
+                                            </span>
+                                        @elseif(! $p->controla_stock)
+                                            <span class="badge bg-light text-secondary border rounded-pill text-nowrap px-1.5" style="font-size: 0.66rem;">
+                                                Libre
                                             </span>
                                         @else
                                             <span class="badge {{ (float)$p->stock <= 0 ? 'bg-danger-subtle text-danger' : 'bg-light text-muted border' }} rounded-pill text-nowrap px-1.5" style="font-size: 0.66rem;">
@@ -808,24 +810,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const catSearch = document.getElementById('catalogSearch');
     if (catSearch) catSearch.addEventListener('input', filterCatalog);
 
-    // Botones de pestañas de categorías
-    document.querySelectorAll('.catalog-filter-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('.catalog-filter-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            filterCatalog();
-        });
-    });
-
-    // Pills de categoría de negocio
+    // Pills de categoría de negocio (único filtro de carta)
     document.querySelectorAll('.pos-cat-pill').forEach(pill => {
         pill.addEventListener('click', () => {
             document.querySelectorAll('.pos-cat-pill').forEach(p => {
                 p.classList.remove('active', 'btn-dark');
                 p.classList.add('btn-outline-secondary');
+                p.style.cssText = p.dataset.inactiveStyle || '';
             });
             pill.classList.add('active', 'btn-dark');
             pill.classList.remove('btn-outline-secondary');
+            pill.style.cssText = '';
             filterCatalog();
         });
     });
@@ -958,25 +953,22 @@ function openQuickCreateCustomerFromSearch(initialQuery) {
     modal.show();
 }
 
-// Filtrar catálogo por texto, tipo y categoría
+// Filtrar catálogo por texto y categoría
 function filterCatalog() {
     const term = document.getElementById('catalogSearch').value.toLowerCase().trim();
-    const activeTypeBtn = document.querySelector('.catalog-filter-btn.active');
-    const activeType = activeTypeBtn ? activeTypeBtn.dataset.category : 'all';
     const activeCatPill = document.querySelector('.pos-cat-pill.active');
     const activeCatId = activeCatPill ? String(activeCatPill.dataset.catId || 'all') : 'all';
 
     document.querySelectorAll('.product-card-col').forEach(card => {
-        const name = card.dataset.name;
-        const sku = card.dataset.sku;
-        const typeKey = card.dataset.category;
+        const name = card.dataset.name || '';
+        const sku = card.dataset.sku || '';
+        const catName = card.dataset.catName || '';
         const catId = String(card.dataset.catId || '');
 
-        const matchesText = name.includes(term) || sku.includes(term);
-        const matchesType = activeType === 'all' || typeKey === activeType;
+        const matchesText = name.includes(term) || sku.includes(term) || catName.includes(term);
         const matchesCat = activeCatId === 'all' || catId === activeCatId;
 
-        if (matchesText && matchesType && matchesCat) {
+        if (matchesText && matchesCat) {
             card.classList.remove('d-none');
         } else {
             card.classList.add('d-none');

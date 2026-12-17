@@ -1399,6 +1399,131 @@
 
     <div id="califit-toast-container" class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 10999;"></div>
     @include('partials.payment-methods-ux')
+    <script>
+        (function () {
+            const PREFIX = 'califit_sticky_filter_';
+
+            function readFormFilters(form) {
+                const params = new URLSearchParams();
+                form.querySelectorAll('input[name], select[name]').forEach(el => {
+                    if (!el.name || el.name === 'clear_filters' || el.name === 'page' || el.disabled) return;
+                    if (el.type === 'checkbox' || el.type === 'radio') {
+                        if (!el.checked) return;
+                    }
+                    const val = String(el.value || '').trim();
+                    if (val !== '') params.set(el.name, val);
+                });
+                return params;
+            }
+
+            function saveFilters(scope, params) {
+                if (!scope) return;
+                const str = params.toString();
+                try {
+                    if (str) {
+                        localStorage.setItem(PREFIX + scope, str);
+                    } else {
+                        localStorage.removeItem(PREFIX + scope);
+                    }
+                } catch (e) {}
+            }
+
+            function clearFilters(scope) {
+                if (!scope) return;
+                try {
+                    localStorage.removeItem(PREFIX + scope);
+                } catch (e) {}
+            }
+
+            document.addEventListener('DOMContentLoaded', function () {
+                const serverCleared = @json(session('cleared_sticky_filter'));
+                if (serverCleared) {
+                    clearFilters(String(serverCleared));
+                }
+
+                document.querySelectorAll('[data-clear-sticky-filters]').forEach(el => {
+                    el.addEventListener('click', () => {
+                        clearFilters(el.getAttribute('data-clear-sticky-filters'));
+                    });
+                });
+
+                document.querySelectorAll('form[data-sticky-filter]').forEach(form => {
+                    const scope = form.getAttribute('data-sticky-filter');
+                    if (!scope) return;
+
+                    const urlParams = new URLSearchParams(window.location.search);
+                    const fieldNames = Array.from(form.querySelectorAll('input[name], select[name]'))
+                        .map(el => el.name)
+                        .filter(n => n && n !== 'clear_filters' && n !== 'page');
+
+                    if (urlParams.get('clear_filters') === '1') {
+                        clearFilters(scope);
+                    } else {
+                        const urlFilterParams = new URLSearchParams();
+                        fieldNames.forEach(name => {
+                            const v = urlParams.get(name);
+                            if (v !== null && v.trim() !== '') {
+                                urlFilterParams.set(name, v.trim());
+                            }
+                        });
+
+                        if (urlFilterParams.toString() !== '') {
+                            saveFilters(scope, urlFilterParams);
+                        } else if (window.location.search === '') {
+                            try {
+                                const saved = localStorage.getItem(PREFIX + scope);
+                                if (saved && saved.trim() !== '') {
+                                    window.location.replace(window.location.pathname + '?' + saved);
+                                    return;
+                                }
+                            } catch (e) {}
+                        }
+                    }
+
+                    form.addEventListener('submit', () => {
+                        saveFilters(scope, readFormFilters(form));
+                    });
+
+                    form.querySelectorAll('select[name]').forEach(sel => {
+                        sel.addEventListener('change', () => {
+                            saveFilters(scope, readFormFilters(form));
+                            form.submit();
+                        });
+                    });
+
+                    form.querySelectorAll('input[name="search"]').forEach(inp => {
+                        inp.addEventListener('input', () => {
+                            saveFilters(scope, readFormFilters(form));
+                        });
+                    });
+
+                    document.querySelectorAll(`[data-sticky-type-card="${scope}"]`).forEach(cardLink => {
+                        cardLink.addEventListener('click', (e) => {
+                            const tipoVal = cardLink.getAttribute('data-sticky-type-val') || '';
+                            const insumoVal = cardLink.getAttribute('data-sticky-insumo-val') || '';
+                            const params = readFormFilters(form);
+                            if (tipoVal !== '') {
+                                params.set('tipo', tipoVal);
+                            } else {
+                                params.delete('tipo');
+                            }
+                            if (cardLink.hasAttribute('data-sticky-insumo-val')) {
+                                if (insumoVal !== '') {
+                                    params.set('insumo_tipo', insumoVal);
+                                } else {
+                                    params.delete('insumo_tipo');
+                                }
+                            }
+                            saveFilters(scope, params);
+                            e.preventDefault();
+                            const qs = params.toString();
+                            window.location.href = form.action + (qs ? '?' + qs : '?clear_filters=1');
+                        });
+                    });
+                });
+            });
+        })();
+    </script>
     @stack('scripts')
 </body>
 </html>

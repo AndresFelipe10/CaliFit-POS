@@ -59,4 +59,26 @@ class Category extends Model
     {
         return $this->hasMany(Product::class);
     }
+
+    public function scopeMenuCategories($query)
+    {
+        return $query->where('is_active', true)
+            ->where(function ($q) {
+                $q->whereNull('tipo')->orWhere('tipo', '!=', 'insumo');
+            });
+    }
+
+    public function scopeVisibleInTables($query)
+    {
+        return $query->where('is_active', true)
+            ->where('tipo', '!=', 'insumo')
+            ->where('visible_en_mesas', true);
+    }
+
+    public function scopeVisibleInCounter($query)
+    {
+        return $query->where('is_active', true)
+            ->where('tipo', '!=', 'insumo')
+            ->where('visible_en_mostrador', true);
+    }
 }

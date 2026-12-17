@@ -103,10 +103,10 @@ class CatalogPhase5BulkAndCreditTest extends TestCase
         $this->assertDatabaseMissing('categories', ['id' => $catEmpty->id]);
         $this->assertDatabaseHas('categories', ['id' => $catUsed->id]);
 
-        // H2: Productos bulk-destroy (soft-delete)
+        // H2: Productos bulk-destroy (soft-delete, preservando filtro activo)
         $this->actingAs($admin)->post(route('products.bulk-destroy'), [
             'ids' => [$prodA->id],
-        ])->assertRedirect(route('products.index'));
+        ])->assertRedirect(route('products.index', ['stock_state' => 'agotado']));
         $this->assertSoftDeleted('products', ['id' => $prodA->id]);
 
         // H3: Adiciones bulk-destroy

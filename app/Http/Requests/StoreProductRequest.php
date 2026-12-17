@@ -44,13 +44,27 @@ class StoreProductRequest extends FormRequest
 
         $category = $this->filled('category_id') ? Category::find($this->input('category_id')) : null;
         $hasFlags = $this->boolean('_has_flags');
+        $itemScope = strtolower(trim((string) $this->input('item_scope', '')));
+        $stockMode = strtolower(trim((string) $this->input('stock_mode', '')));
+        $prodName = (string) ($merge['nombre'] ?? $this->input('nombre', ''));
 
-        if ($this->filled('tipo')) {
+        if ($itemScope === 'insumo') {
+            $tipo = 'insumo';
+            $tipoProducto = 'INSUMO';
+        } elseif ($itemScope === 'menu' && in_array($stockMode, ['receta', 'stock_propio', 'sin_control'], true)) {
+            if ($stockMode === 'receta') {
+                $tipo = ($category && $category->tipo === 'batido') ? 'batido' : 'plato';
+                $tipoProducto = $tipo === 'batido' ? 'PREPARACION' : 'PLATO';
+            } else {
+                $tipo = ($category && in_array($category->tipo, ['bebida', 'agua'], true)) ? $category->tipo : 'suplemento';
+                $tipoProducto = 'SUPLEMENTO';
+            }
+        } elseif ($this->filled('tipo')) {
             $tipo = CatalogClassification::normalizeTipo($this->input('tipo'));
             $tipoProducto = CatalogClassification::legacyTipoFromTipo($tipo);
         } elseif ($this->filled('tipo_producto')) {
             $tipoProducto = strtoupper(trim((string) $this->input('tipo_producto')));
-            $tipo = CatalogClassification::defaultTipoFromLegacy($tipoProducto, $merge['nombre'] ?? $this->input('nombre'), $category?->name);
+            $tipo = CatalogClassification::defaultTipoFromLegacy($tipoProducto, $prodName, $category?->name);
         } elseif ($category) {
             $tipo = CatalogClassification::normalizeTipo($category->tipo);
             $tipoProducto = CatalogClassification::legacyTipoFromTipo($tipo);
@@ -65,6 +79,9 @@ class StoreProductRequest extends FormRequest
         } elseif ($this->filled('unidad_base')) {
             $unidadBase = strtoupper(trim((string) $this->input('unidad_base')));
             $unidad = CatalogClassification::unitFromLegacy($unidadBase);
+        } elseif ($itemScope === 'insumo') {
+            $unidad = 'g';
+            $unidadBase = 'GRAMO';
         } elseif ($category) {
             $unidad = CatalogClassification::normalizeUnidad($category->unidad);
             $unidadBase = CatalogClassification::legacyUnidadFromUnidad($unidad);
@@ -80,12 +97,36 @@ class StoreProductRequest extends FormRequest
                 $merge[$flag] = $this->boolean($flag);
             } elseif ($this->has($flag)) {
                 $merge[$flag] = $this->boolean($flag);
-            } elseif ($category && ! $this->filled('tipo_producto')) {
+            } elseif ($category && ! $this->filled('tipo_producto') && $itemScope !== 'insumo') {
                 $merge[$flag] = (bool) $category->{$flag};
             } else {
                 $merge[$flag] = $defaults[$flag];
             }
         }
+
+        if ($itemScope === 'insumo') {
+            $merge['visible_en_mesas'] = false;
+            $merge['visible_en_mostrador'] = false;
+            $merge['visible_en_kova'] = false;
+            $merge['usable_en_recetas'] = true;
+            if ($stockMode === 'sin_control') {
+                $merge['controla_stock'] = false;
+                $merge['descuenta_en_receta'] = false;
+            }
+            if (! $this->filled('precio_venta')) {
+                $merge['precio_venta'] = 0;
+            }
+        } elseif ($itemScope === 'menu' && in_array($stockMode, ['receta', 'stock_propio', 'sin_control'], true)) {
+            $merge['usable_en_recetas'] = false;
+            $merge['descuenta_en_receta'] = false;
+            $merge['controla_stock'] = $stockMode === 'stock_propio';
+        }
+
+        $merge['insumo_tipo'] = ($tipo === 'insumo' || $tipoProducto === 'INSUMO')
+            ? ($this->filled('insumo_tipo')
+                ? CatalogClassification::normalizeInsumoTipo($this->input('insumo_tipo'))
+                : CatalogClassification::inferInsumoTipo($prodName, $category?->name))
+            : null;
 
         $merge['tipo'] = $tipo;
         $merge['tipo_producto'] = $tipoProducto;
@@ -94,7 +135,8 @@ class StoreProductRequest extends FormRequest
 
         $rawSku = trim((string) $this->input('sku', ''));
         if ($rawSku === '' || strtoupper($rawSku) === 'AUTO') {
-            $merge['sku'] = \App\Models\Product::generateUniqueSku($tipo);
+            $skuKey = ($tipo === 'insumo' && ! empty($merge['insumo_tipo'])) ? 'insumo' : $tipo;
+            $merge['sku'] = \App\Models\Product::generateUniqueSku($skuKey);
         }
 
         $this->merge($merge);
@@ -107,6 +149,7 @@ class StoreProductRequest extends FormRequest
             'sku' => ['required', 'string', 'max:50', Rule::unique('products', 'sku')->whereNull('deleted_at')],
             'tipo_producto' => ['required', 'in:INSUMO,PREPARACION,PLATO,SUPLEMENTO'],
             'tipo' => ['required', Rule::in(CatalogClassification::TIPOS)],
+            'insumo_tipo' => ['nullable', Rule::in(CatalogClassification::INSUMO_TIPOS)],
             'unidad_base' => ['required', 'in:UNIDAD,GRAMO,MILILITRO'],
             'unidad' => ['required', Rule::in(CatalogClassification::UNIDADES)],
             'controla_stock' => ['required', 'boolean'],

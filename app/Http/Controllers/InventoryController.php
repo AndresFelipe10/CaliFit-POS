@@ -10,6 +10,7 @@ use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\Supplier;
 use App\Services\Inventory\InventoryService;
+use App\Traits\PersistsIndexFilters;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,8 @@ use Illuminate\View\View;
 
 class InventoryController extends Controller
 {
+    use PersistsIndexFilters;
+
     public function __construct(
         protected InventoryService $inventoryService
     ) {}
@@ -24,8 +27,12 @@ class InventoryController extends Controller
     /**
      * Muestra el panel integral de inventario con alertas determinísticas y catálogo clasificado.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
+        if ($clearRedirect = $this->syncStickyFilters($request, 'inventory', ['search', 'category_id', 'tipo', 'insumo_tipo', 'stock_state'], 'inventory.index')) {
+            return $clearRedirect;
+        }
+
         $baseQuery = Product::where('activo', true)
             ->where(function ($q) {
                 $q->where('controla_stock', true)
@@ -46,11 +53,24 @@ class InventoryController extends Controller
             $baseQuery->where('category_id', $catId);
         }
         if ($tipo = $request->input('tipo')) {
-            if (in_array($tipo, ['plato', 'bebida', 'agua', 'batido', 'suplemento', 'insumo'], true)) {
+            if ($tipo === 'bebida') {
+                $baseQuery->whereIn('tipo', ['bebida', 'agua']);
+            } elseif ($tipo === 'venta_directa') {
+                $baseQuery->where('tipo_producto', 'SUPLEMENTO');
+            } elseif (in_array($tipo, ['plato', 'agua', 'batido', 'suplemento', 'insumo'], true)) {
                 $baseQuery->where('tipo', $tipo);
             } elseif (in_array($tipo, ['INSUMO', 'SUPLEMENTO'], true)) {
                 $baseQuery->where('tipo_producto', $tipo);
             }
+        }
+        if ($insumoTipo = $request->input('insumo_tipo')) {
+            $normInsumo = \App\Support\CatalogClassification::normalizeInsumoTipo($insumoTipo);
+            $baseQuery->where('tipo_producto', 'INSUMO')->where(function ($q) use ($normInsumo) {
+                $q->where('insumo_tipo', $normInsumo);
+                if ($normInsumo === 'cocina') {
+                    $q->orWhereNull('insumo_tipo');
+                }
+            });
         }
 
         $products = $baseQuery->orderBy('tipo_producto')->orderBy('nombre')->get();
@@ -100,7 +120,12 @@ class InventoryController extends Controller
         }
 
         $insumos = $products->filter(fn ($p) => ($p->tipo ?? null) === 'insumo' || $p->tipo_producto === 'INSUMO')->values();
-        $suplementos = $products->filter(fn ($p) => in_array($p->tipo ?? '', ['bebida', 'agua', 'suplemento'], true) || $p->tipo_producto === 'SUPLEMENTO')->values();
+        $insumosCocina = $insumos->filter(fn ($p) => ($p->insumo_tipo ?? 'cocina') === 'cocina')->values();
+        $insumosBebidas = $insumos->filter(fn ($p) => $p->insumo_tipo === 'bebidas')->values();
+        $insumosDeportivos = $insumos->filter(fn ($p) => $p->insumo_tipo === 'deportivo')->values();
+        $bebidas = $products->filter(fn ($p) => in_array($p->tipo ?? '', ['bebida', 'agua'], true))->values();
+        $suplementos = $products->filter(fn ($p) => ! in_array($p->tipo ?? '', ['bebida', 'agua'], true) && (($p->tipo ?? null) === 'suplemento' || $p->tipo_producto === 'SUPLEMENTO'))->values();
+        $ventaDirecta = $products->filter(fn ($p) => $p->tipo_producto === 'SUPLEMENTO')->values();
         $platos = collect();
         $preparaciones = collect();
 
@@ -110,7 +135,7 @@ class InventoryController extends Controller
         $totalEstimatedValue = $products->sum(fn ($p) => (float) $p->stock * (float) $p->precio_compra);
 
         $suppliers = Supplier::where('is_active', true)->orderBy('name')->get();
-        $categories = \App\Models\Category::where('is_active', true)->orderBy('name')->get();
+        $categories = \App\Models\Category::menuCategories()->orderBy('name')->get();
         $disposableProduct = Product::findActiveDisposablePackagingProduct();
         $disposableSettings = \App\Models\Business::currentDisposableSettings();
 
@@ -118,6 +143,11 @@ class InventoryController extends Controller
             'products',
             'allInventoryProducts',
             'insumos',
+            'insumosCocina',
+            'insumosBebidas',
+            'insumosDeportivos',
+            'ventaDirecta',
+            'bebidas',
             'suplementos',
             'platos',
             'preparaciones',
@@ -208,7 +238,7 @@ class InventoryController extends Controller
             ]);
         }
 
-        return redirect()->route('inventory.index')
+        return $this->redirectWithStickyFilters('inventory.index', 'inventory')
             ->with('success', "Se registraron {$convertedQuantity} {$product->unidad_base} de {$product->nombre} en inventario exitosamente.");
     }
 
@@ -229,7 +259,7 @@ class InventoryController extends Controller
                 user: auth()->user()
             );
 
-            return redirect()->route('inventory.index')
+            return $this->redirectWithStickyFilters('inventory.index', 'inventory')
                 ->with('success', "Merma de {$request->quantity} {$product->unidad_base} registrada para {$product->nombre}.");
         } catch (InsufficientInventoryException $e) {
             return back()->with('error', "No hay suficiente stock disponible para registrar esta merma: {$e->getMessage()}");
@@ -254,7 +284,7 @@ class InventoryController extends Controller
                 user: auth()->user()
             );
 
-            return redirect()->route('inventory.index')
+            return $this->redirectWithStickyFilters('inventory.index', 'inventory')
                 ->with('success', "Ajuste físico aplicado a {$product->nombre}. Stock actualizado a {$request->real_stock} {$product->unidad_base}.");
         } catch (InsufficientInventoryException $e) {
             return back()->with('error', $e->getMessage());
@@ -273,7 +303,7 @@ class InventoryController extends Controller
 
         $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($validated['ids'] ?? [])))));
         if (empty($ids)) {
-            return redirect()->route('inventory.index')->with('error', 'No seleccionaste ningún ítem para eliminar.');
+            return $this->redirectWithStickyFilters('inventory.index', 'inventory')->with('error', 'No seleccionaste ningún ítem para eliminar.');
         }
 
         $productCtrl = app(ProductController::class);
@@ -291,7 +321,7 @@ class InventoryController extends Controller
             }
         });
 
-        $redirect = redirect()->route('inventory.index');
+        $redirect = $this->redirectWithStickyFilters('inventory.index', 'inventory');
         if (! empty($deleted)) {
             $redirect->with('success', count($deleted) . ' ítem(s) de inventario eliminado(s) correctamente.');
         }

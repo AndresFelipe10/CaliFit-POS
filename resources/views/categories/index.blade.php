@@ -5,8 +5,8 @@
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-3">
     <div>
-        <h1 class="califit-page-title"><i class="bi bi-tags text-success"></i> Categorías de Productos</h1>
-        <p class="califit-page-subtitle">Organiza los productos de <strong>SaborCaliFit</strong> en categorías.</p>
+        <h1 class="califit-page-title"><i class="bi bi-tags text-success"></i> Categorías del Menú</h1>
+        <p class="califit-page-subtitle">Define las secciones de tu carta visibles en <strong>Mesas, Mostrador y KOVA</strong> (ej. Ejecutivos, Bandejas, Bebidas, Batidos, Platos Especiales).</p>
     </div>
     @can('create', App\Models\Category::class)
         <div class="califit-header-actions">
@@ -18,7 +18,7 @@
 </div>
 
 <div class="card card-custom p-3 bg-white mb-4">
-    <form method="GET" action="{{ route('categories.index') }}" class="row g-2 align-items-center">
+    <form method="GET" action="{{ route('categories.index') }}" class="row g-2 align-items-center" data-sticky-filter="categories">
         <div class="col-md-4">
             <div class="input-group">
                 <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
@@ -32,7 +32,7 @@
         <div class="col-6 col-md-3">
             <select name="tipo" class="form-select">
                 <option value="">Todos los tipos</option>
-                @foreach(['plato' => 'Platos', 'batido' => 'Batidos', 'bebida' => 'Bebidas', 'suplemento' => 'Suplementos', 'insumo' => 'Insumos'] as $tk => $tl)
+                @foreach(['plato' => 'Platos', 'batido' => 'Batidos', 'bebida' => 'Bebidas', 'agua' => 'Aguas', 'suplemento' => 'Suplementos', 'insumo' => 'Insumos'] as $tk => $tl)
                     <option value="{{ $tk }}" {{ request('tipo') === $tk ? 'selected' : '' }}>{{ $tl }}</option>
                 @endforeach
             </select>
@@ -47,7 +47,7 @@
         <div class="col-auto d-flex gap-2">
             <button type="submit" class="btn btn-outline-primary rounded-pill px-3">Filtrar</button>
             @if ($search || request()->hasAny(['tipo', 'controla_stock']))
-                <a href="{{ route('categories.index') }}" class="btn btn-light rounded-pill px-3 text-secondary">Limpiar</a>
+                <a href="{{ route('categories.index', ['clear_filters' => 1]) }}" class="btn btn-light rounded-pill px-3 text-secondary" data-clear-sticky-filters="categories">Limpiar</a>
             @endif
         </div>
     </form>
@@ -73,7 +73,7 @@
                         <input type="checkbox" class="form-check-input bulk-master-checkbox" data-bulk-scope="bulkCategories" title="Seleccionar visibles">
                     </th>
                     <th>Nombre</th>
-                    <th>Tipo / Stock</th>
+                    <th>Estilo y Regla Sugerida</th>
                     <th>Visibilidad por Canal</th>
                     <th>Productos</th>
                     <th>Estado</th>
@@ -87,9 +87,20 @@
                             <input type="checkbox" class="form-check-input bulk-row-checkbox" data-bulk-scope="bulkCategories" value="{{ $category->id }}" data-bulk-label="{{ $category->name }} ({{ $category->products_count }} productos)">
                         </td>
                         <td class="fw-semibold">
+                            @php
+                                $catTipoKey = $category->tipo ?? 'plato';
+                                $catIconMeta = match ($catTipoKey) {
+                                    'bebida' => ['icon' => 'bi-cup-straw', 'bg' => '', 'style' => 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;'],
+                                    'agua' => ['icon' => 'bi-droplet-fill', 'bg' => '', 'style' => 'background:#cffafe;color:#0891b2;border:1px solid #a5f3fc;'],
+                                    'batido' => ['icon' => 'bi-cup-hot-fill', 'bg' => 'bg-info-subtle text-info', 'style' => ''],
+                                    'suplemento' => ['icon' => 'bi-capsule', 'bg' => '', 'style' => 'background:#ede9fe;color:#6d28d9;border:1px solid #ddd6fe;'],
+                                    'insumo' => ['icon' => 'bi-archive-fill', 'bg' => 'bg-warning-subtle text-warning', 'style' => ''],
+                                    default => ['icon' => 'bi-egg-fried', 'bg' => 'bg-success-subtle text-success', 'style' => ''],
+                                };
+                            @endphp
                             <div class="d-flex align-items-center gap-2">
-                                <span class="p-2 bg-primary-subtle text-primary rounded-3">
-                                    <i class="bi bi-tag-fill"></i>
+                                <span class="p-2 {{ $catIconMeta['bg'] }} rounded-3 d-inline-flex align-items-center justify-content-center" style="{{ $catIconMeta['style'] }}min-width:34px;min-height:34px;">
+                                    <i class="bi {{ $catIconMeta['icon'] }}"></i>
                                 </span>
                                 <div>
                                     <div>{{ $category->name }}</div>
@@ -100,8 +111,8 @@
                             </div>
                         </td>
                         <td>
-                            <span class="badge bg-info-subtle text-dark border border-info-subtle rounded-pill px-2 py-1 text-capitalize">
-                                {{ $category->tipo ?? 'plato' }}
+                            <span class="badge rounded-pill px-2 py-1 text-capitalize" style="{{ $catIconMeta['style'] ?: 'background:#f1f5f9;color:#0f172a;border:1px solid #e2e8f0;' }}">
+                                <i class="bi {{ $catIconMeta['icon'] }} me-1"></i>{{ $catTipoKey }}
                             </span>
                             @if ($category->controla_stock)
                                 <span class="badge bg-warning-subtle text-dark border border-warning-subtle rounded-pill px-2 py-1">Con stock ({{ $category->unidad ?? 'unidad' }})</span>

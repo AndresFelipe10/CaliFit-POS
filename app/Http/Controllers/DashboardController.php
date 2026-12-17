@@ -54,6 +54,8 @@ class DashboardController extends Controller
             ->count();
 
         $criticalStockProducts = Product::where('activo', true)
+            ->where('controla_stock', true)
+            ->whereNotIn('tipo', ['plato', 'batido'])
             ->where(function ($q) {
                 $q->where('stock', '<=', 0)
                   ->orWhereRaw('stock <= stock_minimo');

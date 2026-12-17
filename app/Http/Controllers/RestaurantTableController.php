@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Addition;
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\RestaurantOrder;
 use App\Models\RestaurantTable;
@@ -47,7 +48,7 @@ class RestaurantTableController extends Controller
 
         $products = Product::visibleInTables()
             ->with([
-                'category:id,name',
+                'category:id,name,tipo',
                 'adiciones' => function ($q) {
                     $q->where('activo', true);
                 },
@@ -61,7 +62,12 @@ class RestaurantTableController extends Controller
 
         app(RecipeService::class)->annotateProductOptionsCompatibility($products);
 
-        $categories = $products->pluck('category')->filter()->unique('id')->sortBy('name')->values();
+        $categories = $products->pluck('category')
+            ->filter()
+            ->merge(Category::visibleInTables()->select(['id', 'name', 'tipo'])->get())
+            ->unique('id')
+            ->sortBy('name')
+            ->values();
         $adiciones = Addition::where('activo', true)->orderBy('nombre')->get();
 
         $unassignedKovaOrders = RestaurantOrder::whereNull('table_id')

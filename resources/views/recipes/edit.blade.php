@@ -7,7 +7,7 @@
     <div class="col-lg-10 col-xl-9">
         <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
             <div>
-                <a href="{{ route('recipes.index') }}" class="text-decoration-none text-muted small fw-semibold">
+                <a href="{{ route('recipes.index', session('sticky_filters.recipes', [])) }}" class="text-decoration-none text-muted small fw-semibold">
                     <i class="bi bi-arrow-left me-1"></i> Volver a Recetas
                 </a>
                 <h3 class="fw-bold mb-0 text-dark mt-1">
@@ -252,7 +252,7 @@
                 ])
 
                 <div class="d-flex justify-content-end gap-2">
-                    <a href="{{ route('recipes.index') }}" class="btn btn-light rounded-pill px-4 text-secondary">
+                    <a href="{{ route('recipes.index', session('sticky_filters.recipes', [])) }}" class="btn btn-light rounded-pill px-4 text-secondary">
                         Cancelar
                     </a>
                     <button type="submit" class="btn text-white rounded-pill px-4 fw-semibold shadow-sm" id="saveRecipeBtn" style="background-color: #10B981;">

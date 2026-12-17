@@ -124,7 +124,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     <option value="INSUMO" ${defaults.tipo === 'INSUMO' ? 'selected' : ''}>INSUMO (Materia Prima · Stock)</option>
                     <option value="PLATO" ${!defaults.tipo || defaults.tipo === 'PLATO' ? 'selected' : ''}>PLATO (Con Receta · Carta)</option>
                     <option value="PREPARACION" ${defaults.tipo === 'PREPARACION' ? 'selected' : ''}>PREPARACION (Batido / Prep.)</option>
-                    <option value="SUPLEMENTO" ${defaults.tipo === 'SUPLEMENTO' ? 'selected' : ''}>SUPLEMENTO (Venta Directa)</option>
+                    <option value="BEBIDA" ${defaults.tipo === 'BEBIDA' ? 'selected' : ''}>BEBIDA (Venta Directa · Stock)</option>
+                    <option value="AGUA" ${defaults.tipo === 'AGUA' ? 'selected' : ''}>AGUA (Venta Directa · Stock)</option>
+                    <option value="SUPLEMENTO" ${defaults.tipo === 'SUPLEMENTO' ? 'selected' : ''}>SUPLEMENTO (Venta Directa · Stock)</option>
                 </select>
             </td>
             <td>

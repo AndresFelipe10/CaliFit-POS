@@ -7,17 +7,24 @@ use App\Http\Requests\UpdateAdditionRequest;
 use App\Models\Addition;
 use App\Models\AdditionItem;
 use App\Models\Product;
+use App\Traits\PersistsIndexFilters;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class AdditionController extends Controller
 {
+    use PersistsIndexFilters;
+
     /**
      * Display a listing of reusable additions with price, consumed inputs, and linked dishes.
      */
-    public function index(\Illuminate\Http\Request $request): View
+    public function index(\Illuminate\Http\Request $request): View|RedirectResponse
     {
+        if ($clearRedirect = $this->syncStickyFilters($request, 'additions', ['search', 'status'], 'additions.index')) {
+            return $clearRedirect;
+        }
+
         $query = Addition::with(['items.ingredient', 'products']);
 
         if ($search = trim((string) $request->input('search', ''))) {
@@ -108,7 +115,7 @@ class AdditionController extends Controller
             }
         });
 
-        return redirect()->route('additions.index')
+        return $this->redirectWithStickyFilters('additions.index', 'additions')
             ->with('success', "Adición '{$request->nombre}' creada exitosamente.");
     }
 
@@ -160,7 +167,7 @@ class AdditionController extends Controller
             $addition->products()->sync($request->dish_ids ?? []);
         });
 
-        return redirect()->route('additions.index')
+        return $this->redirectWithStickyFilters('additions.index', 'additions')
             ->with('success', "Adición '{$addition->nombre}' actualizada exitosamente.");
     }
 
@@ -172,7 +179,7 @@ class AdditionController extends Controller
         $addition->update(['activo' => ! $addition->activo]);
         $statusText = $addition->activo ? 'activada' : 'desactivada';
 
-        return redirect()->route('additions.index')
+        return $this->redirectWithStickyFilters('additions.index', 'additions')
             ->with('success', "Adición '{$addition->nombre}' {$statusText}.");
     }
 
@@ -184,7 +191,7 @@ class AdditionController extends Controller
         if ($addition->saleDetailAdditions()->exists()) {
             $addition->update(['activo' => false]);
 
-            return redirect()->route('additions.index')
+            return $this->redirectWithStickyFilters('additions.index', 'additions')
                 ->with('success', "Adición '{$addition->nombre}' tenía historial de ventas, por lo que fue desactivada para proteger tus reportes.");
         }
 
@@ -194,7 +201,7 @@ class AdditionController extends Controller
             $addition->delete();
         });
 
-        return redirect()->route('additions.index')
+        return $this->redirectWithStickyFilters('additions.index', 'additions')
             ->with('success', "Adición '{$addition->nombre}' eliminada correctamente.");
     }
 
@@ -210,7 +217,7 @@ class AdditionController extends Controller
 
         $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($validated['ids'] ?? [])))));
         if (empty($ids)) {
-            return redirect()->route('additions.index')->with('error', 'No seleccionaste ninguna adición.');
+            return $this->redirectWithStickyFilters('additions.index', 'additions')->with('error', 'No seleccionaste ninguna adición.');
         }
 
         $deleted = 0;
@@ -234,7 +241,7 @@ class AdditionController extends Controller
         if ($deleted > 0) $msg[] = "{$deleted} eliminada(s)";
         if ($archived > 0) $msg[] = "{$archived} desactivada(s) por tener historial de ventas";
 
-        return redirect()->route('additions.index')->with('success', 'Adiciones procesadas: ' . implode(', ', $msg) . '.');
+        return $this->redirectWithStickyFilters('additions.index', 'additions')->with('success', 'Adiciones procesadas: ' . implode(', ', $msg) . '.');
     }
 
     /**
@@ -256,7 +263,7 @@ class AdditionController extends Controller
             : array_values(array_unique(array_map('intval', $validated['dish_ids'] ?? [])));
 
         if ($validated['assign_mode'] === 'specific' && empty($dishIds)) {
-            return redirect()->route('additions.index')
+            return $this->redirectWithStickyFilters('additions.index', 'additions')
                 ->with('error', 'Selecciona al menos un plato específico o elige "Todos los platos".');
         }
 
@@ -271,7 +278,7 @@ class AdditionController extends Controller
             ? 'todos los platos de la carta'
             : count($dishIds) . ' plato(s) específico(s)';
 
-        return redirect()->route('additions.index')
+        return $this->redirectWithStickyFilters('additions.index', 'additions')
             ->with('success', count($additions) . " adición(es) asignada(s) a {$destino}.");
     }
 
@@ -307,7 +314,7 @@ class AdditionController extends Controller
         $dishIds = array_values(array_unique(array_map('intval', $validated['dish_ids'] ?? [])));
 
         if ($assignMode === 'specific' && empty($dishIds)) {
-            return redirect()->route('additions.index')
+            return $this->redirectWithStickyFilters('additions.index', 'additions')
                 ->with('error', 'Selecciona al menos un plato específico o deja "Sin cambiar platos".');
         }
 
@@ -333,7 +340,7 @@ class AdditionController extends Controller
             }
         });
 
-        return redirect()->route('additions.index')
+        return $this->redirectWithStickyFilters('additions.index', 'additions')
             ->with('success', count($additions) . ' adición(es) actualizada(s) correctamente.');
     }
 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ProcessSaleRequest;
 use App\Models\Addition;
+use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Services\Kitchen\RecipeService;
@@ -24,7 +25,7 @@ class PosController extends Controller
     {
         $products = Product::visibleInCounter()
             ->with([
-                'category:id,name',
+                'category:id,name,tipo',
                 'adiciones' => function ($q) {
                     $q->where('activo', true);
                 },
@@ -40,7 +41,12 @@ class PosController extends Controller
 
         $platos = $products->filter(fn ($p) => $p->usesRecipe())->values();
         $suplementos = $products->filter(fn ($p) => $p->isSupplement())->values();
-        $categories = $products->pluck('category')->filter()->unique('id')->sortBy('name')->values();
+        $categories = $products->pluck('category')
+            ->filter()
+            ->merge(Category::visibleInCounter()->select(['id', 'name', 'tipo'])->get())
+            ->unique('id')
+            ->sortBy('name')
+            ->values();
         $adiciones = Addition::with('products:id')->where('activo', true)->orderBy('nombre')->get();
         $customers = Customer::where('is_active', true)->orderBy('name')->get();
 

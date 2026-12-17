@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreDeliveryOrderRequest;
 use App\Models\Addition;
+use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\RestaurantOrder;
@@ -33,7 +34,7 @@ class RestaurantDispatchController extends Controller
 
         $products = Product::visibleInCounter()
             ->with([
-                'category:id,name',
+                'category:id,name,tipo',
                 'adiciones' => function ($q) {
                     $q->where('activo', true);
                 },
@@ -44,7 +45,12 @@ class RestaurantDispatchController extends Controller
             ->orderBy('nombre')
             ->get();
 
-        $categories = $products->pluck('category')->filter()->unique('id')->sortBy('name')->values();
+        $categories = $products->pluck('category')
+            ->filter()
+            ->merge(Category::visibleInCounter()->select(['id', 'name', 'tipo'])->get())
+            ->unique('id')
+            ->sortBy('name')
+            ->values();
         $adiciones = Addition::where('activo', true)->orderBy('nombre')->get();
         $customers = Customer::orderBy('name')->get();
 

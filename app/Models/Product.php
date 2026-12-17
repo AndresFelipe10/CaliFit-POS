@@ -32,6 +32,7 @@ class Product extends Model
         'descripcion',
         'tipo_producto',
         'tipo',
+        'insumo_tipo',
         'controla_stock',
         'visible_en_mesas',
         'visible_en_mostrador',
@@ -74,20 +75,47 @@ class Product extends Model
     {
         static::creating(function (Product $product) {
             $attrs = $product->getAttributes();
+            $category = ! empty($attrs['category_id']) ? Category::find($attrs['category_id']) : null;
 
             if (! array_key_exists('tipo', $attrs)) {
-                $product->tipo = CatalogClassification::defaultTipoFromLegacy(
-                    $attrs['tipo_producto'] ?? null,
-                    $attrs['nombre'] ?? null
-                );
+                if ($category && $category->tipo && ! array_key_exists('tipo_producto', $attrs)) {
+                    $product->tipo = CatalogClassification::normalizeTipo($category->tipo);
+                } elseif (
+                    $category
+                    && in_array($category->tipo, ['bebida', 'agua'], true)
+                    && strtoupper((string) ($attrs['tipo_producto'] ?? '')) === 'SUPLEMENTO'
+                ) {
+                    $product->tipo = $category->tipo;
+                } else {
+                    $product->tipo = CatalogClassification::defaultTipoFromLegacy(
+                        $attrs['tipo_producto'] ?? null,
+                        $attrs['nombre'] ?? null,
+                        $category?->name
+                    );
+                }
             }
 
             if (! array_key_exists('tipo_producto', $attrs)) {
                 $product->tipo_producto = CatalogClassification::legacyTipoFromTipo((string) $product->tipo);
             }
 
+            if ($product->tipo === 'insumo' || $product->tipo_producto === 'INSUMO') {
+                if (empty($attrs['insumo_tipo'])) {
+                    $product->insumo_tipo = CatalogClassification::inferInsumoTipo(
+                        (string) ($attrs['nombre'] ?? ''),
+                        $category?->name
+                    );
+                } else {
+                    $product->insumo_tipo = CatalogClassification::normalizeInsumoTipo((string) $attrs['insumo_tipo']);
+                }
+            } elseif (! array_key_exists('insumo_tipo', $attrs)) {
+                $product->insumo_tipo = null;
+            }
+
             if (! array_key_exists('unidad', $attrs)) {
-                $product->unidad = CatalogClassification::unitFromLegacy($attrs['unidad_base'] ?? null);
+                $product->unidad = array_key_exists('unidad_base', $attrs)
+                    ? CatalogClassification::unitFromLegacy($attrs['unidad_base'])
+                    : CatalogClassification::normalizeUnidad($category?->unidad ?? 'unidad');
             }
 
             if (! array_key_exists('unidad_base', $attrs)) {
@@ -97,7 +125,9 @@ class Product extends Model
             $defaults = CatalogClassification::defaultsForType((string) $product->tipo, (string) $product->unidad);
             foreach (['controla_stock', 'visible_en_mesas', 'visible_en_mostrador', 'visible_en_kova', 'usable_en_recetas', 'descuenta_en_receta'] as $flag) {
                 if (! array_key_exists($flag, $attrs)) {
-                    $product->{$flag} = $defaults[$flag];
+                    $product->{$flag} = $category && $category->getAttribute($flag) !== null && ! array_key_exists('tipo_producto', $attrs)
+                        ? (bool) $category->{$flag}
+                        : $defaults[$flag];
                 }
             }
         });
@@ -158,6 +188,11 @@ class Product extends Model
     public function isSupplement(): bool
     {
         return $this->tipo_producto === 'SUPLEMENTO';
+    }
+
+    public function isBeverage(): bool
+    {
+        return in_array($this->tipo, ['bebida', 'agua'], true);
     }
 
     /**
@@ -247,21 +282,43 @@ class Product extends Model
 
     public function getTipoLabelAttribute(): string
     {
+        if (($this->tipo === 'insumo' || $this->tipo_producto === 'INSUMO') && $this->insumo_tipo) {
+            return CatalogClassification::insumoTipoLabel($this->insumo_tipo) ?? 'Insumos de Cocina';
+        }
+
         return match ($this->tipo) {
-            'plato' => 'Plato (Con Receta)',
-            'batido' => 'Batido / Prep. (Con Receta)',
-            'bebida' => 'Bebida (Con Stock)',
-            'agua' => 'Agua (Con Stock)',
-            'suplemento' => 'Suplemento (Con Stock)',
-            'insumo' => 'Insumo / Materia Prima',
+            'plato' => 'Por Receta (Plato)',
+            'batido' => 'Por Receta (Batido)',
+            'bebida' => $this->controla_stock ? 'Con Stock Propio (Bebida)' : 'Sin control de stock',
+            'agua' => $this->controla_stock ? 'Con Stock Propio (Agua)' : 'Sin control de stock',
+            'suplemento' => $this->controla_stock ? 'Con Stock Propio' : 'Sin control de stock',
+            'insumo' => 'Insumos de Cocina',
             default => match ($this->tipo_producto) {
                 'PLATO' => 'Plato (Con Receta)',
                 'PREPARACION' => 'Batido / Prep. (Con Receta)',
-                'SUPLEMENTO' => 'Venta Directa (Stock)',
+                'SUPLEMENTO' => $this->controla_stock ? 'Venta Directa (Stock)' : 'Sin control de stock',
                 'INSUMO' => 'Insumo / Materia Prima',
                 default => (string) $this->tipo_producto,
             },
         };
+    }
+
+    public function getInsumoTipoLabelAttribute(): ?string
+    {
+        if ($this->tipo !== 'insumo' && $this->tipo_producto !== 'INSUMO') {
+            return null;
+        }
+
+        return CatalogClassification::insumoTipoLabel($this->insumo_tipo ?: 'cocina');
+    }
+
+    public function getStockModeAttribute(): string
+    {
+        if ($this->usesRecipe()) {
+            return 'receta';
+        }
+
+        return $this->controla_stock ? 'stock_propio' : 'sin_control';
     }
 
     /**
