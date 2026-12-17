@@ -156,7 +156,7 @@
                                 <button type="button" class="btn btn-sm btn-outline-info catalog-filter-btn flex-fill text-nowrap px-2" data-category="preparaciones">
                                     <i class="bi bi-cup-hot me-1"></i> Batidos
                                 </button>
-                                <button type="button" class="btn btn-sm btn-outline-primary catalog-filter-btn flex-fill text-nowrap px-2" data-category="bebidas">
+                                <button type="button" class="btn btn-sm catalog-filter-btn flex-fill text-nowrap px-2" data-category="bebidas" style="background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;">
                                     <i class="bi bi-cup-straw me-1"></i> Bebidas
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-success catalog-filter-btn flex-fill text-nowrap px-2" data-category="suplementos">
@@ -200,11 +200,11 @@
                                     default => 'suplementos',
                                 };
                                 $typeBadgeMeta = match(true) {
-                                    $p->tipo_producto === 'PLATO' => ['cls' => 'product-badge-dish', 'icon' => 'bi-egg-fried', 'text' => 'Plato'],
-                                    $p->tipo_producto === 'PREPARACION' => ['cls' => 'bg-info-subtle text-info border border-info-subtle', 'icon' => 'bi-cup-hot', 'text' => 'Batido / Prep.'],
-                                    ($p->tipo ?? null) === 'agua' => ['cls' => 'bg-info-subtle text-dark border border-info-subtle', 'icon' => 'bi-droplet-fill text-info', 'text' => 'Agua'],
-                                    ($p->tipo ?? null) === 'bebida' => ['cls' => 'bg-primary-subtle text-primary border border-primary-subtle', 'icon' => 'bi-cup-straw', 'text' => 'Bebida'],
-                                    default => ['cls' => 'product-badge-supplement', 'icon' => 'bi-capsule', 'text' => 'Suplemento'],
+                                    $p->tipo_producto === 'PLATO' => ['cls' => 'product-badge-dish', 'style' => '', 'icon' => 'bi-egg-fried', 'text' => 'Plato'],
+                                    $p->tipo_producto === 'PREPARACION' => ['cls' => 'bg-info-subtle text-info border border-info-subtle', 'style' => '', 'icon' => 'bi-cup-hot', 'text' => 'Batido / Prep.'],
+                                    ($p->tipo ?? null) === 'agua' => ['cls' => '', 'style' => 'background:#cffafe;color:#0891b2;border:1px solid #a5f3fc;', 'icon' => 'bi-droplet-fill', 'text' => 'Agua'],
+                                    ($p->tipo ?? null) === 'bebida' => ['cls' => '', 'style' => 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;', 'icon' => 'bi-cup-straw', 'text' => 'Bebida'],
+                                    default => ['cls' => 'product-badge-supplement', 'style' => '', 'icon' => 'bi-capsule', 'text' => 'Suplemento'],
                                 };
                             @endphp
                             <div class="col product-card-col"
@@ -217,7 +217,7 @@
                                      tabindex="0"
                                      onclick="handleProductClick({{ $p->id }}, {{ $isDish ? 'true' : 'false' }})">
                                     <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
-                                        <span class="badge {{ $typeBadgeMeta['cls'] }} rounded-pill px-1.5 py-0.5 text-truncate" style="font-size: 0.68rem; font-weight: 600; max-width: 62%;">
+                                        <span class="badge {{ $typeBadgeMeta['cls'] }} rounded-pill px-1.5 py-0.5 text-truncate" style="{{ $typeBadgeMeta['style'] }}font-size: 0.68rem; font-weight: 600; max-width: 62%;">
                                             <i class="bi {{ $typeBadgeMeta['icon'] }} me-1"></i>{{ $typeBadgeMeta['text'] }}
                                         </span>
                                         @if($isDish)

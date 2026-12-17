@@ -90,16 +90,16 @@
                             @php
                                 $catTipoKey = $category->tipo ?? 'plato';
                                 $catIconMeta = match ($catTipoKey) {
-                                    'bebida' => ['icon' => 'bi-cup-straw', 'bg' => 'bg-primary-subtle text-primary'],
-                                    'agua' => ['icon' => 'bi-droplet-fill', 'bg' => 'bg-info-subtle text-info'],
-                                    'batido' => ['icon' => 'bi-cup-hot-fill', 'bg' => 'bg-info-subtle text-info'],
-                                    'suplemento' => ['icon' => 'bi-capsule', 'bg' => 'bg-secondary-subtle text-dark'],
-                                    'insumo' => ['icon' => 'bi-archive-fill', 'bg' => 'bg-warning-subtle text-warning'],
-                                    default => ['icon' => 'bi-egg-fried', 'bg' => 'bg-success-subtle text-success'],
+                                    'bebida' => ['icon' => 'bi-cup-straw', 'bg' => '', 'style' => 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;'],
+                                    'agua' => ['icon' => 'bi-droplet-fill', 'bg' => '', 'style' => 'background:#cffafe;color:#0891b2;border:1px solid #a5f3fc;'],
+                                    'batido' => ['icon' => 'bi-cup-hot-fill', 'bg' => 'bg-info-subtle text-info', 'style' => ''],
+                                    'suplemento' => ['icon' => 'bi-capsule', 'bg' => '', 'style' => 'background:#ede9fe;color:#6d28d9;border:1px solid #ddd6fe;'],
+                                    'insumo' => ['icon' => 'bi-archive-fill', 'bg' => 'bg-warning-subtle text-warning', 'style' => ''],
+                                    default => ['icon' => 'bi-egg-fried', 'bg' => 'bg-success-subtle text-success', 'style' => ''],
                                 };
                             @endphp
                             <div class="d-flex align-items-center gap-2">
-                                <span class="p-2 {{ $catIconMeta['bg'] }} rounded-3">
+                                <span class="p-2 {{ $catIconMeta['bg'] }} rounded-3 d-inline-flex align-items-center justify-content-center" style="{{ $catIconMeta['style'] }}min-width:34px;min-height:34px;">
                                     <i class="bi {{ $catIconMeta['icon'] }}"></i>
                                 </span>
                                 <div>
@@ -111,7 +111,7 @@
                             </div>
                         </td>
                         <td>
-                            <span class="badge bg-info-subtle text-dark border border-info-subtle rounded-pill px-2 py-1 text-capitalize">
+                            <span class="badge rounded-pill px-2 py-1 text-capitalize" style="{{ $catIconMeta['style'] ?: 'background:#f1f5f9;color:#0f172a;border:1px solid #e2e8f0;' }}">
                                 <i class="bi {{ $catIconMeta['icon'] }} me-1"></i>{{ $catTipoKey }}
                             </span>
                             @if ($category->controla_stock)

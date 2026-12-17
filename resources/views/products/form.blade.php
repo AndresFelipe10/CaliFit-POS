@@ -55,11 +55,35 @@
                         };
                     @endphp
 
-                    {{-- Categoría (hereda reglas por defecto al crear) --}}
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold text-dark small">Categoría</label>
+                    {{-- Categoría (define automáticamente comportamiento, ícono y canales) --}}
+                    <div class="col-12">
+                        <label class="form-label fw-semibold text-dark small mb-1.5">
+                            Categoría del Producto <span class="text-muted fw-normal">(define automáticamente dónde se vende y si maneja stock)</span>
+                        </label>
+                        @if($categories->isNotEmpty())
+                            <div class="d-flex flex-wrap gap-1.5 mb-2" id="productCategoryPills">
+                                @foreach($categories as $cat)
+                                    @php
+                                        $catPillIcon = match($cat->tipo ?? 'plato') {
+                                            'bebida' => 'bi-cup-straw',
+                                            'agua' => 'bi-droplet-fill',
+                                            'batido' => 'bi-cup-hot-fill',
+                                            'suplemento' => 'bi-capsule',
+                                            'insumo' => 'bi-archive-fill',
+                                            default => 'bi-egg-fried',
+                                        };
+                                        $isCatSelected = (string) old('category_id', $product->category_id ?? '') === (string) $cat->id;
+                                    @endphp
+                                    <button type="button"
+                                            class="btn btn-sm rounded-pill px-3 py-1 fw-semibold product-cat-pill {{ $isCatSelected ? 'btn-success text-white shadow-xs' : 'btn-outline-secondary bg-white text-dark' }}"
+                                            data-cat-id="{{ $cat->id }}">
+                                        <i class="bi {{ $catPillIcon }} me-1"></i>{{ $cat->name }}
+                                    </button>
+                                @endforeach
+                            </div>
+                        @endif
                         <select name="category_id" id="category_id" class="form-select @error('category_id') is-invalid @enderror">
-                            <option value="">Sin Categoría Específica</option>
+                            <option value="">Sin Categoría Específica (elegir comportamiento manualmente)</option>
                             @foreach ($categories as $cat)
                                 <option value="{{ $cat->id }}"
                                         data-tipo="{{ $cat->tipo ?? 'plato' }}"
@@ -71,13 +95,27 @@
                                         data-usable_en_recetas="{{ $cat->usable_en_recetas ? '1' : '0' }}"
                                         data-descuenta_en_receta="{{ $cat->descuenta_en_receta ? '1' : '0' }}"
                                         {{ old('category_id', $product->category_id) == $cat->id ? 'selected' : '' }}>
-                                    {{ $cat->name }} ({{ ucfirst($cat->tipo ?? 'plato') }})
+                                    {{ $cat->name }}
                                 </option>
                             @endforeach
                         </select>
                     </div>
 
-                    {{-- Código / SKU automático o personalizado --}}
+                    {{-- Unidad de Medida y Código / SKU --}}
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold text-dark small">Unidad de Medida <span class="text-danger">*</span></label>
+                        <select name="unidad" id="unidad" class="form-select @error('unidad') is-invalid @enderror" required>
+                            <option value="unidad" {{ $currentUnidad === 'unidad' ? 'selected' : '' }}>Unidad (und)</option>
+                            <option value="g" {{ $currentUnidad === 'g' ? 'selected' : '' }}>Gramos (g)</option>
+                            <option value="kg" {{ $currentUnidad === 'kg' ? 'selected' : '' }}>Kilos (kg)</option>
+                            <option value="ml" {{ $currentUnidad === 'ml' ? 'selected' : '' }}>Mililitros (ml)</option>
+                            <option value="l" {{ $currentUnidad === 'l' ? 'selected' : '' }}>Litros (l)</option>
+                        </select>
+                        <div class="form-text small" id="unidadHelp">
+                            Platos/Bebidas suelen usar Unidad; insumos permiten g, kg, ml, l o unidad.
+                        </div>
+                    </div>
+
                     @php
                         $useManualSkuDefault = $isEdit || old('sku_mode') === 'manual' || ($errors->has('sku') && old('sku'));
                         $previewSku = old('sku', $product->sku ?? ($suggestedSku ?? \App\Models\Product::generateUniqueSku($currentTipo)));
@@ -120,41 +158,17 @@
                         @enderror
                     </div>
 
-                    {{-- Tipo de Producto --}}
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold text-dark small">Tipo de Ítem <span class="text-danger">*</span></label>
-                        <select name="tipo" id="tipo" class="form-select @error('tipo') is-invalid @enderror" required>
-                            <option value="plato" {{ $currentTipo === 'plato' ? 'selected' : '' }}>Platos (Con Receta · Sin stock propio)</option>
-                            <option value="batido" {{ $currentTipo === 'batido' ? 'selected' : '' }}>Batidos (Con Receta · Sin stock propio)</option>
-                            <option value="bebida" {{ $currentTipo === 'bebida' ? 'selected' : '' }}>Bebidas (Venta Directa · Con Stock)</option>
-                            @if($currentTipo === 'agua')
-                                <option value="agua" selected>Agua (Con Stock)</option>
-                            @endif
-                            <option value="suplemento" {{ $currentTipo === 'suplemento' ? 'selected' : '' }}>Suplementos (Venta Directa · Con Stock)</option>
-                            <option value="insumo" {{ $currentTipo === 'insumo' ? 'selected' : '' }}>Insumo / Materia Prima (Solo Inventario y Recetas)</option>
-                        </select>
-                        <div class="form-text small" id="tipoHelp">
-                            Define dónde aparece y si descuenta existencias propias o por receta.
-                        </div>
-                    </div>
-
-                    {{-- Unidad Base --}}
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold text-dark small">Unidad de Medida <span class="text-danger">*</span></label>
-                        <select name="unidad" id="unidad" class="form-select @error('unidad') is-invalid @enderror" required>
-                            <option value="unidad" {{ $currentUnidad === 'unidad' ? 'selected' : '' }}>Unidad (und)</option>
-                            <option value="g" {{ $currentUnidad === 'g' ? 'selected' : '' }}>Gramos (g)</option>
-                            <option value="kg" {{ $currentUnidad === 'kg' ? 'selected' : '' }}>Kilos (kg)</option>
-                            <option value="ml" {{ $currentUnidad === 'ml' ? 'selected' : '' }}>Mililitros (ml)</option>
-                            <option value="l" {{ $currentUnidad === 'l' ? 'selected' : '' }}>Litros (l)</option>
-                        </select>
-                        <div class="form-text small" id="unidadHelp">
-                            Productos terminados suelen usar Unidad; insumos permiten g, kg, ml, l o unidad.
-                        </div>
-                    </div>
-
-                    {{-- Reglas de Stock y Visibilidad UX Simplificado --}}
+                    {{-- Reglas de Stock y Visibilidad (heredadas de la Categoría; tipo editable si no usa categoría) --}}
                     <div class="col-12">
+                        <select name="tipo" id="tipo" class="d-none" aria-hidden="true" required>
+                            <option value="plato" {{ $currentTipo === 'plato' ? 'selected' : '' }}>plato</option>
+                            <option value="batido" {{ $currentTipo === 'batido' ? 'selected' : '' }}>batido</option>
+                            <option value="bebida" {{ $currentTipo === 'bebida' ? 'selected' : '' }}>bebida</option>
+                            <option value="agua" {{ $currentTipo === 'agua' ? 'selected' : '' }}>agua</option>
+                            <option value="suplemento" {{ $currentTipo === 'suplemento' ? 'selected' : '' }}>suplemento</option>
+                            <option value="insumo" {{ $currentTipo === 'insumo' ? 'selected' : '' }}>insumo</option>
+                        </select>
+                        <div class="d-none" id="tipoHelp"></div>
                         @include('partials.catalog-behavior-ux', [
                             'modeContext' => 'product',
                             'flagValFn' => $prodFlag,
@@ -409,6 +423,32 @@ document.addEventListener('DOMContentLoaded', function () {
         onSync: syncVisuals,
         onTypeChange: (newTipo) => refreshAutoSkuPreview(newTipo)
     });
+
+    document.querySelectorAll('.product-cat-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (!categorySelect) return;
+            categorySelect.value = btn.dataset.catId || '';
+            categorySelect.dispatchEvent(new Event('change'));
+        });
+    });
+
+    const syncCategoryPills = () => {
+        const cur = categorySelect ? String(categorySelect.value || '') : '';
+        document.querySelectorAll('.product-cat-pill').forEach(btn => {
+            const active = cur !== '' && btn.dataset.catId === cur;
+            btn.classList.toggle('btn-success', active);
+            btn.classList.toggle('text-white', active);
+            btn.classList.toggle('shadow-xs', active);
+            btn.classList.toggle('btn-outline-secondary', !active);
+            btn.classList.toggle('bg-white', !active);
+            btn.classList.toggle('text-dark', !active);
+        });
+    };
+
+    if (categorySelect) {
+        categorySelect.addEventListener('change', syncCategoryPills);
+        syncCategoryPills();
+    }
 
     unidadSelect.addEventListener('change', syncVisuals);
     precioCompra.addEventListener('input', calculateMargin);

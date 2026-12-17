@@ -77,13 +77,13 @@
     </div>
     <div class="col">
         <a href="{{ route('products.index', ['tipo' => 'bebida']) }}" class="text-decoration-none d-block h-100" data-sticky-type-card="products" data-sticky-type-val="bebida">
-            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ in_array(request('tipo'), ['bebida', 'agua'], true) ? 'border-start border-4 border-primary bg-light' : 'bg-white' }}">
+            <div class="card border-0 shadow-sm califit-kpi-card transition-hover {{ in_array(request('tipo'), ['bebida', 'agua'], true) ? 'border-start border-4 bg-light' : 'bg-white' }}" style="{{ in_array(request('tipo'), ['bebida', 'agua'], true) ? 'border-color: #0284c7 !important;' : '' }}">
                 <div class="d-flex align-items-center justify-content-between gap-2">
                     <div class="min-w-0">
                         <span class="califit-kpi-label d-block text-truncate">Bebidas / Aguas</span>
-                        <div class="califit-kpi-value text-primary">{{ $bebidasCount ?? 0 }}</div>
+                        <div class="califit-kpi-value" style="color: #0284c7;">{{ $bebidasCount ?? 0 }}</div>
                     </div>
-                    <div class="califit-kpi-icon bg-primary bg-opacity-10 text-primary">
+                    <div class="califit-kpi-icon" style="background: #e0f2fe; color: #0284c7;">
                         <i class="bi bi-cup-straw"></i>
                     </div>
                 </div>
@@ -253,13 +253,13 @@
                                     </span>
                                     @break
                                 @case('bebida')
-                                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
+                                    <span class="badge px-2.5 py-1 rounded-pill fw-semibold" style="background-color: #e0f2fe; color: #0284c7; border: 1px solid #bae6fd;">
                                         <i class="bi bi-cup-straw me-1"></i> Bebida
                                     </span>
                                     @break
                                 @case('agua')
-                                    <span class="badge bg-info bg-opacity-10 text-dark border border-info border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
-                                        <i class="bi bi-droplet-fill text-info me-1"></i> Agua
+                                    <span class="badge px-2.5 py-1 rounded-pill fw-semibold" style="background-color: #cffafe; color: #0891b2; border: 1px solid #a5f3fc;">
+                                        <i class="bi bi-droplet-fill me-1"></i> Agua
                                     </span>
                                     @break
                                 @case('suplemento')

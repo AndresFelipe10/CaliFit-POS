@@ -13,34 +13,17 @@
 <input type="hidden" name="_has_flags" value="1">
 
 <div class="row g-3 mb-3">
-    <div class="col-md-12">
+    <div class="col-md-7">
         <label for="name" class="form-label small fw-semibold text-secondary">Nombre de la categoría <span class="text-danger">*</span></label>
         <input type="text"
                class="form-control @error('name') is-invalid @enderror"
                id="name"
                name="name"
                value="{{ old('name', $category->name ?? '') }}"
-               placeholder="Ej. Bebidas, Aguas, Batidos, Platos Fit, Insumos"
+               placeholder="Ej. Bebidas Frías, Platos Ejecutivos, Batidos, Insumos"
                required
                autofocus>
         @error('name')
-            <div class="text-danger small mt-1">{{ $message }}</div>
-        @enderror
-    </div>
-
-    <div class="col-md-7">
-        <label for="cat_tipo" class="form-label small fw-semibold text-secondary">Tipo de Categoría <span class="text-danger">*</span></label>
-        <select name="tipo" id="cat_tipo" class="form-select @error('tipo') is-invalid @enderror" required>
-            <option value="plato" {{ $currentTipo === 'plato' ? 'selected' : '' }}>Platos (Comida preparada · Con receta)</option>
-            <option value="batido" {{ $currentTipo === 'batido' ? 'selected' : '' }}>Batidos (Con receta · Sin stock propio)</option>
-            <option value="bebida" {{ $currentTipo === 'bebida' ? 'selected' : '' }}>Bebidas (Venta directa · Con stock propio)</option>
-            @if($currentTipo === 'agua')
-                <option value="agua" selected>Agua (Con stock propio)</option>
-            @endif
-            <option value="suplemento" {{ $currentTipo === 'suplemento' ? 'selected' : '' }}>Suplementos (Venta directa · Con stock propio)</option>
-            <option value="insumo" {{ $currentTipo === 'insumo' ? 'selected' : '' }}>Insumo / Materia Prima (Solo inventario y recetas)</option>
-        </select>
-        @error('tipo')
             <div class="text-danger small mt-1">{{ $message }}</div>
         @enderror
     </div>
@@ -58,6 +41,19 @@
             <div class="text-danger small mt-1">{{ $message }}</div>
         @enderror
     </div>
+
+    {{-- Campo real sincronizado por las tarjetas visuales de comportamiento --}}
+    <select name="tipo" id="cat_tipo" class="d-none" aria-hidden="true">
+        <option value="plato" {{ $currentTipo === 'plato' ? 'selected' : '' }}>plato</option>
+        <option value="batido" {{ $currentTipo === 'batido' ? 'selected' : '' }}>batido</option>
+        <option value="bebida" {{ $currentTipo === 'bebida' ? 'selected' : '' }}>bebida</option>
+        <option value="agua" {{ $currentTipo === 'agua' ? 'selected' : '' }}>agua</option>
+        <option value="suplemento" {{ $currentTipo === 'suplemento' ? 'selected' : '' }}>suplemento</option>
+        <option value="insumo" {{ $currentTipo === 'insumo' ? 'selected' : '' }}>insumo</option>
+    </select>
+    @error('tipo')
+        <div class="col-12"><div class="text-danger small mt-1">{{ $message }}</div></div>
+    @enderror
 </div>
 
 <div class="mb-3">

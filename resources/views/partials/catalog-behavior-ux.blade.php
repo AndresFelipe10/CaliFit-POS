@@ -12,7 +12,10 @@
     <div class="card-header bg-light bg-opacity-75 border-bottom py-2.5 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
         <span class="small fw-bold text-dark">
             <i class="bi bi-magic text-success me-1"></i>
-            ¿Cómo funciona y dónde se verá? <span class="text-muted fw-normal">(Elige una opción rápida)</span>
+            ¿Cómo funciona y dónde se verá?
+            <span class="text-muted fw-normal">
+                {{ $modeContext === 'category' ? '(Elige qué tipo de productos agrupa esta categoría)' : '(Se configura automático según la categoría)' }}
+            </span>
         </span>
         <button type="button" id="btnRestoreBehaviorDefaults" class="btn btn-outline-secondary btn-sm rounded-pill px-2.5 py-0" style="font-size: 0.74rem;">
             <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurar por tipo
@@ -20,49 +23,115 @@
     </div>
 
     <div class="card-body p-3">
-        {{-- 3 Tarjetas visuales de modo --}}
-        <div class="row g-2 mb-3">
-            <div class="col-md-4">
+        {{-- Resumen visual con ícono real y canales activos --}}
+        <div class="p-2.5 px-3 rounded-3 bg-light border d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="d-flex align-items-center gap-2">
+                <span id="uxSelectedTypeIconWrap" class="rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 30px; height: 30px; background: #e0f2fe; color: #0284c7;">
+                    <i class="bi bi-egg-fried" id="uxSelectedTypeIcon"></i>
+                </span>
+                <span class="small fw-bold text-dark" id="uxSelectedTypeLabel">Plato (Con Receta)</span>
+            </div>
+            <div class="d-flex flex-wrap gap-1.5" id="uxSummaryPills"></div>
+        </div>
+
+        @if ($modeContext === 'product')
+            <details id="uxBehaviorSelectorDetails" class="mb-2">
+                <summary class="small fw-semibold text-primary cursor-pointer user-select-none mb-2" style="font-size: 0.8rem;">
+                    <i class="bi bi-sliders me-1"></i>Cambiar tipo o personalizar reglas manualmente (opcional)
+                </summary>
+        @endif
+
+        {{-- 5 Tarjetas claras con ícono propio (sin duplicar selects redundantes) --}}
+        <div class="row row-cols-2 row-cols-md-5 g-2 mb-3">
+            <div class="col">
                 <button type="button"
-                        class="btn w-100 h-100 text-start p-3 rounded-4 border-2 ux-mode-card"
-                        data-ux-mode="menu_receta"
+                        class="btn w-100 h-100 text-start p-2.5 rounded-4 border-2 ux-type-card"
+                        data-ux-tipo="plato"
                         style="transition: all 0.15s ease;">
-                    <div class="d-flex justify-content-between align-items-start mb-1">
-                        <span class="fw-bold text-dark small"><i class="bi bi-egg-fried text-success me-1"></i> Platos y Batidos (Con Receta)</span>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 28px; height: 28px; background: #dcfce7; color: #15803d;">
+                            <i class="bi bi-egg-fried"></i>
+                        </span>
                         <i class="bi bi-check-circle-fill text-success ux-mode-check d-none"></i>
                     </div>
-                    <div class="text-muted" style="font-size: 0.73rem; line-height: 1.35;">
-                        Se ve en <strong>Mesas, Mostrador y KOVA</strong>. <strong>NO</strong> controla stock propio ni sale en Inventario (descuenta sus ingredientes).
-                    </div>
+                    <div class="fw-bold text-dark small">Platos</div>
+                    <div class="text-muted" style="font-size: 0.69rem; line-height: 1.25;">Con receta · Sin stock propio</div>
                 </button>
             </div>
-            <div class="col-md-4">
+            <div class="col">
                 <button type="button"
-                        class="btn w-100 h-100 text-start p-3 rounded-4 border-2 ux-mode-card"
-                        data-ux-mode="venta_stock"
+                        class="btn w-100 h-100 text-start p-2.5 rounded-4 border-2 ux-type-card"
+                        data-ux-tipo="batido"
                         style="transition: all 0.15s ease;">
-                    <div class="d-flex justify-content-between align-items-start mb-1">
-                        <span class="fw-bold text-dark small"><i class="bi bi-cup-straw text-primary me-1"></i> Bebidas y Suplementos (Con Stock)</span>
-                        <i class="bi bi-check-circle-fill text-primary ux-mode-check d-none"></i>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 28px; height: 28px; background: #cffafe; color: #0e7490;">
+                            <i class="bi bi-cup-hot-fill"></i>
+                        </span>
+                        <i class="bi bi-check-circle-fill text-info ux-mode-check d-none"></i>
                     </div>
-                    <div class="text-muted" style="font-size: 0.73rem; line-height: 1.35;">
-                        Se ve en <strong>Mesas, Mostrador, KOVA e Inventario</strong>. Controla existencias físicas por unidad al vender.
-                    </div>
+                    <div class="fw-bold text-dark small">Batidos</div>
+                    <div class="text-muted" style="font-size: 0.69rem; line-height: 1.25;">Preparación con receta</div>
                 </button>
             </div>
-            <div class="col-md-4">
+            <div class="col">
                 <button type="button"
-                        class="btn w-100 h-100 text-start p-3 rounded-4 border-2 ux-mode-card"
-                        data-ux-mode="solo_inventario"
+                        class="btn w-100 h-100 text-start p-2.5 rounded-4 border-2 ux-type-card"
+                        data-ux-tipo="bebida"
                         style="transition: all 0.15s ease;">
-                    <div class="d-flex justify-content-between align-items-start mb-1">
-                        <span class="fw-bold text-dark small"><i class="bi bi-archive text-warning me-1"></i> Solo Inventario / Insumo</span>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 28px; height: 28px; background: #e0f2fe; color: #0284c7;">
+                            <i class="bi bi-cup-straw"></i>
+                        </span>
+                        <i class="bi bi-check-circle-fill ux-mode-check d-none" style="color: #0284c7;"></i>
+                    </div>
+                    <div class="fw-bold text-dark small">Bebidas</div>
+                    <div class="text-muted" style="font-size: 0.69rem; line-height: 1.25;">Venta directa · Con stock</div>
+                </button>
+            </div>
+            <div class="col">
+                <button type="button"
+                        class="btn w-100 h-100 text-start p-2.5 rounded-4 border-2 ux-type-card"
+                        data-ux-tipo="suplemento"
+                        style="transition: all 0.15s ease;">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 28px; height: 28px; background: #ede9fe; color: #6d28d9;">
+                            <i class="bi bi-capsule"></i>
+                        </span>
+                        <i class="bi bi-check-circle-fill ux-mode-check d-none" style="color: #6d28d9;"></i>
+                    </div>
+                    <div class="fw-bold text-dark small">Suplementos</div>
+                    <div class="text-muted" style="font-size: 0.69rem; line-height: 1.25;">Venta directa · Con stock</div>
+                </button>
+            </div>
+            <div class="col">
+                <button type="button"
+                        class="btn w-100 h-100 text-start p-2.5 rounded-4 border-2 ux-type-card"
+                        data-ux-tipo="insumo"
+                        style="transition: all 0.15s ease;">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 28px; height: 28px; background: #fef3c7; color: #b45309;">
+                            <i class="bi bi-archive-fill"></i>
+                        </span>
                         <i class="bi bi-check-circle-fill text-warning ux-mode-check d-none"></i>
                     </div>
-                    <div class="text-muted" style="font-size: 0.73rem; line-height: 1.35;">
-                        <strong>NO se ve en Mesas ni KOVA</strong>. Solo vive en Inventario y sirve como ingrediente para armar recetas.
-                    </div>
+                    <div class="fw-bold text-dark small">Insumos</div>
+                    <div class="text-muted" style="font-size: 0.69rem; line-height: 1.25;">Solo Inventario y Recetas</div>
                 </button>
+            </div>
+        </div>
+
+        {{-- Sub-opción para Agua (bebida sin cobro de desechable) --}}
+        <div id="uxAguaWrap" class="alert alert-light border rounded-3 py-2 px-3 mb-3 d-none">
+            <div class="form-check form-switch mb-0 d-flex align-items-center justify-content-between ps-0">
+                <div>
+                    <label class="form-check-label small fw-bold text-dark cursor-pointer" for="uxAguaSwitch">
+                        <i class="bi bi-droplet-fill text-info me-1"></i>¿Es Agua embotellada (sin recargo de empaque desechable)?
+                    </label>
+                    <div class="text-muted" style="font-size: 0.72rem;">
+                        Se vende en Mesas, Mostrador y KOVA con stock propio sin sumar costo adicional de desechable.
+                    </div>
+                </div>
+                <input class="form-check-input ms-3" type="checkbox" role="switch" id="uxAguaSwitch" style="width: 2.5em; height: 1.3em;">
             </div>
         </div>
 
@@ -81,13 +150,7 @@
             </div>
         </div>
 
-        {{-- Resumen en Tiempo Real en lenguaje cotidiano --}}
-        <div class="p-2.5 px-3 rounded-3 bg-light border d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-            <span class="small fw-semibold text-secondary"><i class="bi bi-eye me-1"></i>Resumen automático:</span>
-            <div class="d-flex flex-wrap gap-1.5" id="uxSummaryPills"></div>
-        </div>
-
-        {{-- Ajuste manual avanzado (colapsado para no enredar al usuario) --}}
+        {{-- Ajuste manual avanzado --}}
         <details class="mt-2">
             <summary class="small text-muted fw-semibold cursor-pointer user-select-none" style="font-size: 0.78rem;">
                 <i class="bi bi-sliders me-1"></i>Ajuste manual por canal (Avanzado)
@@ -131,6 +194,10 @@
                 </div>
             </div>
         </details>
+
+        @if ($modeContext === 'product')
+            </details>
+        @endif
     </div>
 </div>
 
@@ -152,12 +219,27 @@ window.initCatalogBehaviorUX = function (opts) {
         insumo: { controla_stock: true, visible_en_mesas: false, visible_en_mostrador: false, visible_en_kova: false, usable_en_recetas: true, descuenta_en_receta: true, unidad: 'g' }
     };
 
+    const TYPE_META = {
+        plato: { icon: 'bi-egg-fried', bg: '#dcfce7', color: '#15803d', label: 'Platos (Con Receta)' },
+        batido: { icon: 'bi-cup-hot-fill', bg: '#cffafe', color: '#0e7490', label: 'Batidos / Prep. (Con Receta)' },
+        bebida: { icon: 'bi-cup-straw', bg: '#e0f2fe', color: '#0284c7', label: 'Bebidas (Venta Directa · Con Stock)' },
+        agua: { icon: 'bi-droplet-fill', bg: '#e0f2fe', color: '#0284c7', label: 'Aguas (Venta Directa · Con Stock)' },
+        suplemento: { icon: 'bi-capsule', bg: '#ede9fe', color: '#6d28d9', label: 'Suplementos (Venta Directa · Con Stock)' },
+        insumo: { icon: 'bi-archive-fill', bg: '#fef3c7', color: '#b45309', label: 'Insumos / Materia Prima' }
+    };
+
     const flagIds = ['controla_stock', 'visible_en_mesas', 'visible_en_mostrador', 'visible_en_kova', 'usable_en_recetas', 'descuenta_en_receta'];
-    const cards = Array.from(document.querySelectorAll('.ux-mode-card'));
+    const cards = Array.from(document.querySelectorAll('.ux-type-card'));
     const condWrap = document.getElementById('uxInsumoNoStockWrap');
     const condSwitch = document.getElementById('uxCondimentoSinControl');
+    const aguaWrap = document.getElementById('uxAguaWrap');
+    const aguaSwitch = document.getElementById('uxAguaSwitch');
     const summaryEl = document.getElementById('uxSummaryPills');
     const btnRestore = document.getElementById('btnRestoreBehaviorDefaults');
+    const advDetails = document.getElementById('uxBehaviorSelectorDetails');
+    const typeIconEl = document.getElementById('uxSelectedTypeIcon');
+    const typeIconWrap = document.getElementById('uxSelectedTypeIconWrap');
+    const typeLabelEl = document.getElementById('uxSelectedTypeLabel');
 
     function getFlag(id) {
         const el = document.getElementById(id);
@@ -171,35 +253,21 @@ window.initCatalogBehaviorUX = function (opts) {
         });
     }
 
-    function inferCurrentMode() {
-        const t = tipoEl.value;
-        const visVentas = getFlag('visible_en_mesas') || getFlag('visible_en_mostrador') || getFlag('visible_en_kova');
-        if (t === 'insumo' || (!visVentas && getFlag('usable_en_recetas'))) {
-            return 'solo_inventario';
-        }
-        if (getFlag('controla_stock') || ['bebida', 'agua', 'suplemento'].includes(t)) {
-            return 'venta_stock';
-        }
-        return 'menu_receta';
-    }
-
     function renderSummary() {
-        const mode = inferCurrentMode();
-        const borderColors = {
-            menu_receta: ['border-success', 'bg-success-subtle'],
-            venta_stock: ['border-primary', 'bg-primary-subtle'],
-            solo_inventario: ['border-warning', 'bg-warning-subtle']
-        };
+        const t = tipoEl.value || 'plato';
+        const activeCardKey = t === 'agua' ? 'bebida' : t;
 
         cards.forEach(card => {
-            const cMode = card.dataset.uxMode;
-            const active = cMode === mode;
-            card.classList.remove('border-success', 'border-primary', 'border-warning', 'bg-success-subtle', 'bg-primary-subtle', 'bg-warning-subtle', 'bg-light');
+            const cTipo = card.dataset.uxTipo;
+            const active = cTipo === activeCardKey;
+            card.classList.remove('border-success', 'border-info', 'border-primary', 'border-warning', 'bg-success-subtle', 'bg-info-subtle', 'bg-warning-subtle', 'bg-light');
+            card.style.borderColor = '';
+            card.style.backgroundColor = '';
             const chk = card.querySelector('.ux-mode-check');
             if (active) {
-                const cls = borderColors[cMode] || ['border-success', 'bg-success-subtle'];
-                card.classList.add(cls[0], cls[1]);
-                card.classList.remove('border-light-subtle');
+                const m = TYPE_META[cTipo] || TYPE_META.plato;
+                card.style.borderColor = m.color;
+                card.style.backgroundColor = m.bg;
                 if (chk) chk.classList.remove('d-none');
             } else {
                 card.classList.add('border-light-subtle', 'bg-light');
@@ -207,11 +275,23 @@ window.initCatalogBehaviorUX = function (opts) {
             }
         });
 
-        const isInsumo = mode === 'solo_inventario';
+        const meta = TYPE_META[t] || TYPE_META.plato;
+        if (typeIconEl) typeIconEl.className = `bi ${meta.icon}`;
+        if (typeIconWrap) {
+            typeIconWrap.style.backgroundColor = meta.bg;
+            typeIconWrap.style.color = meta.color;
+        }
+        if (typeLabelEl) typeLabelEl.textContent = meta.label;
+
+        const isInsumo = t === 'insumo';
         if (condWrap) condWrap.classList.toggle('d-none', !isInsumo);
         if (condSwitch) {
             condSwitch.checked = isInsumo && !getFlag('controla_stock');
         }
+
+        const isBebida = t === 'bebida' || t === 'agua';
+        if (aguaWrap) aguaWrap.classList.toggle('d-none', !isBebida);
+        if (aguaSwitch) aguaSwitch.checked = t === 'agua';
 
         const enMesas = getFlag('visible_en_mesas');
         const enMostr = getFlag('visible_en_mostrador');
@@ -233,7 +313,7 @@ window.initCatalogBehaviorUX = function (opts) {
         }
 
         if (ctrlStock && !usableRec) {
-            pills.push(`<span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1"><i class="bi bi-box-seam me-1"></i>Visible en Inventario (Controla stock)</span>`);
+            pills.push(`<span class="badge rounded-pill px-2.5 py-1 border" style="background:#e0f2fe;color:#0284c7;border-color:#bae6fd !important;"><i class="bi bi-box-seam me-1"></i>Visible en Inventario (Controla stock)</span>`);
         } else if (ctrlStock && usableRec) {
             pills.push(`<span class="badge bg-warning-subtle text-dark border border-warning-subtle rounded-pill px-2.5 py-1"><i class="bi bi-box-seam me-1"></i>Solo Inventario (Descuenta en recetas)</span>`);
         } else if (usableRec && !ctrlStock) {
@@ -262,20 +342,23 @@ window.initCatalogBehaviorUX = function (opts) {
 
     cards.forEach(card => {
         card.addEventListener('click', () => {
-            const m = card.dataset.uxMode;
-            if (m === 'menu_receta') {
-                if (!['plato', 'batido'].includes(tipoEl.value)) tipoEl.value = 'plato';
-                if (unidadEl) unidadEl.value = 'unidad';
-            } else if (m === 'venta_stock') {
-                if (!['bebida', 'agua', 'suplemento'].includes(tipoEl.value)) tipoEl.value = 'bebida';
-                if (unidadEl) unidadEl.value = 'unidad';
-            } else if (m === 'solo_inventario') {
-                tipoEl.value = 'insumo';
-                if (unidadEl && unidadEl.value === 'unidad') unidadEl.value = 'g';
+            const t = card.dataset.uxTipo || 'plato';
+            tipoEl.value = t;
+            if (unidadEl) {
+                if (t === 'insumo' && unidadEl.value === 'unidad') unidadEl.value = 'g';
+                if (t !== 'insumo' && !['unidad', 'ml', 'l'].includes(unidadEl.value)) unidadEl.value = 'unidad';
             }
             applyDefaultsForCurrentType();
         });
     });
+
+    if (aguaSwitch) {
+        aguaSwitch.addEventListener('change', () => {
+            tipoEl.value = aguaSwitch.checked ? 'agua' : 'bebida';
+            renderSummary();
+            if (typeof opts.onTypeChange === 'function') opts.onTypeChange(tipoEl.value);
+        });
+    }
 
     if (condSwitch) {
         condSwitch.addEventListener('change', () => {
@@ -310,9 +393,18 @@ window.initCatalogBehaviorUX = function (opts) {
     }
 
     if (catEl) {
+        const syncAdvOpen = () => {
+            if (advDetails) {
+                advDetails.open = !catEl.value;
+            }
+        };
         catEl.addEventListener('change', () => {
+            syncAdvOpen();
             const opt = catEl.options[catEl.selectedIndex];
-            if (!opt || !opt.value) return;
+            if (!opt || !opt.value) {
+                renderSummary();
+                return;
+            }
             if (opt.dataset.tipo) tipoEl.value = opt.dataset.tipo;
             if (opt.dataset.unidad && unidadEl) unidadEl.value = opt.dataset.unidad;
             applyFlags({
@@ -326,6 +418,7 @@ window.initCatalogBehaviorUX = function (opts) {
             renderSummary();
             if (typeof opts.onTypeChange === 'function') opts.onTypeChange(tipoEl.value);
         });
+        syncAdvOpen();
     }
 
     renderSummary();

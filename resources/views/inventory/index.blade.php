@@ -113,7 +113,7 @@
             <div class="d-flex flex-wrap gap-1 w-100" role="group">
                 <button type="button" class="btn btn-sm btn-outline-success {{ $activeInvTipo === '' ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="all" data-tipo-val="">Todos ({{ $products->count() }})</button>
                 <button type="button" class="btn btn-sm btn-outline-success {{ in_array($activeInvTipo, ['insumo', 'INSUMO'], true) ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="INSUMO" data-tipo-val="insumo">Insumos / Mat. Prima ({{ $insumos->count() }})</button>
-                <button type="button" class="btn btn-sm btn-outline-primary {{ in_array($activeInvTipo, ['bebida', 'agua'], true) ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="BEBIDA" data-tipo-val="bebida"><i class="bi bi-cup-straw me-1"></i>Bebidas ({{ ($bebidas ?? collect())->count() }})</button>
+                <button type="button" class="btn btn-sm {{ in_array($activeInvTipo, ['bebida', 'agua'], true) ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="BEBIDA" data-tipo-val="bebida" style="{{ in_array($activeInvTipo, ['bebida', 'agua'], true) ? 'background:#0284c7;color:#fff;border:1px solid #0284c7;' : 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;' }}"><i class="bi bi-cup-straw me-1"></i>Bebidas ({{ ($bebidas ?? collect())->count() }})</button>
                 <button type="button" class="btn btn-sm btn-outline-success {{ in_array($activeInvTipo, ['suplemento', 'SUPLEMENTO'], true) ? 'active' : '' }} inventory-filter-btn flex-fill" data-type="SUPLEMENTO" data-tipo-val="suplemento">Suplementos ({{ $suplementos->count() }})</button>
                 <a href="{{ route('recipes.index') }}" class="btn btn-sm btn-outline-secondary flex-fill" title="Platos y batidos descuentan por receta">Por Receta &rarr;</a>
             </div>
@@ -165,16 +165,16 @@
                                 @php
                                     $invTipoShow = $p->tipo ?? $p->tipo_producto;
                                     $typeBadge = match(true) {
-                                        $invTipoShow === 'bebida' => ['cls' => 'bg-primary-subtle text-primary', 'icon' => 'bi-cup-straw', 'txt' => 'Bebida'],
-                                        $invTipoShow === 'agua' => ['cls' => 'bg-info-subtle text-dark', 'icon' => 'bi-droplet-fill text-info', 'txt' => 'Agua'],
-                                        $p->tipo_producto === 'INSUMO' => ['cls' => 'bg-secondary-subtle text-secondary', 'icon' => 'bi-archive', 'txt' => 'Insumo'],
-                                        $p->tipo_producto === 'SUPLEMENTO' => ['cls' => 'bg-primary-subtle text-primary', 'icon' => 'bi-capsule', 'txt' => 'Suplemento'],
-                                        $p->tipo_producto === 'PLATO' => ['cls' => 'bg-success-subtle text-success', 'icon' => 'bi-egg-fried', 'txt' => 'Plato'],
-                                        $p->tipo_producto === 'PREPARACION' => ['cls' => 'bg-info-subtle text-info', 'icon' => 'bi-cup-hot', 'txt' => 'Batido'],
-                                        default => ['cls' => 'bg-light text-dark', 'icon' => 'bi-box-seam', 'txt' => (string) $invTipoShow],
+                                        $invTipoShow === 'bebida' => ['cls' => '', 'style' => 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;', 'icon' => 'bi-cup-straw', 'txt' => 'Bebida'],
+                                        $invTipoShow === 'agua' => ['cls' => '', 'style' => 'background:#cffafe;color:#0891b2;border:1px solid #a5f3fc;', 'icon' => 'bi-droplet-fill', 'txt' => 'Agua'],
+                                        $p->tipo_producto === 'INSUMO' => ['cls' => 'bg-secondary-subtle text-secondary', 'style' => '', 'icon' => 'bi-archive', 'txt' => 'Insumo'],
+                                        $p->tipo_producto === 'SUPLEMENTO' => ['cls' => '', 'style' => 'background:#ede9fe;color:#6d28d9;border:1px solid #ddd6fe;', 'icon' => 'bi-capsule', 'txt' => 'Suplemento'],
+                                        $p->tipo_producto === 'PLATO' => ['cls' => 'bg-success-subtle text-success', 'style' => '', 'icon' => 'bi-egg-fried', 'txt' => 'Plato'],
+                                        $p->tipo_producto === 'PREPARACION' => ['cls' => 'bg-info-subtle text-info', 'style' => '', 'icon' => 'bi-cup-hot', 'txt' => 'Batido'],
+                                        default => ['cls' => 'bg-light text-dark', 'style' => '', 'icon' => 'bi-box-seam', 'txt' => (string) $invTipoShow],
                                     };
                                 @endphp
-                                <span class="badge {{ $typeBadge['cls'] }} rounded-pill px-2 py-1 small"><i class="bi {{ $typeBadge['icon'] }} me-1"></i>{{ $typeBadge['txt'] }}</span>
+                                <span class="badge {{ $typeBadge['cls'] }} rounded-pill px-2 py-1 small" style="{{ $typeBadge['style'] }}"><i class="bi {{ $typeBadge['icon'] }} me-1"></i>{{ $typeBadge['txt'] }}</span>
                                 <div class="text-muted mt-1" style="font-size: 0.72rem;">{{ $p->uso_label }}</div>
                             </td>
                             <td class="text-center">

@@ -141,11 +141,11 @@
                 $catName = $p->category?->name ?? 'General';
                 $pickerType = in_array($p->tipo ?? null, ['bebida', 'agua'], true) ? 'BEBIDA' : $p->tipo_producto;
                 $badgeMeta = match(true) {
-                    $p->tipo_producto === 'PLATO' => ['label' => 'Plato', 'icon' => 'bi-egg-fried', 'cls' => 'bg-success-subtle text-success'],
-                    $p->tipo_producto === 'PREPARACION' => ['label' => 'Batido', 'icon' => 'bi-cup-hot', 'cls' => 'bg-info-subtle text-info'],
-                    ($p->tipo ?? null) === 'agua' => ['label' => 'Agua', 'icon' => 'bi-droplet-fill', 'cls' => 'bg-info-subtle text-dark'],
-                    ($p->tipo ?? null) === 'bebida' => ['label' => 'Bebida', 'icon' => 'bi-cup-straw', 'cls' => 'bg-primary-subtle text-primary'],
-                    default => ['label' => 'Suplemento', 'icon' => 'bi-capsule', 'cls' => 'bg-secondary-subtle text-dark'],
+                    $p->tipo_producto === 'PLATO' => ['label' => 'Plato', 'icon' => 'bi-egg-fried', 'cls' => 'bg-success-subtle text-success', 'style' => ''],
+                    $p->tipo_producto === 'PREPARACION' => ['label' => 'Batido', 'icon' => 'bi-cup-hot', 'cls' => 'bg-info-subtle text-info', 'style' => ''],
+                    ($p->tipo ?? null) === 'agua' => ['label' => 'Agua', 'icon' => 'bi-droplet-fill', 'cls' => '', 'style' => 'background:#cffafe;color:#0891b2;border:1px solid #a5f3fc;'],
+                    ($p->tipo ?? null) === 'bebida' => ['label' => 'Bebida', 'icon' => 'bi-cup-straw', 'cls' => '', 'style' => 'background:#e0f2fe;color:#0284c7;border:1px solid #bae6fd;'],
+                    default => ['label' => 'Suplemento', 'icon' => 'bi-capsule', 'cls' => '', 'style' => 'background:#ede9fe;color:#6d28d9;border:1px solid #ddd6fe;'],
                 };
             @endphp
             <div class="col picker-card-col"
@@ -161,7 +161,7 @@
                         data-product-id="{{ $p->id }}"
                         onclick="window.CALIFIT_PICKER.selectProduct('{{ $pickerPrefix }}', '{{ $p->id }}')">
                     <div class="d-flex justify-content-between align-items-center gap-1 mb-1 w-100">
-                        <span class="badge {{ $badgeMeta['cls'] }} rounded-pill px-1.5 py-0" style="font-size: 0.66rem;">
+                        <span class="badge {{ $badgeMeta['cls'] }} rounded-pill px-1.5 py-0" style="{{ $badgeMeta['style'] }}font-size: 0.66rem;">
                             <i class="bi {{ $badgeMeta['icon'] }} me-0.5"></i>{{ $badgeMeta['label'] }}
                         </span>
                         <span class="text-truncate text-muted" style="font-size: 0.67rem; max-width: 90px;" title="{{ $catName }}">
