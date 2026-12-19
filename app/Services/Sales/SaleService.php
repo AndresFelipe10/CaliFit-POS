@@ -134,13 +134,19 @@ class SaleService
 
                 $resolvedOptions = [];
                 $rawOptions = $item['options'] ?? [];
+                $rawSnapshots = is_array($item['option_snapshots'] ?? null) ? $item['option_snapshots'] : [];
                 $normalizedOptIds = $this->recipeService->normalizeOptionIdsInput(is_array($rawOptions) ? $rawOptions : []);
                 if (! empty($normalizedOptIds)) {
                     $this->recipeService->assertOptionsCompatibility($product, $normalizedOptIds);
                 }
+
+                $loadedOptIds = [];
                 foreach ($normalizedOptIds as $optionId) {
-                    /** @var ProductOption $option */
-                    $option = ProductOption::with(['group', 'ingredients'])->findOrFail($optionId);
+                    /** @var ProductOption|null $option */
+                    $option = ProductOption::with(['group', 'ingredients'])->find($optionId);
+                    if (! $option) {
+                        continue;
+                    }
 
                     if ($option->group && (int) $option->group->product_id !== (int) $product->id) {
                         throw new InvalidArgumentException("La opción '{$option->nombre}' no pertenece al producto '{$product->nombre}'.");
@@ -149,6 +155,7 @@ class SaleService
                     $optExtraPrice = round((float) $option->precio_extra, 2);
                     $optSubtotal = round($optExtraPrice * $quantity, 2);
                     $subtotal += $optSubtotal;
+                    $loadedOptIds[] = (int) $option->id;
 
                     $ingredientsSnapshot = $option->ingredients->map(fn ($ing) => [
                         'ingrediente_id' => (int) $ing->ingrediente_id,
@@ -164,6 +171,30 @@ class SaleService
                         'quantity' => $quantity,
                         'subtotal' => $optSubtotal,
                         'ingredients_snapshot_json' => $ingredientsSnapshot,
+                    ];
+                }
+
+                // Respaldo de precio/nombre si la opción original fue editada o desvinculada tras abrir la comanda
+                foreach ($rawSnapshots as $snap) {
+                    $snapOptId = isset($snap['option_id']) ? (int) $snap['option_id'] : null;
+                    if ($snapOptId && in_array($snapOptId, $loadedOptIds, true)) {
+                        continue;
+                    }
+                    $snapName = trim((string) ($snap['option_name'] ?? ''));
+                    if ($snapName === '') {
+                        continue;
+                    }
+                    $snapExtraPrice = round((float) ($snap['extra_price'] ?? 0), 2);
+                    $snapSubtotal = round($snapExtraPrice * $quantity, 2);
+                    $subtotal += $snapSubtotal;
+                    $resolvedOptions[] = [
+                        'option_id' => null,
+                        'group_name' => (string) ($snap['group_name'] ?? 'Opción'),
+                        'option_name' => $snapName,
+                        'extra_price' => $snapExtraPrice,
+                        'quantity' => $quantity,
+                        'subtotal' => $snapSubtotal,
+                        'ingredients_snapshot_json' => [],
                     ];
                 }
 

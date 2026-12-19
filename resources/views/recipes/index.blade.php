@@ -43,17 +43,24 @@
 <!-- Barra de Búsqueda y Filtros de Recetas -->
 <div class="card border-0 shadow-sm rounded-4 p-3 bg-white mb-4">
     <form method="GET" action="{{ route('recipes.index') }}" class="row g-2 align-items-center" data-sticky-filter="recipes">
-        <div class="col-md-5">
+        <div class="col-12 col-md-4">
             <div class="input-group">
                 <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
                 <input type="text"
                        name="search"
                        class="form-control border-start-0 ps-0"
-                       placeholder="Buscar plato por nombre, SKU o descripción..."
+                       placeholder="Buscar receta por plato, SKU o ingrediente..."
                        value="{{ request('search') }}">
             </div>
         </div>
-        <div class="col-md-3">
+        <div class="col-6 col-md-2">
+            <select name="tipo" class="form-select">
+                <option value="">Todos los tipos</option>
+                <option value="PLATO" {{ request('tipo') === 'PLATO' ? 'selected' : '' }}>Platos</option>
+                <option value="PREPARACION" {{ request('tipo') === 'PREPARACION' ? 'selected' : '' }}>Batidos / Prep.</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
             <select name="category_id" class="form-select">
                 <option value="">Todas las categorías</option>
                 @foreach ($categories as $cat)
@@ -63,18 +70,18 @@
                 @endforeach
             </select>
         </div>
-        <div class="col-md-2">
+        <div class="col-6 col-md-2">
             <select name="status" class="form-select">
                 <option value="">Todos los estados</option>
                 <option value="configured" {{ request('status') === 'configured' ? 'selected' : '' }}>Configuradas</option>
                 <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Sin ingredientes</option>
             </select>
         </div>
-        <div class="col-md-2 text-end d-flex gap-2">
+        <div class="col-6 col-md-2 text-end d-flex gap-2">
             <button type="submit" class="btn text-white rounded-pill flex-grow-1 fw-semibold" style="background-color: #10B981;">
-                Buscar
+                <i class="bi bi-search me-1"></i>Buscar
             </button>
-            @if (request()->hasAny(['search', 'category_id', 'status']))
+            @if (request()->hasAny(['search', 'tipo', 'category_id', 'status']))
                 <a href="{{ route('recipes.index', ['clear_filters' => 1]) }}" class="btn btn-light rounded-pill text-secondary" title="Limpiar búsqueda" data-clear-sticky-filters="recipes">
                     <i class="bi bi-x-lg"></i>
                 </a>
@@ -83,13 +90,26 @@
     </form>
 </div>
 
+@include('components.bulk-select-bar', [
+    'action' => route('recipes.bulk-destroy'),
+    'method' => 'POST',
+    'scopeId' => 'bulkRecipes',
+    'entityName' => 'receta(s)',
+    'actionLabel' => 'Eliminar recetas seleccionadas',
+    'confirmTitle' => 'Eliminar recetas seleccionadas',
+    'allItems' => $allBulkRecipes ?? null,
+])
+
 <!-- Tabla de Platos y Estado de Recetas -->
 <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr class="small text-uppercase text-muted" style="letter-spacing: 0.5px;">
-                    <th class="ps-3">Plato / Prep.</th>
+                    <th class="ps-3" style="width: 38px;">
+                        <input type="checkbox" class="form-check-input bulk-master-checkbox" data-bulk-scope="bulkRecipes" title="Seleccionar visibles">
+                    </th>
+                    <th>Plato / Prep.</th>
                     <th>Categoría</th>
                     <th>Precio</th>
                     <th>Estado</th>
@@ -108,6 +128,11 @@
                     @endphp
                     <tr>
                         <td class="ps-3">
+                            @if ($isConfigured)
+                                <input type="checkbox" class="form-check-input bulk-row-checkbox" data-bulk-scope="bulkRecipes" value="{{ $dish->id }}" data-bulk-label="{{ $dish->nombre }} ({{ $dish->sku }})">
+                            @endif
+                        </td>
+                        <td>
                             <span class="badge bg-light text-secondary border font-monospace small px-2 py-1">{{ $dish->sku }}</span>
                             <span class="badge {{ $dish->tipo_producto === 'PREPARACION' ? 'bg-info-subtle text-info' : 'bg-success-subtle text-success' }} rounded-pill px-2 py-0.5 ms-1" style="font-size: 0.7rem;">
                                 {{ $dish->tipo_producto === 'PREPARACION' ? 'Batido / Prep.' : 'Plato' }}
@@ -179,14 +204,28 @@
                                         <i class="bi bi-copy"></i>
                                     </button>
                                 </form>
+                                @if ($isConfigured)
+                                    <form action="{{ route('recipes.destroy', $dish) }}" method="POST" class="d-inline"
+                                          data-confirm="¿Eliminar la receta y grupos de opciones de '{{ $dish->nombre }}'? El plato seguirá en el catálogo y tus ventas anteriores no se dañan."
+                                          data-confirm-title="Eliminar Receta"
+                                          data-confirm-btn="Sí, Eliminar Receta"
+                                          data-confirm-btn-class="btn-danger"
+                                          data-confirm-icon="bi-trash">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2.5" title="Eliminar receta y opciones del plato">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                @endif
                             </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="text-center py-5 text-muted">
+                        <td colspan="7" class="text-center py-5 text-muted">
                             <i class="bi bi-journal-x fs-1 d-block mb-2 text-secondary opacity-50"></i>
-                            No hay platos registrados en el catálogo de tipo PLATO.
+                            No se encontraron recetas o platos con los filtros actuales.
                         </td>
                     </tr>
                 @endforelse

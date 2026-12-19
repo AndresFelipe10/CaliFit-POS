@@ -230,25 +230,55 @@
                     @php
                         // Subtotal base del plato sin adiciones para claridad contable
                         $dishBasePrice = round((float)$item->quantity * (float)$item->unit_price, 2);
+                        $dishOptsSub = 0.0;
+                        $dishAddsSub = 0.0;
                     @endphp
                     <tr>
-                        <td style="font-weight: bold; white-space: nowrap;">[ {{ (float)$item->quantity }} ]</td>
+                        <td style="font-weight: bold; white-space: nowrap; padding-right: 6px;">[ {{ (float)$item->quantity }} ]</td>
                         <td style="font-weight: bold; word-wrap: break-word;">{{ $item->product->nombre }}</td>
                         <td class="text-right" style="white-space: nowrap; font-weight: bold;">${{ number_format($dishBasePrice, 0, ',', '.') }}</td>
                     </tr>
-                    @if($item->additions && $item->additions->count() > 0)
-                        @foreach($item->additions as $add)
+                    @if($item->options && $item->options->count() > 0)
+                        @foreach($item->options as $opt)
+                            @php
+                                $optExtraSub = round((float) $item->quantity * (float) ($opt->extra_price ?? 0), 2);
+                                $dishOptsSub += $optExtraSub;
+                            @endphp
                             <tr>
                                 <td></td>
-                                <td class="addition-row">&bull; + {{ $add->addition->nombre ?? $add->nombre }} (x{{ (float)$add->quantity }})</td>
-                                <td class="text-right addition-row" style="white-space: nowrap;">+${{ number_format($add->subtotal, 0, ',', '.') }}</td>
+                                <td class="addition-row">&bull; {{ $opt->group_name ? ($opt->group_name . ': ') : '' }}{{ $opt->option_name }}</td>
+                                <td class="text-right addition-row" style="white-space: nowrap;">
+                                    @if($optExtraSub > 0)
+                                        +${{ number_format($optExtraSub, 0, ',', '.') }}
+                                    @endif
+                                </td>
                             </tr>
                         @endforeach
                     @endif
-                    @if($item->notes)
+                    @if($item->additions && $item->additions->count() > 0)
+                        @foreach($item->additions as $add)
+                            @php
+                                $addSubVal = round((float) $add->subtotal, 2);
+                                $dishAddsSub += $addSubVal;
+                            @endphp
+                            <tr>
+                                <td></td>
+                                <td class="addition-row">&bull; + {{ $add->addition->nombre ?? $add->nombre }} (x{{ (float)$add->quantity }})</td>
+                                <td class="text-right addition-row" style="white-space: nowrap;">+${{ number_format($addSubVal, 0, ',', '.') }}</td>
+                            </tr>
+                        @endforeach
+                    @endif
+                    @if($dishOptsSub > 0 || $dishAddsSub > 0)
                         <tr>
                             <td></td>
-                            <td colspan="2" style="font-size: 11px; font-style: italic; padding-left: 8px;">Nota: {{ $item->notes }}</td>
+                            <td style="font-size: 12px; font-weight: bold; padding-left: 8px; padding-top: 2px; padding-bottom: 4px; border-bottom: 1px dotted #000000;">Subtotal plato:</td>
+                            <td class="text-right" style="white-space: nowrap; font-size: 12.5px; font-weight: bold; padding-top: 2px; padding-bottom: 4px; border-bottom: 1px dotted #000000;">${{ number_format(round($dishBasePrice + $dishOptsSub + $dishAddsSub, 2), 0, ',', '.') }}</td>
+                        </tr>
+                    @endif
+                    @if($item->clean_note !== '')
+                        <tr>
+                            <td></td>
+                            <td colspan="2" style="font-size: 11px; font-style: italic; padding-left: 8px;">Nota: {{ $item->clean_note }}</td>
                         </tr>
                     @endif
                 @endforeach

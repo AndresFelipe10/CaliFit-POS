@@ -302,7 +302,21 @@
                 </tr>
             </thead>
             <tbody>
+                @php
+                    $rcpBaseSum = 0.0;
+                    $rcpOptsSum = 0.0;
+                    $rcpAddsSum = 0.0;
+                @endphp
                 @foreach($sale->details as $det)
+                    @php
+                        $detBaseSub = round((float) $det->subtotal, 2);
+                        $detOptsSub = round((float) ($det->options?->sum('subtotal') ?? 0), 2);
+                        $detAddsSub = round((float) ($det->additions?->sum('subtotal') ?? 0), 2);
+                        $detFullSub = round($detBaseSub + $detOptsSub + $detAddsSub, 2);
+                        $rcpBaseSum += $detBaseSub;
+                        $rcpOptsSum += $detOptsSub;
+                        $rcpAddsSum += $detAddsSub;
+                    @endphp
                     <tr>
                         <td style="font-weight: bold;">{{ (float)$det->quantity }}</td>
                         <td style="word-wrap: break-word; overflow-wrap: break-word; white-space: normal;">{{ $det->product->nombre }}</td>
@@ -331,6 +345,13 @@
                             </tr>
                         @endforeach
                     @endif
+                    @if($detOptsSub > 0 || $detAddsSub > 0)
+                        <tr>
+                            <td></td>
+                            <td colspan="2" style="font-size: 11.5px; font-weight: bold; padding-bottom: 4px;">Subtotal plato:</td>
+                            <td class="text-right" style="white-space: nowrap; font-size: 11.5px; font-weight: bold; padding-bottom: 4px;">${{ number_format($detFullSub, 0, ',', '.') }}</td>
+                        </tr>
+                    @endif
                 @endforeach
             </tbody>
         </table>
@@ -339,7 +360,25 @@
 
         {{-- Totales Financieros --}}
         <table style="width: 100%; border-collapse: collapse; font-size: 13.5px;">
-            <tr>
+            @if($rcpOptsSum > 0 || $rcpAddsSum > 0)
+                <tr style="font-size: 12px;">
+                    <td>Platos base:</td>
+                    <td class="text-right" style="white-space: nowrap;">${{ number_format($rcpBaseSum, 0, ',', '.') }}</td>
+                </tr>
+                @if($rcpOptsSum > 0)
+                    <tr style="font-size: 12px;">
+                        <td>+ Opciones / Extras:</td>
+                        <td class="text-right" style="white-space: nowrap;">+${{ number_format($rcpOptsSum, 0, ',', '.') }}</td>
+                    </tr>
+                @endif
+                @if($rcpAddsSum > 0)
+                    <tr style="font-size: 12px;">
+                        <td>+ Adiciones:</td>
+                        <td class="text-right" style="white-space: nowrap;">+${{ number_format($rcpAddsSum, 0, ',', '.') }}</td>
+                    </tr>
+                @endif
+            @endif
+            <tr class="ticket-bold">
                 <td>Subtotal Productos:</td>
                 <td class="text-right" style="white-space: nowrap;">${{ number_format($sale->subtotal, 0, ',', '.') }}</td>
             </tr>

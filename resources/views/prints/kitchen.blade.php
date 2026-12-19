@@ -335,7 +335,7 @@
         @endforelse
 
         @php
-            $orderInstructions = trim((string) ($order->clean_notes ?: ($order->notes ?? '')));
+            $orderInstructions = trim((string) ($order->clean_notes ?? ''));
         @endphp
         @if(!empty($orderInstructions))
             <div class="general-notes-box">

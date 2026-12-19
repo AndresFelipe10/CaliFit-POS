@@ -174,7 +174,10 @@
                                 </a>
                                 <form action="{{ route('additions.destroy', $addition) }}" method="POST" class="d-inline"
                                       data-confirm="¿Eliminar o desactivar la adición '{{ $addition->nombre }}'? Si ya tiene ventas históricas se desactivará automáticamente."
-                                      data-confirm-title="¿Eliminar Adición?">
+                                      data-confirm-title="¿Eliminar Adición?"
+                                      data-confirm-btn="Sí, Eliminar"
+                                      data-confirm-btn-class="btn-danger"
+                                      data-confirm-icon="bi-trash">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2.5" title="Eliminar / Desactivar">
@@ -186,9 +189,9 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="text-center py-5 text-muted">
+                        <td colspan="7" class="text-center py-5 text-muted">
                             <i class="bi bi-plus-square fs-1 d-block mb-2 text-secondary opacity-50"></i>
-                            No hay adiciones registradas en el sistema.
+                            No hay adiciones registradas con los filtros actuales.
                         </td>
                     </tr>
                 @endforelse

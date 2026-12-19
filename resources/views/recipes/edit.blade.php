@@ -14,9 +14,25 @@
                     Fórmula de Receta por Porción
                 </h3>
             </div>
-            <a href="{{ route('products.edit', $product) }}" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold">
-                <i class="bi bi-pencil me-1"></i> Ficha del Plato
-            </a>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <a href="{{ route('products.edit', $product) }}" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold">
+                    <i class="bi bi-pencil me-1"></i> Ficha del Plato
+                </a>
+                @if (($recipe && $recipe->items->isNotEmpty()) || $product->optionGroups->isNotEmpty())
+                    <form action="{{ route('recipes.destroy', $product) }}" method="POST" class="d-inline"
+                          data-confirm="¿Eliminar toda la receta y grupos de opciones de '{{ $product->nombre }}'? El plato permanecerá en el catálogo."
+                          data-confirm-title="Eliminar Receta"
+                          data-confirm-btn="Sí, Eliminar Receta"
+                          data-confirm-btn-class="btn-danger"
+                          data-confirm-icon="bi-trash">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="btn btn-outline-danger rounded-pill px-3 fw-semibold">
+                            <i class="bi bi-trash me-1"></i> Eliminar Receta
+                        </button>
+                    </form>
+                @endif
+            </div>
         </div>
 
         {{-- Tarjeta Informativa del Plato --}}

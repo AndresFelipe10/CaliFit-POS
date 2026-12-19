@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\ExpenseCategory;
 use App\Enums\PaymentMethod;
+use App\Exceptions\InsufficientInventoryException;
 use App\Http\Requests\MarkExpenseAsPaidRequest;
 use App\Http\Requests\StoreExpenseRequest;
 use App\Models\Expense;
@@ -35,10 +36,20 @@ class ExpenseController extends Controller
         $endOfMonth = $nowBogota->copy()->endOfMonth()->toDateString();
 
         // Query base para listado
-        $query = Expense::with(['supplier', 'creator'])->orderByDesc('issue_date')->orderByDesc('id');
+        $query = Expense::with(['supplier', 'creator', 'inventoryMovements.product'])
+            ->orderByDesc('issue_date')
+            ->orderByDesc('id');
 
         if ($category = $request->input('category')) {
             $query->where('category', $category);
+        }
+
+        if ($typeFilter = $request->input('type')) {
+            if ($typeFilter === 'inventory') {
+                $query->whereHas('inventoryMovements', fn ($mq) => $mq->where('type', InventoryMovement::TYPE_ENTRADA_COMPRA));
+            } elseif ($typeFilter === 'business') {
+                $query->whereDoesntHave('inventoryMovements', fn ($mq) => $mq->where('type', InventoryMovement::TYPE_ENTRADA_COMPRA));
+            }
         }
 
         if ($status = $request->input('status')) {
@@ -77,7 +88,7 @@ class ExpenseController extends Controller
         $totalMonthExpenses = (float) $monthExpenses->sum('amount');
         $totalMonthPaid = (float) $monthExpenses->where('status', 'paid')->sum('amount');
 
-        // Pendientes y vencidos globales
+        // Pendientes, vencidos e inventario del mes
         $totalPending = (float) Expense::where('status', 'pending')->sum('amount');
         $overdueExpenses = Expense::where('status', 'pending')
             ->whereNotNull('due_date')
@@ -86,20 +97,30 @@ class ExpenseController extends Controller
         $overdueCount = $overdueExpenses->count();
         $overdueAmount = (float) $overdueExpenses->sum('amount');
 
+        $monthInventoryInvoices = Expense::whereBetween('issue_date', [$startOfMonth, $endOfMonth])
+            ->whereHas('inventoryMovements', fn ($mq) => $mq->where('type', InventoryMovement::TYPE_ENTRADA_COMPRA))
+            ->get();
+        $monthInventoryCount = $monthInventoryInvoices->count();
+        $monthInventoryAmount = (float) $monthInventoryInvoices->sum('amount');
+
         $suppliers = Supplier::orderBy('name')->get();
         $categories = ExpenseCategory::cases();
         $inventoryProducts = Product::inventoryTracked()->orderBy('nombre')->get();
+        $existingSupplierInvoices = $this->existingSupplierInvoices();
 
         return view('expenses.index', compact(
             'expenses',
             'suppliers',
             'categories',
             'inventoryProducts',
+            'existingSupplierInvoices',
             'totalMonthExpenses',
             'totalMonthPaid',
             'totalPending',
             'overdueCount',
-            'overdueAmount'
+            'overdueAmount',
+            'monthInventoryCount',
+            'monthInventoryAmount'
         ));
     }
 
@@ -114,8 +135,9 @@ class ExpenseController extends Controller
         $categories = ExpenseCategory::cases();
         $paymentMethods = PaymentMethod::cases();
         $inventoryProducts = Product::inventoryTracked()->orderBy('nombre')->get();
+        $existingSupplierInvoices = $this->existingSupplierInvoices();
 
-        return view('expenses.create', compact('suppliers', 'categories', 'paymentMethods', 'inventoryProducts'));
+        return view('expenses.create', compact('suppliers', 'categories', 'paymentMethods', 'inventoryProducts', 'existingSupplierInvoices'));
     }
 
     /**
@@ -130,8 +152,7 @@ class ExpenseController extends Controller
             $file = $request->file('attachment');
             $safeExt = $file->extension() ?: 'bin';
             $filename = Str::random(40) . '.' . $safeExt;
-            $path = $file->storeAs('private/expenses', $filename, 'local');
-            $attachmentPath = $path;
+            $attachmentPath = $file->storeAs('private/expenses', $filename, 'local');
         }
 
         $paidAt = $request->status === 'paid' ? ($request->paid_at ?: now()->toDateString()) : null;
@@ -155,30 +176,20 @@ class ExpenseController extends Controller
                 'attachment_path' => $attachmentPath,
             ]);
 
-            if ($request->filled('inventory_product_id') && $request->filled('purchase_quantity')) {
-                $invProd = Product::findOrFail($request->input('inventory_product_id'));
-                $invService = app(InventoryService::class);
-                $rawQty = (float) $request->input('purchase_quantity');
-                $unit = (string) $request->input('purchase_unit', $invProd->unidad ?? 'unidad');
-                $convertedQty = $invService->convertPurchaseUnit($rawQty, $unit, $invProd);
+            $invItems = $request->input('inventory_items');
+            $invoiceMode = $request->input('invoice_mode');
 
-                $invService->registerMovement(
-                    product: $invProd,
-                    quantity: $convertedQty,
-                    type: InventoryMovement::TYPE_ENTRADA_COMPRA,
-                    reason: "Compra factura" . ($request->invoice_number ? " #{$request->invoice_number}" : '') . " ({$rawQty} {$unit})",
-                    reference: $expense,
-                    user: auth()->user()
+            if ($invoiceMode !== 'business_expense' && is_array($invItems) && ! empty($invItems)) {
+                $invAddedMsg = $this->applyInventoryItemsToExpense($expense, $invItems, $request->invoice_number);
+            } elseif ($invoiceMode !== 'business_expense' && $request->filled('inventory_product_id') && $request->filled('purchase_quantity')) {
+                $invAddedMsg = $this->applySingleLegacyInventoryItem(
+                    $expense,
+                    (int) $request->input('inventory_product_id'),
+                    (float) $request->input('purchase_quantity'),
+                    (string) $request->input('purchase_unit', 'unidad'),
+                    (float) $request->amount,
+                    $request->invoice_number
                 );
-
-                if ($convertedQty > 0) {
-                    $unitCost = round((float) $request->amount / $convertedQty, 2);
-                    if ($unitCost > 0) {
-                        $invProd->update(['precio_compra' => $unitCost]);
-                    }
-                }
-
-                $invAddedMsg = " + {$convertedQty} {$invProd->unidad_base} sumados a {$invProd->nombre}.";
             }
         });
 
@@ -196,9 +207,36 @@ class ExpenseController extends Controller
     {
         Gate::authorize('view', $expense);
 
-        $expense->load(['supplier', 'creator']);
+        $expense->load(['supplier', 'creator', 'inventoryMovements.product']);
+        $paymentMethods = PaymentMethod::cases();
 
-        return view('expenses.show', compact('expense'));
+        return view('expenses.show', compact('expense', 'paymentMethods'));
+    }
+
+    /**
+     * Show the form for editing the specified expense or purchase invoice.
+     */
+    public function edit(Expense $expense): View
+    {
+        Gate::authorize('update', $expense);
+
+        $expense->load(['supplier', 'inventoryMovements.product']);
+        $suppliers = Supplier::orderBy('name')->get();
+        $categories = ExpenseCategory::cases();
+        $paymentMethods = PaymentMethod::cases();
+        $inventoryProducts = Product::inventoryTracked()->orderBy('nombre')->get();
+        $existingSupplierInvoices = $this->existingSupplierInvoices($expense->id);
+        $initialInventoryItems = $this->buildInitialInventoryItemsForEdit($expense);
+
+        return view('expenses.edit', compact(
+            'expense',
+            'suppliers',
+            'categories',
+            'paymentMethods',
+            'inventoryProducts',
+            'existingSupplierInvoices',
+            'initialInventoryItems'
+        ));
     }
 
     /**
@@ -209,9 +247,15 @@ class ExpenseController extends Controller
         Gate::authorize('update', $expense);
 
         $attachmentPath = $expense->attachment_path;
-        if ($request->hasFile('attachment')) {
-            if ($expense->attachment_path && Storage::disk('local')->exists($expense->attachment_path)) {
+        if ($request->boolean('remove_attachment') && $expense->attachment_path) {
+            if (Storage::disk('local')->exists($expense->attachment_path)) {
                 Storage::disk('local')->delete($expense->attachment_path);
+            }
+            $attachmentPath = null;
+        }
+        if ($request->hasFile('attachment')) {
+            if ($attachmentPath && Storage::disk('local')->exists($attachmentPath)) {
+                Storage::disk('local')->delete($attachmentPath);
             }
 
             $file = $request->file('attachment');
@@ -223,22 +267,48 @@ class ExpenseController extends Controller
         $paidAt = $request->status === 'paid' ? ($request->paid_at ?: $expense->paid_at ?: now()->toDateString()) : null;
         $paymentMethod = $request->status === 'paid' ? $request->payment_method : null;
 
-        $expense->update([
-            'supplier_id' => $request->supplier_id,
-            'invoice_number' => $request->invoice_number,
-            'issue_date' => $request->issue_date,
-            'due_date' => $request->due_date,
-            'category' => $request->category,
-            'description' => $request->description,
-            'amount' => $request->amount,
-            'status' => $request->status,
-            'paid_at' => $paidAt,
-            'payment_method' => $paymentMethod,
-            'attachment_path' => $attachmentPath,
-        ]);
+        $invNote = '';
+
+        try {
+            DB::transaction(function () use ($request, $expense, $attachmentPath, $paidAt, $paymentMethod, &$invNote) {
+                $lockedExpense = Expense::where('id', $expense->id)->lockForUpdate()->firstOrFail();
+
+                $lockedExpense->update([
+                    'supplier_id' => $request->supplier_id,
+                    'invoice_number' => $request->invoice_number,
+                    'issue_date' => $request->issue_date,
+                    'due_date' => $request->due_date,
+                    'category' => $request->category,
+                    'description' => $request->description,
+                    'amount' => $request->amount,
+                    'status' => $request->status,
+                    'paid_at' => $paidAt,
+                    'payment_method' => $paymentMethod,
+                    'attachment_path' => $attachmentPath,
+                ]);
+
+                if ($request->has('invoice_mode') || $request->has('inventory_items')) {
+                    $invoiceMode = $request->input('invoice_mode', 'business_expense');
+                    $newItems = ($invoiceMode === 'inventory' && is_array($request->input('inventory_items')))
+                        ? $request->input('inventory_items')
+                        : [];
+
+                    if ($this->expenseInventoryNeedsSync($lockedExpense, $newItems)) {
+                        $this->revertExpenseInventoryEntries($lockedExpense, 'Reversión por edición de factura');
+                        if (! empty($newItems)) {
+                            $invNote = $this->applyInventoryItemsToExpense($lockedExpense, $newItems, $request->invoice_number);
+                        } else {
+                            $invNote = ' Inventario ingresado previamente revertido correctamente.';
+                        }
+                    }
+                }
+            });
+        } catch (InsufficientInventoryException $e) {
+            return back()->withInput()->with('error', 'No se pudo actualizar el inventario de esta factura porque parte de lo ingresado ya fue consumido o vendido: ' . $e->getMessage());
+        }
 
         return redirect()->route('expenses.index')
-            ->with('success', 'Gasto actualizado correctamente.');
+            ->with('success', "Factura / gasto actualizado correctamente.{$invNote}");
     }
 
     /**
@@ -259,24 +329,39 @@ class ExpenseController extends Controller
     }
 
     /**
-     * Remove the specified expense from storage.
+     * Remove the specified expense from storage (revirtiendo inventario ingresado si aplica).
      */
     public function destroy(Expense $expense): RedirectResponse
     {
         Gate::authorize('delete', $expense);
 
-        if ($expense->attachment_path && Storage::disk('local')->exists($expense->attachment_path)) {
-            Storage::disk('local')->delete($expense->attachment_path);
+        $attachmentPath = $expense->attachment_path;
+        $revertedMsg = '';
+
+        try {
+            DB::transaction(function () use ($expense, &$revertedMsg) {
+                $lockedExpense = Expense::where('id', $expense->id)->lockForUpdate()->firstOrFail();
+                $revertedCount = $this->revertExpenseInventoryEntries($lockedExpense, 'Reversión por eliminación de factura');
+                $lockedExpense->delete();
+                if ($revertedCount > 0) {
+                    $revertedMsg = ' Se revirtió automáticamente del inventario el stock ingresado por esta factura.';
+                }
+            });
+        } catch (InsufficientInventoryException $e) {
+            return redirect()->route('expenses.index')
+                ->with('error', 'No se pudo eliminar esta factura porque parte del inventario que ingresó ya fue vendido o consumido: ' . $e->getMessage());
         }
 
-        $expense->delete();
+        if ($attachmentPath && Storage::disk('local')->exists($attachmentPath)) {
+            Storage::disk('local')->delete($attachmentPath);
+        }
 
         return redirect()->route('expenses.index')
-            ->with('success', 'Gasto eliminado exitosamente.');
+            ->with('success', "Gasto / factura eliminado exitosamente.{$revertedMsg}");
     }
 
     /**
-     * Eliminación múltiple de gastos seleccionados.
+     * Eliminación múltiple de gastos seleccionados (revirtiendo inventario ingresado si aplica).
      */
     public function bulkDestroy(Request $request): RedirectResponse
     {
@@ -293,16 +378,22 @@ class ExpenseController extends Controller
         $deleted = 0;
         $attachmentsToDelete = [];
 
-        DB::transaction(function () use ($ids, &$deleted, &$attachmentsToDelete) {
-            foreach (Expense::whereIn('id', $ids)->get() as $expense) {
-                Gate::authorize('delete', $expense);
-                if ($expense->attachment_path) {
-                    $attachmentsToDelete[] = $expense->attachment_path;
+        try {
+            DB::transaction(function () use ($ids, &$deleted, &$attachmentsToDelete) {
+                foreach (Expense::whereIn('id', $ids)->lockForUpdate()->get() as $expense) {
+                    Gate::authorize('delete', $expense);
+                    $this->revertExpenseInventoryEntries($expense, 'Reversión por eliminación múltiple de facturas');
+                    if ($expense->attachment_path) {
+                        $attachmentsToDelete[] = $expense->attachment_path;
+                    }
+                    $expense->delete();
+                    $deleted++;
                 }
-                $expense->delete();
-                $deleted++;
-            }
-        });
+            });
+        } catch (InsufficientInventoryException $e) {
+            return redirect()->route('expenses.index')
+                ->with('error', 'No se eliminaron las facturas seleccionadas porque parte de su inventario ya fue vendido o consumido: ' . $e->getMessage());
+        }
 
         foreach ($attachmentsToDelete as $path) {
             if (Storage::disk('local')->exists($path)) {
@@ -311,7 +402,240 @@ class ExpenseController extends Controller
         }
 
         return redirect()->route('expenses.index')
-            ->with('success', "{$deleted} gasto(s) eliminado(s) exitosamente.");
+            ->with('success', "{$deleted} gasto(s) / factura(s) eliminado(s) exitosamente.");
+    }
+
+    protected function existingSupplierInvoices(?int $ignoreExpenseId = null): array
+    {
+        $query = Expense::whereNotNull('supplier_id')
+            ->whereNotNull('invoice_number')
+            ->where('invoice_number', '!=', '');
+
+        if ($ignoreExpenseId) {
+            $query->where('id', '!=', $ignoreExpenseId);
+        }
+
+        return $query->get(['supplier_id', 'invoice_number'])
+            ->map(fn ($e) => (int) $e->supplier_id . '|' . mb_strtolower(trim((string) $e->invoice_number)))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    protected function applyInventoryItemsToExpense(Expense $expense, array $invItems, ?string $invoiceNumber): string
+    {
+        $invService = app(InventoryService::class);
+        $addedParts = [];
+
+        foreach ($invItems as $item) {
+            $invProd = Product::findOrFail($item['product_id']);
+            $rawQty = round((float) $item['quantity'], 3);
+            $unit = strtolower((string) ($item['purchase_unit'] ?? 'unidad'));
+            $packSize = max(1.0, (float) ($item['pack_size'] ?? 1));
+            $unitCostInput = round((float) ($item['unit_cost'] ?? 0), 2);
+
+            if ($unit === 'paca') {
+                $convertedQty = round($rawQty * $packSize, 3);
+                $lineTotal = isset($item['line_total']) && is_numeric($item['line_total']) && (float) $item['line_total'] > 0
+                    ? round((float) $item['line_total'], 2)
+                    : round($convertedQty * $unitCostInput, 2);
+                $unitBaseCost = $convertedQty > 0 ? round($lineTotal / $convertedQty, 2) : 0.0;
+                $reasonDetail = "Compra Factura" . ($invoiceNumber ? " #{$invoiceNumber}" : '')
+                    . " ({$rawQty} paca x {$packSize} und = {$convertedQty} UNIDAD · \$"
+                    . number_format($unitBaseCost, 2, ',', '.') . "/ud · Total \$"
+                    . number_format($lineTotal, 0, ',', '.') . ")";
+            } else {
+                $convertedQty = $invService->convertPurchaseUnit($rawQty, $unit, $invProd);
+                $lineTotal = isset($item['line_total']) && is_numeric($item['line_total']) && (float) $item['line_total'] > 0
+                    ? round((float) $item['line_total'], 2)
+                    : round($rawQty * $unitCostInput, 2);
+                $unitBaseCost = $convertedQty > 0 ? round($lineTotal / $convertedQty, 2) : 0.0;
+                $reasonDetail = "Compra Factura" . ($invoiceNumber ? " #{$invoiceNumber}" : '')
+                    . " ({$rawQty} {$unit} -> {$convertedQty} {$invProd->unidad_base} · \$"
+                    . number_format($unitBaseCost, 2, ',', '.') . "/{$invProd->unidad_base} · Total \$"
+                    . number_format($lineTotal, 0, ',', '.') . ")";
+            }
+
+            $invService->registerMovement(
+                product: $invProd,
+                quantity: $convertedQty,
+                type: InventoryMovement::TYPE_ENTRADA_COMPRA,
+                reason: $reasonDetail,
+                reference: $expense,
+                user: auth()->user()
+            );
+
+            if ($convertedQty > 0 && $lineTotal > 0) {
+                $invProd->update(['precio_compra' => round($lineTotal / $convertedQty, 2)]);
+            }
+
+            $addedParts[] = "{$convertedQty} {$invProd->unidad_base} de {$invProd->nombre}";
+        }
+
+        return ! empty($addedParts) ? (' + Inventario actualizado: ' . implode(', ', $addedParts) . '.') : '';
+    }
+
+    protected function applySingleLegacyInventoryItem(
+        Expense $expense,
+        int $productId,
+        float $rawQty,
+        string $unit,
+        float $amount,
+        ?string $invoiceNumber
+    ): string {
+        $invProd = Product::findOrFail($productId);
+        $invService = app(InventoryService::class);
+        $convertedQty = $invService->convertPurchaseUnit($rawQty, $unit, $invProd);
+
+        $invService->registerMovement(
+            product: $invProd,
+            quantity: $convertedQty,
+            type: InventoryMovement::TYPE_ENTRADA_COMPRA,
+            reason: "Compra factura" . ($invoiceNumber ? " #{$invoiceNumber}" : '') . " ({$rawQty} {$unit})",
+            reference: $expense,
+            user: auth()->user()
+        );
+
+        if ($convertedQty > 0) {
+            $unitCost = round($amount / $convertedQty, 2);
+            if ($unitCost > 0) {
+                $invProd->update(['precio_compra' => $unitCost]);
+            }
+        }
+
+        return " + {$convertedQty} {$invProd->unidad_base} sumados a {$invProd->nombre}.";
+    }
+
+    protected function netInventoryByProductForExpense(Expense $expense): array
+    {
+        $movements = InventoryMovement::where('reference_type', Expense::class)
+            ->where('reference_id', $expense->id)
+            ->get();
+
+        $net = [];
+        foreach ($movements as $m) {
+            $pid = (int) $m->product_id;
+            $delta = match ($m->type) {
+                InventoryMovement::TYPE_ENTRADA_COMPRA => round(abs((float) $m->quantity), 3),
+                InventoryMovement::TYPE_AJUSTE => round((float) $m->quantity, 3),
+                default => 0.0,
+            };
+            $net[$pid] = round(($net[$pid] ?? 0.0) + $delta, 3);
+        }
+
+        return array_filter($net, fn ($qty) => $qty > 0.0001);
+    }
+
+    protected function revertExpenseInventoryEntries(Expense $expense, string $prefixReason): int
+    {
+        $netByProduct = $this->netInventoryByProductForExpense($expense);
+        if (empty($netByProduct)) {
+            return 0;
+        }
+
+        $invService = app(InventoryService::class);
+        $revertedCount = 0;
+
+        foreach ($netByProduct as $productId => $qtyToRevert) {
+            $product = Product::find($productId);
+            if (! $product) {
+                continue;
+            }
+            $invService->registerMovement(
+                product: $product,
+                quantity: -$qtyToRevert,
+                type: InventoryMovement::TYPE_AJUSTE,
+                reason: "{$prefixReason}" . ($expense->invoice_number ? " #{$expense->invoice_number}" : " #{$expense->id}"),
+                reference: $expense,
+                user: auth()->user()
+            );
+            $revertedCount++;
+        }
+
+        return $revertedCount;
+    }
+
+    protected function buildInitialInventoryItemsForEdit(Expense $expense): array
+    {
+        $netByProduct = $this->netInventoryByProductForExpense($expense);
+        if (empty($netByProduct)) {
+            return [];
+        }
+
+        $latestEntradas = InventoryMovement::where('reference_type', Expense::class)
+            ->where('reference_id', $expense->id)
+            ->where('type', InventoryMovement::TYPE_ENTRADA_COMPRA)
+            ->with('product')
+            ->get()
+            ->groupBy('product_id');
+
+        $items = [];
+        foreach ($netByProduct as $productId => $qty) {
+            $prod = $latestEntradas->get($productId)?->last()?->product ?? Product::find($productId);
+            if (! $prod) {
+                continue;
+            }
+            $lastReason = (string) ($latestEntradas->get($productId)?->last()?->reason ?? '');
+            $unitCost = round((float) $prod->precio_compra, 2);
+            if (preg_match('/Total \$([0-9\.,]+)/', $lastReason, $m)) {
+                $parsedTotal = (float) str_replace(['.', ','], ['', '.'], $m[1]);
+                if ($parsedTotal > 0 && $qty > 0) {
+                    $unitCost = round($parsedTotal / $qty, 2);
+                }
+            }
+
+            $base = strtoupper((string) ($prod->unidad_base ?? 'UNIDAD'));
+            $purchaseUnit = match ($base) {
+                'GRAMO' => 'gramo',
+                'MILILITRO' => 'mililitro',
+                default => 'unidad',
+            };
+
+            $items[] = [
+                'product_id' => $prod->id,
+                'purchase_unit' => $purchaseUnit,
+                'quantity' => $qty,
+                'pack_size' => 1,
+                'unit_cost' => $unitCost,
+            ];
+        }
+
+        return $items;
+    }
+
+    protected function expenseInventoryNeedsSync(Expense $expense, array $newItems): bool
+    {
+        $currentNet = $this->netInventoryByProductForExpense($expense);
+        if (empty($currentNet) && empty($newItems)) {
+            return false;
+        }
+        if (count($currentNet) !== count($newItems)) {
+            return true;
+        }
+
+        $invService = app(InventoryService::class);
+        $targetNet = [];
+        foreach ($newItems as $item) {
+            $prod = Product::find($item['product_id'] ?? null);
+            if (! $prod) {
+                return true;
+            }
+            $qty = round((float) ($item['quantity'] ?? 0), 3);
+            $unit = strtolower((string) ($item['purchase_unit'] ?? 'unidad'));
+            $pack = max(1.0, (float) ($item['pack_size'] ?? 1));
+            $converted = $unit === 'paca'
+                ? round($qty * $pack, 3)
+                : $invService->convertPurchaseUnit($qty, $unit, $prod);
+            $targetNet[$prod->id] = round(($targetNet[$prod->id] ?? 0.0) + $converted, 3);
+        }
+
+        foreach ($targetNet as $pid => $tQty) {
+            if (! isset($currentNet[$pid]) || abs($currentNet[$pid] - $tQty) > 0.001) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

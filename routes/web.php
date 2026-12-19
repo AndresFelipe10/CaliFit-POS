@@ -80,6 +80,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/tables/{table}/open', [RestaurantOrderController::class, 'open'])->name('orders.open');
             Route::get('/orders/{order}', [RestaurantOrderController::class, 'show'])->name('orders.show');
             Route::post('/orders/{order}/change-table', [RestaurantOrderController::class, 'changeTable'])->name('orders.change-table');
+            Route::match(['post', 'patch'], '/orders/{order}/notes', [RestaurantOrderController::class, 'updateNotes'])->name('orders.update-notes');
             Route::post('/orders/{order}/items', [RestaurantOrderController::class, 'addItems'])->name('orders.add-items');
             Route::post('/orders/{order}/disposable', [RestaurantOrderController::class, 'addDisposable'])->name('orders.add-disposable');
             Route::post('/orders/{order}/pre-bill', [RestaurantOrderController::class, 'preBill'])->name('orders.pre-bill');
@@ -144,6 +145,8 @@ Route::middleware('auth')->group(function () {
         Route::middleware('role:admin')->group(function () {
             // Inventario Integral y Movimientos (SaborCaliFit - Solo Administrador)
             Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
+            Route::get('/inventory/kardex', [InventoryController::class, 'kardex'])->name('inventory.kardex');
+            Route::get('/inventory/kardex/export', [InventoryController::class, 'exportKardex'])->name('inventory.kardex.export');
             Route::post('/inventory/bulk-destroy', [InventoryController::class, 'bulkDestroy'])->name('inventory.bulk-destroy');
             Route::get('/inventory/movements', [InventoryController::class, 'movements'])->name('inventory.movements');
             Route::post('/inventory/entries', [InventoryController::class, 'storeEntry'])->name('inventory.entries.store');
@@ -184,11 +187,13 @@ Route::middleware('auth')->group(function () {
 
             // Fórmulas de Recetas por Porción
             Route::get('/recipes', [RecipeController::class, 'index'])->name('recipes.index');
+            Route::post('/recipes/bulk-destroy', [RecipeController::class, 'bulkDestroy'])->name('recipes.bulk-destroy');
             Route::get('/recipes/create', [RecipeController::class, 'create'])->name('recipes.create');
             Route::post('/recipes', [RecipeController::class, 'store'])->name('recipes.store');
             Route::get('/recipes/{product}/edit', [RecipeController::class, 'edit'])->name('recipes.edit');
             Route::put('/recipes/{product}', [RecipeController::class, 'update'])->name('recipes.update');
             Route::post('/recipes/{product}/duplicate', [RecipeController::class, 'duplicate'])->name('recipes.duplicate');
+            Route::delete('/recipes/{product}', [RecipeController::class, 'destroy'])->name('recipes.destroy');
 
             // Adiciones Reutilizables con Precio
             Route::get('/additions', [AdditionController::class, 'index'])->name('additions.index');

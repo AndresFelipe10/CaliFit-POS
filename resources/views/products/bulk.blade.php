@@ -12,12 +12,15 @@
             <i class="bi bi-lightning-charge-fill text-success"></i> Creación Rápida y Carga Masiva
         </h1>
         <p class="califit-page-subtitle">
-            Crea varios platos, insumos o suplementos en una sola pantalla o importa un archivo CSV/Excel con SKU automático.
+            Crea varios platos, insumos o suplementos en una sola pantalla o importa un archivo Excel (<code>.xlsx</code>) / CSV con SKU automático.
         </p>
     </div>
-    <div class="d-flex gap-2">
-        <a href="{{ route('products.bulk.template') }}" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold">
-            <i class="bi bi-download me-1"></i> Descargar Plantilla CSV (Excel)
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ route('products.bulk.template') }}" class="btn btn-califit btn-sm rounded-pill px-3 fw-bold shadow-sm">
+            <i class="bi bi-file-earmark-excel-fill me-1"></i> Descargar Plantilla Excel (.xlsx) con Guía
+        </a>
+        <a href="{{ route('products.bulk.template', ['format' => 'csv']) }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold">
+            <i class="bi bi-filetype-csv me-1"></i> CSV
         </a>
     </div>
 </div>
@@ -28,23 +31,68 @@
     </div>
 @endif
 
-{{-- Opción 1: Subir Archivo CSV / Excel --}}
+{{-- Guía Rápida de Tipos y Categorías Disponibles --}}
+<div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h6 class="fw-bold text-dark mb-0">
+                <i class="bi bi-compass text-success me-1"></i>Guía de Clasificación y Categorías Disponibles en CaliFit
+            </h6>
+            <small class="text-muted">La plantilla Excel (.xlsx) incluye esta guía y tus categorías activas en su segunda pestaña.</small>
+        </div>
+        <button class="btn btn-sm btn-outline-secondary rounded-pill px-3" type="button" data-bs-toggle="collapse" data-bs-target="#bulkGuideCollapse" aria-expanded="true">
+            <i class="bi bi-chevron-down me-1"></i> Mostrar / Ocultar Guía
+        </button>
+    </div>
+    <div class="collapse show" id="bulkGuideCollapse">
+        <div class="row g-3">
+            <div class="col-lg-6">
+                <div class="p-3 rounded-3 bg-light border h-100 small">
+                    <div class="fw-bold text-dark mb-2">1. ¿Qué poner en <code>tipo_producto</code> y <code>unidad_base</code>?</div>
+                    <ul class="mb-0 ps-3 d-flex flex-column gap-1 text-muted">
+                        <li><strong class="text-dark">PLATO / PREPARACION:</strong> Carta con receta (sin stock propio). Usar unidad <code>UNIDAD</code>.</li>
+                        <li><strong class="text-dark">BEBIDA / AGUA / SUPLEMENTO:</strong> Venta directa con stock. Usar unidad <code>UNIDAD</code>.</li>
+                        <li><strong class="text-dark">INSUMO:</strong> Solo inventario/recetas (no sale a la venta). Unidades: <code>GRAMO</code>, <code>MILILITRO</code> o <code>UNIDAD</code>. Subtipo opcional en <code>insumo_tipo</code>: <code>cocina</code>, <code>bebidas</code> o <code>deportivo</code>.</li>
+                        <li><strong class="text-dark">SKU:</strong> Déjalo vacío para que el sistema genere el código único automáticamente.</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="p-3 rounded-3 bg-light border h-100 small">
+                    <div class="fw-bold text-dark mb-2">2. Categorías Activas Actuales (escribe el nombre exacto o uno nuevo):</div>
+                    <div class="d-flex flex-wrap gap-1.5">
+                        @forelse($categories as $cat)
+                            <span class="badge bg-white text-dark border px-2.5 py-1.5 fw-semibold">
+                                {{ $cat->name }}
+                                <span class="text-muted fw-normal">({{ strtoupper((string) ($cat->tipo ?? 'plato')) }})</span>
+                            </span>
+                        @empty
+                            <span class="text-muted">Si escribes una nueva categoría en Excel o tabla, se creará automáticamente.</span>
+                        @endforelse
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- Opción 1: Subir Archivo Excel (.xlsx) o CSV --}}
 <div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
     <h5 class="fw-bold text-dark mb-2">
-        <i class="bi bi-file-earmark-spreadsheet text-success me-2"></i>Opción 1: Subir Archivo CSV (Excel)
+        <i class="bi bi-file-earmark-spreadsheet text-success me-2"></i>Opción 1: Subir Archivo Excel (.xlsx) o CSV
     </h5>
     <p class="text-muted small mb-3">
-        Descarga la plantilla CSV, llénala en Excel con todos tus productos o insumos, guarda como <strong>CSV (delimitado por comas o punto y coma)</strong> y súbelo aquí. Si dejas la columna <code>sku</code> vacía, CaliFit-POS lo genera automáticamente.
+        Descarga la <strong>Plantilla Excel (.xlsx)</strong>, llena tus productos en la pestaña <code>1_Productos_a_Cargar</code> siguiendo las instrucciones de <code>2_Guia_y_Categorias</code>, guarda el archivo <code>.xlsx</code> y súbelo directamente aquí (también aceptamos <code>.csv</code>).
     </p>
     <form action="{{ route('products.bulk.store') }}" method="POST" enctype="multipart/form-data" class="row g-2 align-items-end">
         @csrf
         <div class="col-md-8">
-            <label for="csv_file" class="form-label small fw-semibold text-dark">Archivo CSV</label>
-            <input type="file" name="csv_file" id="csv_file" accept=".csv,.txt" class="form-control" required>
+            <label for="csv_file" class="form-label small fw-semibold text-dark">Archivo Excel (.xlsx) o CSV</label>
+            <input type="file" name="csv_file" id="csv_file" accept=".xlsx,.csv,.txt" class="form-control" required>
         </div>
         <div class="col-md-4">
             <button type="submit" class="btn text-white w-100 rounded-pill fw-semibold" style="background-color: #10B981;">
-                <i class="bi bi-upload me-1"></i> Importar CSV al Catálogo
+                <i class="bi bi-upload me-1"></i> Importar Archivo al Catálogo
             </button>
         </div>
     </form>

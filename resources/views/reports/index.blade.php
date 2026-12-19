@@ -31,6 +31,11 @@
         </a>
     </li>
     <li class="nav-item">
+        <a class="nav-link rounded-pill px-4" href="{{ route('inventory.kardex') }}">
+            <i class="bi bi-journal-check me-1"></i> Kardex Diario / Mensual
+        </a>
+    </li>
+    <li class="nav-item">
         <a class="nav-link rounded-pill px-4 {{ request()->routeIs('reports.top-products*') ? 'active' : '' }}" href="{{ route('reports.top-products') }}">
             <i class="bi bi-trophy me-1"></i> Top Productos
         </a>

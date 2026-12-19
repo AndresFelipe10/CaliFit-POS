@@ -42,6 +42,19 @@
     #splitBillModal .split-touch-btn {
         min-height: 44px;
     }
+    .califit-order-card {
+        border: 1px solid #E5E7EB !important;
+        border-radius: 14px !important;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
+    }
+    #settlementModal .modal-body,
+    #splitBillModal .modal-body {
+        background-color: #F8FAFC !important;
+    }
+    #settlementModal .card,
+    #splitBillModal .card {
+        border-color: #E2E8F0 !important;
+    }
     @media (max-width: 575.98px) {
         .califit-tanda-table thead {
             display: none;
@@ -207,14 +220,24 @@
                         Mesero: <strong class="text-success"><i class="bi bi-person-badge me-1"></i>{{ $order->waiter_name ?: ($order->user->name ?? 'Personal') }}</strong> &bull;
                         Apertura: {{ $order->created_at->format('d/m/Y H:i') }} &bull;
                         Comensales: <strong>{{ $order->guest_count ?? 1 }}</strong>
-                        @if($order->notes)
-                            &bull; <em>"{{ $order->notes }}"</em>
-                        @endif
                     </small>
+                    @if($order->clean_notes)
+                        <div class="mt-1.5 d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-3 bg-warning-subtle border border-warning-subtle text-dark small">
+                            <i class="bi bi-chat-square-text-fill text-warning-emphasis"></i>
+                            <strong>Obs. Mesa:</strong>
+                            <span>{{ $order->clean_notes }}</span>
+                        </div>
+                    @endif
                 </div>
             </div>
 
             <div class="califit-header-actions">
+                {{-- Nota General de Mesa / Comanda --}}
+                @if(!in_array($order->status, ['closed', 'cancelled']))
+                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#orderNotesModal">
+                        <i class="bi bi-chat-square-text me-1"></i> {{ $order->clean_notes ? 'Editar Nota' : 'Nota de Mesa' }}
+                    </button>
+                @endif
                 {{-- 0. Ver Comanda 80mm / Imprimir Cocina --}}
                 @if($order->items->where('status', '!=', 'cancelled')->isNotEmpty())
                     <button type="button" class="btn btn-dark btn-sm rounded-pill px-3 fw-semibold" onclick="openKitchenPreviewModal('all')">
@@ -388,39 +411,42 @@
                                                         @endif
                                                     </div>
                                                     @if($item->options && $item->options->count() > 0)
-                                                        <div class="d-flex flex-wrap gap-1 mt-1">
+                                                        <div class="d-flex flex-wrap gap-1 mt-1.5">
                                                             @foreach($item->options as $opt)
-                                                                <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">
-                                                                    @if((float)$opt->extra_price > 0 && $opt->group_name)
-                                                                        {{ $opt->group_name }}: {{ $opt->option_name }} +${{ number_format($opt->extra_price, 0, ',', '.') }}
-                                                                    @else
-                                                                        {{ $opt->option_name }}@if((float)$opt->extra_price > 0) +${{ number_format($opt->extra_price, 0, ',', '.') }}@endif
-                                                                    @endif
+                                                                <span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold" style="font-size: 0.72rem;">
+                                                                    {{ $opt->group_name ? ($opt->group_name . ': ') : '' }}{{ $opt->option_name }}@if((float)$opt->extra_price > 0) <span class="font-monospace">+${{ number_format($opt->extra_price, 0, ',', '.') }}</span>@endif
                                                                 </span>
                                                             @endforeach
                                                         </div>
                                                     @endif
                                                     @if($item->clean_note !== '')
-                                                        <div class="text-muted fst-italic small"><i class="bi bi-chat-left-text me-1"></i>{{ $item->clean_note }}</div>
+                                                        <div class="text-muted fst-italic small mt-1"><i class="bi bi-chat-left-text me-1"></i>{{ $item->clean_note }}</div>
                                                     @endif
 
                                                     {{-- Adiciones seleccionadas --}}
                                                     @if($item->additions && $item->additions->count() > 0)
-                                                        <div class="mt-1 ps-2 border-start border-2 border-success" style="font-size: 0.78rem;">
+                                                        <div class="mt-1.5 ps-2 border-start border-2 border-success" style="font-size: 0.78rem;">
                                                             @foreach($item->additions as $add)
                                                                 <div class="text-muted d-flex justify-content-between" style="max-width: 320px;">
-                                                                    <span>+ {{ $add->addition->nombre ?? 'Adición' }} (x{{ (int)$add->quantity }})</span>
+                                                                    <span>+ {{ $add->addition->nombre ?? 'Adición' }} (x{{ (float)$add->quantity }})</span>
                                                                     <span class="text-success fw-bold">+${{ number_format($add->subtotal, 0, ',', '.') }}</span>
                                                                 </div>
                                                             @endforeach
                                                         </div>
                                                     @endif
                                                 </td>
-                                                <td class="text-center fw-bold tanda-col-qty">{{ (float)$item->quantity }}</td>
-                                                <td class="text-end text-muted small tanda-col-unit">
-                                                    <span class="fw-semibold text-dark">${{ number_format($item->unit_price, 0, ',', '.') }}</span>
+                                                @php
+                                                    $tandaOptExtra = (float) ($item->options?->sum('extra_price') ?? 0);
+                                                    $tandaUnitWithOpts = (float) $item->unit_price + $tandaOptExtra;
+                                                @endphp
+                                                <td class="text-center fw-bold tanda-col-qty font-monospace">{{ (float)$item->quantity }}</td>
+                                                <td class="text-end text-muted small tanda-col-unit font-monospace">
+                                                    <span class="fw-semibold text-dark d-block">${{ number_format($tandaUnitWithOpts, 0, ',', '.') }}</span>
+                                                    @if($tandaOptExtra > 0)
+                                                        <span class="text-muted d-block" style="font-size: 0.68rem;">Base ${{ number_format($item->unit_price, 0, ',', '.') }} + Opc.</span>
+                                                    @endif
                                                 </td>
-                                                <td class="text-end fw-bold text-dark tanda-col-sub">
+                                                <td class="text-end fw-bold text-dark tanda-col-sub font-monospace">
                                                     ${{ number_format($item->subtotal, 0, ',', '.') }}
                                                 </td>
                                                 <td class="text-center pe-3 tanda-col-action">
@@ -496,10 +522,19 @@
                                         <td>
                                             @if(!empty($split->items_summary))
                                                 @foreach($split->items_summary as $sumItem)
-                                                    <div>
+                                                    <div class="mb-1">
                                                         <strong>{{ (float)($sumItem['quantity'] ?? 1) }}x</strong> {{ $sumItem['product_name'] ?? 'Plato' }}
+                                                        @if(!empty($sumItem['options']))
+                                                            <div class="d-flex flex-wrap gap-1 mt-0.5">
+                                                                @foreach($sumItem['options'] as $sOpt)
+                                                                    <span class="badge bg-success-subtle text-success border border-success-subtle fw-normal" style="font-size: 0.68rem;">
+                                                                        {{ !empty($sOpt['group_name']) ? ($sOpt['group_name'] . ': ') : '' }}{{ $sOpt['option_name'] ?? '' }}@if((float)($sOpt['extra_price'] ?? 0) > 0) +${{ number_format($sOpt['extra_price'], 0, ',', '.') }}@endif
+                                                                    </span>
+                                                                @endforeach
+                                                            </div>
+                                                        @endif
                                                         @if(!empty($sumItem['additions']))
-                                                            <span class="text-muted">
+                                                            <span class="text-muted d-block">
                                                                 (+{{ collect($sumItem['additions'])->pluck('name')->implode(', ') }})
                                                             </span>
                                                         @endif
@@ -1064,6 +1099,14 @@
 
                     {{-- COLUMNA DERECHA: RESUMEN DE LA TANDA A ENVIAR --}}
                     <div class="col-lg-5">
+                        <div class="bg-white border rounded-4 p-3 shadow-xs mb-3">
+                            <label for="batchOrderNotesInput" class="form-label small fw-bold text-dark mb-1">
+                                <i class="bi bi-chat-square-text text-success me-1"></i>Observación General de Mesa / Comanda (Opcional):
+                            </label>
+                            <textarea id="batchOrderNotesInput" class="form-control form-control-sm" rows="2" maxlength="500" placeholder="Ej: Todo sin sal, cliente pide cubiertos extra, alergia al maní...">{{ $order->clean_notes ?? '' }}</textarea>
+                            <small class="text-muted d-block mt-1" style="font-size: 0.71rem;">Esta observación se imprime destacada al final de la comanda de cocina.</small>
+                        </div>
+
                         <div class="bg-white border rounded-4 p-3 shadow-xs">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="small fw-bold text-dark">
@@ -1263,28 +1306,38 @@
                                             {{ $unpaidSettleItems->count() }} ítem(s)
                                         </span>
                                     </div>
-                                    <div class="card-body p-2.5" style="max-height: 175px; overflow-y: auto;">
+                                    <div class="card-body p-2.5" style="max-height: 220px; overflow-y: auto;">
                                         @forelse($unpaidSettleItems as $sItem)
                                             @php
                                                 $sPendingQty = (float) ($sItem->pending_quantity ?? $sItem->quantity);
                                                 $sPendingSubtotal = (float) ($sItem->pending_subtotal ?? $sItem->subtotal);
+                                                $sOptUnitExtra = (float) ($sItem->options?->sum('extra_price') ?? 0);
+                                                $sAddsSum = (float) ($sItem->additions?->sum(fn ($a) => round(((float) ($a->pending_quantity ?? $a->quantity ?? 0)) * ((float) ($a->unit_price ?? 0)), 2)) ?? 0);
+                                                $sBaseTotal = round((float) $sItem->unit_price * $sPendingQty, 2);
                                                 $sNoteClean = $sItem->clean_note;
                                             @endphp
-                                            <div class="py-1.5 {{ !$loop->last ? 'border-bottom' : '' }}">
+                                            <div class="py-2 {{ !$loop->last ? 'border-bottom' : '' }}">
                                                 <div class="d-flex justify-content-between align-items-start gap-2">
                                                     <div class="small fw-bold text-dark lh-sm">
                                                         <span class="text-success font-monospace">{{ $sPendingQty }}x</span>
                                                         {{ $sItem->product->nombre ?? 'Plato' }}
                                                     </div>
-                                                    <span class="small fw-bold text-dark font-monospace text-nowrap">
-                                                        ${{ number_format($sPendingSubtotal, 0, ',', '.') }}
-                                                    </span>
+                                                    <div class="text-end flex-shrink-0">
+                                                        <span class="small fw-bold text-dark font-monospace text-nowrap d-block">
+                                                            ${{ number_format($sPendingSubtotal, 0, ',', '.') }}
+                                                        </span>
+                                                        @if($sOptUnitExtra > 0 || $sAddsSum > 0)
+                                                            <span class="text-muted d-block font-monospace" style="font-size: 0.67rem;">
+                                                                Base ${{ number_format($sBaseTotal, 0, ',', '.') }}@if($sOptUnitExtra > 0) + Opc. +${{ number_format($sOptUnitExtra * $sPendingQty, 0, ',', '.') }}@endif @if($sAddsSum > 0) + Adic. +${{ number_format($sAddsSum, 0, ',', '.') }}@endif
+                                                            </span>
+                                                        @endif
+                                                    </div>
                                                 </div>
                                                 @if($sItem->options && $sItem->options->count() > 0)
                                                     <div class="d-flex flex-wrap gap-1 mt-1">
                                                         @foreach($sItem->options as $sOpt)
-                                                            <span class="badge bg-light text-secondary border fw-normal" style="font-size: 0.68rem;">
-                                                                {{ $sOpt->group_name ? $sOpt->group_name . ': ' : '' }}{{ $sOpt->option_name }}@if((float)$sOpt->extra_price > 0) (+${{ number_format($sOpt->extra_price, 0, ',', '.') }})@endif
+                                                            <span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold" style="font-size: 0.69rem;">
+                                                                {{ $sOpt->group_name ? $sOpt->group_name . ': ' : '' }}{{ $sOpt->option_name }}@if((float)$sOpt->extra_price > 0) +${{ number_format($sOpt->extra_price, 0, ',', '.') }}@endif
                                                             </span>
                                                         @endforeach
                                                     </div>
@@ -1292,7 +1345,14 @@
                                                 @if($sItem->additions && $sItem->additions->count() > 0)
                                                     <div class="mt-0.5 ps-2 text-muted" style="font-size: 0.72rem;">
                                                         @foreach($sItem->additions as $sAdd)
-                                                            <div>+ {{ $sAdd->addition->nombre ?? 'Adición' }} (x{{ (float)($sAdd->pending_quantity ?? $sAdd->quantity) }})</div>
+                                                            @php
+                                                                $sAddQty = (float) ($sAdd->pending_quantity ?? $sAdd->quantity ?? 0);
+                                                                $sAddSub = round($sAddQty * (float) ($sAdd->unit_price ?? 0), 2);
+                                                            @endphp
+                                                            <div class="d-flex justify-content-between gap-2">
+                                                                <span>+ {{ $sAdd->addition->nombre ?? 'Adición' }} (x{{ $sAddQty }})</span>
+                                                                <span class="text-success fw-semibold font-monospace text-nowrap">+${{ number_format($sAddSub, 0, ',', '.') }}</span>
+                                                            </div>
                                                         @endforeach
                                                     </div>
                                                 @endif
@@ -1552,26 +1612,83 @@
     </div>
 </div>
 
-{{-- MODAL DE DIVISIÓN DE CUENTA POR PLATOS --}}
+{{-- MODAL EDITAR NOTA GENERAL DE MESA --}}
+@if(!in_array($order->status, ['closed', 'cancelled']))
+<div class="modal fade" id="orderNotesModal" tabindex="-1" aria-labelledby="orderNotesModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="{{ route('restaurant.orders.update-notes', $order) }}" method="POST" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            @csrf
+            @method('PATCH')
+            <div class="modal-header py-3 px-4 text-white" style="background-color: #111827; border-bottom: 3px solid #10B981;">
+                <div>
+                    <h6 class="modal-title fw-bold mb-0" id="orderNotesModalLabel">
+                        <i class="bi bi-chat-square-text text-success me-2"></i>Observaciones de Mesa {{ $order->table?->name ?? $order->order_number }}
+                    </h6>
+                    <small class="text-white-50">Se mostrará en las comandas de preparación y en la cabecera de la mesa.</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-4 bg-white">
+                <div class="mb-3">
+                    <label for="orderNotesTextarea" class="form-label small fw-bold text-dark mb-1">Observación General del Cliente:</label>
+                    <textarea name="notes" id="orderNotesTextarea" class="form-control" rows="3" maxlength="500" placeholder="Ej: Todo sin sal, servir sopas primero, alergia al maní...">{{ $order->clean_notes ?? '' }}</textarea>
+                </div>
+                <div>
+                    <span class="small text-muted fw-semibold d-block mb-1.5">Atajos frecuentes:</span>
+                    <div class="d-flex flex-wrap gap-1.5">
+                        @foreach(['Sin sal', 'Salsas aparte', 'Servir todo junto', 'Para llevar después', 'Cubiertos extra'] as $quickNote)
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-1 px-2.5 small" onclick="appendQuickOrderNote('{{ $quickNote }}')">
+                                + {{ $quickNote }}
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light border-top py-2.5 px-4 d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-califit btn-sm px-4 fw-bold">
+                    <i class="bi bi-check2-circle me-1"></i> Guardar Nota de Mesa
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+function appendQuickOrderNote(text) {
+    const ta = document.getElementById('orderNotesTextarea');
+    if (!ta) return;
+    const cur = ta.value.trim();
+    if (!cur) {
+        ta.value = text;
+    } else if (!cur.toLowerCase().includes(text.toLowerCase())) {
+        ta.value = cur + ', ' + text;
+    }
+    ta.focus();
+}
+</script>
+@endif
+
+{{-- MODAL DE DIVISIÓN DE CUENTA POR PLATOS (DISEÑO SIMILAR A COBRAR TOTAL) --}}
 <div class="modal fade" id="splitBillModal" tabindex="-1" aria-labelledby="splitBillModalLabel" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            {{-- Cabecera limpia matching #settlementModal --}}
             <div class="modal-header d-flex align-items-start align-items-md-center justify-content-between gap-2 pb-3 border-bottom bg-white py-3 px-3 px-md-4">
-                <div class="d-flex align-items-start align-items-md-center gap-2.5 min-w-0 flex-grow-1">
-                    <div class="p-2 rounded-3 bg-success-subtle text-success d-none d-sm-flex align-items-center justify-content-center flex-shrink-0" style="width: 42px; height: 42px;">
-                        <i class="bi bi-pie-chart-fill fs-5"></i>
+                <div class="d-flex align-items-start align-items-md-center gap-3 min-w-0 flex-grow-1">
+                    <div class="p-2 rounded-3 bg-success-subtle text-success d-none d-sm-flex align-items-center justify-content-center flex-shrink-0" style="width: 44px; height: 44px;">
+                        <i class="bi bi-pie-chart-fill fs-4"></i>
                     </div>
                     <div class="min-w-0 flex-grow-1">
                         <div class="d-flex align-items-center flex-wrap gap-2">
-                            <h5 class="modal-title fw-bold text-dark mb-0 fs-6 fs-md-5" id="splitBillModalLabel">División de Cuenta por Platos</h5>
+                            <h5 class="modal-title fw-bold text-dark mb-0" id="splitBillModalLabel">Cobro Individual / Dividir Cuenta por Platos</h5>
                             <span class="badge bg-light text-secondary border fw-normal flex-shrink-0" style="font-size: 0.74rem;">{{ $order->table ? (str_starts_with(trim($order->table->name), 'Mesa') ? $order->table->name : 'Mesa ' . $order->table->name) : 'Salón' }}</span>
                         </div>
-                        <div class="text-muted small mb-0 mt-1 d-flex flex-wrap align-items-center gap-x-2 gap-y-1" style="column-gap: 0.5rem; row-gap: 0.15rem;">
+                        <div class="text-muted small mb-0 mt-1 d-flex flex-wrap align-items-center gap-2">
                             <span>Comanda <strong class="text-dark">{{ $order->order_number }}</strong></span>
                             <span class="text-secondary opacity-50">&bull;</span>
-                            <span>Total: <strong class="text-dark font-monospace split-total-num">${{ number_format($order->total, 0, ',', '.') }}</strong></span>
+                            <span>Total Comanda: <strong class="text-dark font-monospace">${{ number_format($order->total, 0, ',', '.') }}</strong></span>
                             <span class="text-secondary opacity-50">&bull;</span>
-                            <span>Pendiente: <strong class="text-success font-monospace split-total-num" id="splitModalPendingAmount">${{ number_format($order->pending_amount, 0, ',', '.') }}</strong></span>
+                            <span>Pendiente por Liquidar: <strong class="text-success font-monospace" id="splitModalPendingAmount">${{ number_format($order->pending_amount, 0, ',', '.') }}</strong></span>
                         </div>
                     </div>
                 </div>
@@ -1579,407 +1696,458 @@
             </div>
 
             <div class="modal-body p-3 p-md-4 bg-white">
-                <div class="row g-3 g-lg-4">
-                    {{-- COLUMNA IZQUIERDA: SELECCIÓN DE PLATOS --}}
-                    <div class="col-12 col-lg-7 min-w-0 border-lg-end split-col-items" style="border-color: #E5E7EB;">
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                            <div class="min-w-0">
-                                <h6 class="fw-bold text-dark mb-0">Platos y Consumos de la Comanda</h6>
-                                <span class="small text-muted d-block">Toque cualquier plato para seleccionarlo:</span>
-                            </div>
-                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold flex-shrink-0" style="min-height: 38px;" id="btnToggleSelectAll" onclick="toggleSelectAllUnpaidItems()">
+                {{-- BLOQUE 1: SELECCIÓN DE PLATOS CON SUBTOTAL COMPLETO (BASE + OPCIONES + ADICIONES) --}}
+                <div class="card border rounded-4 shadow-xs overflow-hidden mb-3">
+                    <div class="card-header bg-light py-2.5 px-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="min-w-0">
+                            <h6 class="fw-bold text-dark mb-0">
+                                <span class="badge bg-success rounded-pill me-1">1</span>Elige los Platos / Consumos a Cobrar
+                            </h6>
+                            <small class="text-muted d-block">El subtotal de cada plato ya suma sus elecciones (agrandados) y adiciones.</small>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-white text-dark border rounded-pill px-2.5 py-1.5 fw-semibold" id="splitItemsCountDisplay">0 plato(s) seleccionados</span>
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold" id="btnToggleSelectAll" onclick="toggleSelectAllUnpaidItems()">
                                 Marcar todos
                             </button>
                         </div>
+                    </div>
 
-                        <div class="table-responsive split-items-scroll" style="max-height: 460px; overflow-y: auto;">
-                            <table class="table table-hover align-middle mb-0 split-items-table">
-                                <thead class="table-light small">
-                                    <tr>
-                                        <th style="width: 44px;" class="text-center">✓</th>
-                                        <th>Plato / Consumo</th>
-                                        <th class="text-center" style="width: 68px;">Cant.</th>
-                                        <th class="text-end" style="width: 115px;">Subtotal</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="splitItemsTbody">
+                    <div class="table-responsive split-items-scroll" style="max-height: 290px; overflow-y: auto;">
+                        <table class="table table-hover align-middle mb-0 split-items-table">
+                            <thead class="table-light small sticky-top">
+                                <tr>
+                                    <th style="width: 46px;" class="text-center">✓</th>
+                                    <th>Plato / Elecciones / Adiciones</th>
+                                    <th class="text-center" style="width: 72px;">Cant.</th>
+                                    <th class="text-end d-none d-md-table-cell" style="width: 210px;">Desglose Precio</th>
+                                    <th class="text-end pe-3" style="width: 130px;">Subtotal Plato</th>
+                                </tr>
+                            </thead>
+                            <tbody id="splitItemsTbody">
+                                @forelse(($splitUnitRows ?? []) as $row)
                                     @php
-                                        $unpaidCount = count($splitUnitRows ?? []);
+                                        $rowOrderItem = $order->items->firstWhere('id', $row['item_id']);
+                                        $rowOptions = $row['options'] ?? [];
+                                        $rowOptExtra = (float) ($row['options_extra_price'] ?? 0);
+                                        $rowBaseUnit = (float) ($row['base_unit_price'] ?? $row['unit_price']);
+                                        $rowQty = (float) ($row['quantity'] ?? 1);
+                                        $rowBaseSub = (float) ($row['base_subtotal'] ?? round($rowBaseUnit * $rowQty, 2));
+                                        $rowOptsSub = (float) ($row['options_subtotal'] ?? round($rowOptExtra * $rowQty, 2));
+                                        $rowAddsSub = (float) ($row['additions_subtotal'] ?? array_sum(array_column($row['additions'] ?? [], 'subtotal')));
+                                        $rowNote = trim((string) ($row['notes'] ?? ''));
                                     @endphp
-                                    @forelse(($splitUnitRows ?? []) as $row)
-                                        @php
-                                            $rowOrderItem = $order->items->firstWhere('id', $row['item_id']);
-                                        @endphp
-                                        <tr class="split-unit-row"
-                                            data-split-row-key="{{ $row['row_key'] }}"
-                                            tabindex="0"
-                                            role="checkbox"
-                                            aria-checked="false"
-                                            onclick="toggleItemRowCheckbox(event, '{{ $row['row_key'] }}')"
-                                            onkeydown="handleSplitRowKeydown(event, '{{ $row['row_key'] }}')">
-                                            <td class="text-center split-cell-check">
-                                                <input type="checkbox" class="form-check-input split-item-checkbox m-0"
-                                                       id="split_row_{{ $row['row_key'] }}"
-                                                       value="{{ $row['row_key'] }}"
-                                                       data-item-id="{{ $row['item_id'] }}"
-                                                       data-quantity="{{ $row['quantity'] }}"
-                                                       data-subtotal="{{ $row['subtotal'] }}"
-                                                       data-additions='@json($row['additions'])'
-                                                       onchange="calculateItemSplitTotal()"
-                                                       style="width: 1.35rem; height: 1.35rem; cursor: pointer;">
-                                            </td>
-                                            <td class="split-cell-info">
-                                                <label for="split_row_{{ $row['row_key'] }}" class="fw-bold text-dark mb-0 d-flex align-items-center flex-wrap gap-1.5" style="cursor: pointer;">
-                                                    <span class="text-break">{{ $row['product_name'] }}</span>
-                                                    @if(!empty($row['unit_label']))
-                                                        <span class="badge bg-light text-secondary border fw-normal flex-shrink-0" style="font-size: 0.72rem;">
-                                                            {{ $row['unit_label'] }}
+                                    <tr class="split-unit-row"
+                                        data-split-row-key="{{ $row['row_key'] }}"
+                                        tabindex="0"
+                                        role="checkbox"
+                                        aria-checked="false"
+                                        onclick="toggleItemRowCheckbox(event, '{{ $row['row_key'] }}')"
+                                        onkeydown="handleSplitRowKeydown(event, '{{ $row['row_key'] }}')">
+                                        <td class="text-center split-cell-check">
+                                            <input type="checkbox" class="form-check-input split-item-checkbox m-0"
+                                                   id="split_row_{{ $row['row_key'] }}"
+                                                   value="{{ $row['row_key'] }}"
+                                                   data-item-id="{{ $row['item_id'] }}"
+                                                   data-quantity="{{ $row['quantity'] }}"
+                                                   data-subtotal="{{ $row['subtotal'] }}"
+                                                   data-base-sub="{{ $rowBaseSub }}"
+                                                   data-opts-sub="{{ $rowOptsSub }}"
+                                                   data-adds-sub="{{ $rowAddsSub }}"
+                                                   data-additions='@json($row['additions'])'
+                                                   onchange="calculateItemSplitTotal()"
+                                                   style="width: 1.35rem; height: 1.35rem; cursor: pointer;">
+                                        </td>
+                                        <td class="split-cell-info">
+                                            <label for="split_row_{{ $row['row_key'] }}" class="fw-bold text-dark mb-0 d-flex align-items-center flex-wrap gap-1.5" style="cursor: pointer;">
+                                                <span class="text-break">{{ $row['product_name'] }}</span>
+                                                @if(!empty($row['unit_label']))
+                                                    <span class="badge bg-light text-secondary border fw-normal flex-shrink-0" style="font-size: 0.72rem;">
+                                                        {{ $row['unit_label'] }}
+                                                    </span>
+                                                @endif
+                                            </label>
+                                            @if(!empty($rowOptions))
+                                                <div class="d-flex flex-wrap gap-1 mt-1">
+                                                    @foreach($rowOptions as $uOpt)
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold" style="font-size: 0.7rem;">
+                                                            {{ !empty($uOpt['group_name']) ? ($uOpt['group_name'] . ': ') : '' }}{{ $uOpt['option_name'] ?? '' }}@if((float)($uOpt['extra_price'] ?? 0) > 0) <strong class="font-monospace">+${{ number_format($uOpt['extra_price'], 0, ',', '.') }}</strong>@endif
                                                         </span>
-                                                    @endif
-                                                </label>
-                                                @if($rowOrderItem && $rowOrderItem->options && $rowOrderItem->options->count() > 0)
-                                                    <div class="d-flex flex-wrap gap-1 mt-1">
-                                                        @foreach($rowOrderItem->options as $uOpt)
-                                                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">{{ $uOpt->option_name }}</span>
-                                                        @endforeach
-                                                    </div>
-                                                @endif
-                                                @if(!empty($row['additions']))
-                                                    <div class="small text-muted ps-2 border-start border-2 border-success mt-1">
-                                                        @foreach($row['additions'] as $uAdd)
-                                                            <div>+ {{ $uAdd['name'] }} (x{{ (float)$uAdd['quantity'] }})</div>
-                                                        @endforeach
-                                                    </div>
-                                                @endif
-                                            </td>
-                                            <td class="text-center font-monospace split-cell-qty">{{ (float)$row['quantity'] }}</td>
-                                            <td class="text-end fw-bold text-dark font-monospace split-cell-subtotal split-unit-subtotal">${{ number_format($row['subtotal'], 0, ',', '.') }}</td>
-                                        </tr>
-                                    @empty
-                                        <tr class="split-empty-row">
-                                            <td colspan="4" class="text-center py-4 text-muted">
-                                                <i class="bi bi-check-circle text-success fs-2 d-block mb-1"></i>
-                                                ¡Todos los platos de la comanda ya han sido liquidados!
-                                            </td>
-                                        </tr>
-                                    @endforelse
-
-                                    {{-- Resumen de liquidaciones parciales previas (trazabilidad en modal) --}}
-                                    @if($order->splits && $order->splits->where('status', 'paid')->isNotEmpty())
-                                        @foreach($order->splits->where('status', 'paid')->sortBy('share_number') as $prevSplit)
-                                            @php
-                                                $prevSale = $prevSplit->sale;
-                                                $prevIsCredit = (bool) ($prevSplit->is_credit || ($prevSale && $prevSale->is_credit));
-                                                $prevCust = $prevSplit->customer?->name ?? $prevSale?->customer_name ?? 'Consumidor Final';
-                                                $prevItemsSummary = $prevSplit->items_summary ?? [];
-                                            @endphp
-                                            @if(!empty($prevItemsSummary))
-                                                @foreach($prevItemsSummary as $pItem)
-                                                    <tr class="table-light opacity-75">
-                                                        <td class="text-center split-cell-check">
-                                                            <input type="checkbox" class="form-check-input m-0" checked disabled style="width: 1.35rem; height: 1.35rem;">
-                                                        </td>
-                                                        <td class="split-cell-info">
-                                                            <div class="text-muted text-decoration-line-through text-break">{{ $pItem['product_name'] ?? 'Plato' }}</div>
-                                                            <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
-                                                                @if($prevIsCredit)
-                                                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">
-                                                                        <i class="bi bi-wallet2 me-1"></i>A Crédito / Fiado
-                                                                    </span>
-                                                                @else
-                                                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">
-                                                                        <i class="bi bi-check2-all me-1"></i>Pagado
-                                                                    </span>
-                                                                @endif
-                                                                <small class="text-muted" style="font-size: 0.72rem;">{{ $prevCust }}{{ $prevSale ? ' · ' . $prevSale->invoice_number : '' }}</small>
-                                                            </div>
-                                                        </td>
-                                                        <td class="text-center text-muted font-monospace split-cell-qty">{{ (float)($pItem['quantity'] ?? 1) }}</td>
-                                                        <td class="text-end text-muted font-monospace split-cell-subtotal split-unit-subtotal">${{ number_format($pItem['subtotal'] ?? 0, 0, ',', '.') }}</td>
-                                                    </tr>
-                                                @endforeach
+                                                    @endforeach
+                                                </div>
+                                            @elseif($rowOrderItem && $rowOrderItem->options && $rowOrderItem->options->count() > 0)
+                                                <div class="d-flex flex-wrap gap-1 mt-1">
+                                                    @foreach($rowOrderItem->options as $uOpt)
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold" style="font-size: 0.7rem;">
+                                                            {{ $uOpt->group_name ? ($uOpt->group_name . ': ') : '' }}{{ $uOpt->option_name }}@if((float)$uOpt->extra_price > 0) <strong class="font-monospace">+${{ number_format($uOpt->extra_price, 0, ',', '.') }}</strong>@endif
+                                                        </span>
+                                                    @endforeach
+                                                </div>
                                             @endif
-                                        @endforeach
-                                    @else
-                                        @foreach($order->items->where('status', '!=', 'cancelled')->where('is_paid', true) as $paidItem)
+                                            @if(!empty($row['additions']))
+                                                <div class="small text-muted ps-2 border-start border-2 border-success mt-1">
+                                                    @foreach($row['additions'] as $uAdd)
+                                                        <div>+ {{ $uAdd['name'] }} (x{{ (float)$uAdd['quantity'] }}) <strong class="text-success font-monospace">+${{ number_format($uAdd['subtotal'], 0, ',', '.') }}</strong></div>
+                                                    @endforeach
+                                                </div>
+                                            @endif
+                                            @if($rowNote !== '')
+                                                <div class="mt-1 px-2 py-0.5 rounded bg-warning-subtle text-dark border border-warning-subtle d-inline-block" style="font-size: 0.72rem;">
+                                                    <i class="bi bi-chat-left-text me-1"></i>{{ $rowNote }}
+                                                </div>
+                                            @endif
+                                        </td>
+                                        <td class="text-center font-monospace split-cell-qty fw-semibold">{{ $rowQty }}</td>
+                                        <td class="text-end d-none d-md-table-cell small font-monospace text-muted">
+                                            <div>Base: ${{ number_format($rowBaseSub, 0, ',', '.') }}</div>
+                                            @if($rowOptsSub > 0)
+                                                <div class="text-success">Opc.: +${{ number_format($rowOptsSub, 0, ',', '.') }}</div>
+                                            @endif
+                                            @if($rowAddsSub > 0)
+                                                <div class="text-success">Adic.: +${{ number_format($rowAddsSub, 0, ',', '.') }}</div>
+                                            @endif
+                                        </td>
+                                        <td class="text-end pe-3 fw-black text-dark font-monospace fs-6 split-cell-subtotal split-unit-subtotal">
+                                            ${{ number_format($row['subtotal'], 0, ',', '.') }}
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr class="split-empty-row">
+                                        <td colspan="5" class="text-center py-4 text-muted">
+                                            <i class="bi bi-check-circle text-success fs-2 d-block mb-1"></i>
+                                            ¡Todos los platos de la comanda ya han sido liquidados!
+                                        </td>
+                                    </tr>
+                                @endforelse
+
+                                {{-- Trazabilidad de platos ya liquidados --}}
+                                @if($order->splits && $order->splits->where('status', 'paid')->isNotEmpty())
+                                    @foreach($order->splits->where('status', 'paid')->sortBy('share_number') as $prevSplit)
+                                        @php
+                                            $prevSale = $prevSplit->sale;
+                                            $prevIsCredit = (bool) ($prevSplit->is_credit || ($prevSale && $prevSale->is_credit));
+                                            $prevCust = $prevSplit->customer?->name ?? $prevSale?->customer_name ?? 'Consumidor Final';
+                                            $prevItemsSummary = $prevSplit->items_summary ?? [];
+                                        @endphp
+                                        @foreach($prevItemsSummary as $pItem)
                                             <tr class="table-light opacity-75">
                                                 <td class="text-center split-cell-check">
                                                     <input type="checkbox" class="form-check-input m-0" checked disabled style="width: 1.35rem; height: 1.35rem;">
                                                 </td>
                                                 <td class="split-cell-info">
-                                                    <div class="text-muted text-decoration-line-through text-break">{{ $paidItem->product->nombre }}</div>
-                                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5 mt-1" style="font-size: 0.7rem;">
-                                                        <i class="bi bi-check2-all me-1"></i>Pagado
-                                                    </span>
+                                                    <div class="text-muted text-decoration-line-through text-break">{{ $pItem['product_name'] ?? 'Plato' }}</div>
+                                                    <div class="d-flex flex-wrap align-items-center gap-1 mt-0.5">
+                                                        @if($prevIsCredit)
+                                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">
+                                                                <i class="bi bi-wallet2 me-1"></i>A Crédito / Fiado
+                                                            </span>
+                                                        @else
+                                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">
+                                                                <i class="bi bi-check2-all me-1"></i>Pagado
+                                                            </span>
+                                                        @endif
+                                                        <small class="text-muted" style="font-size: 0.72rem;">{{ $prevCust }}{{ $prevSale ? ' · ' . $prevSale->invoice_number : '' }}</small>
+                                                    </div>
                                                 </td>
-                                                <td class="text-center text-muted font-monospace split-cell-qty">{{ (float)$paidItem->quantity }}</td>
-                                                <td class="text-end text-muted font-monospace split-cell-subtotal split-unit-subtotal">${{ number_format($paidItem->subtotal, 0, ',', '.') }}</td>
+                                                <td class="text-center text-muted font-monospace split-cell-qty">{{ (float)($pItem['quantity'] ?? 1) }}</td>
+                                                <td class="text-end d-none d-md-table-cell text-muted small">Liquidado</td>
+                                                <td class="text-end pe-3 text-muted font-monospace split-cell-subtotal split-unit-subtotal">${{ number_format($pItem['subtotal'] ?? 0, 0, ',', '.') }}</td>
                                             </tr>
                                         @endforeach
-                                    @endif
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    {{-- COLUMNA DERECHA: LIQUIDACIÓN Y COBRO --}}
-                    <div class="col-12 col-lg-5 min-w-0">
-                        <div class="card p-3 p-md-3.5 border-0 rounded-4 bg-light h-100 d-flex flex-column justify-content-between shadow-sm">
-                            <div class="split-col-summary-scroll" style="max-height: 580px; overflow-y: auto; padding-right: 2px;">
-                                <div class="border-bottom pb-2.5 mb-3">
-                                    <h6 class="fw-bold text-dark mb-0.5"><i class="bi bi-receipt-cutoff text-success me-1"></i>Liquidación de Platos Seleccionados</h6>
-                                    <small class="text-muted" id="splitItemsCountDisplay" style="font-size: 0.78rem;">0 plato(s) / ítem(s) seleccionados</small>
-                                </div>
-
-                                {{-- 0. Bloque Destacado: Venta a Crédito / Fiado --}}
-                                <div class="split-credit-card p-3 mb-3" id="splitCreditCard">
-                                    <div class="d-flex align-items-center justify-content-between gap-3">
-                                        <label class="d-flex align-items-center gap-2.5 mb-0 min-w-0 flex-grow-1" for="splitCreditSwitch" style="cursor: pointer;">
-                                            <span class="rounded-3 bg-warning-subtle text-warning-emphasis d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px;">
-                                                <i class="bi bi-wallet2 fs-6"></i>
-                                            </span>
-                                            <span class="min-w-0">
-                                                <span class="fw-bold text-dark d-block" style="font-size: 0.9rem; line-height: 1.25;">Despachar bajo Venta a Crédito / Fiado</span>
-                                                <small class="text-muted d-block" style="font-size: 0.74rem;">Enviar platos seleccionados a Cartera</small>
-                                            </span>
-                                        </label>
-                                        <div class="form-check form-switch m-0 p-0 flex-shrink-0">
-                                            <input class="form-check-input m-0" type="checkbox" id="splitCreditSwitch" onchange="toggleSplitCreditMode(this.checked)" autocomplete="off" style="width: 2.75rem; height: 1.45rem; cursor: pointer;">
-                                        </div>
-                                    </div>
-                                    <div id="splitCreditFields" class="mt-3 pt-3 border-top d-none">
-                                        <div class="alert alert-warning py-2 px-2.5 rounded-3 small mb-2.5 d-flex align-items-start gap-2" style="font-size: 0.76rem;">
-                                            <i class="bi bi-exclamation-triangle-fill text-warning flex-shrink-0 mt-0.5"></i>
-                                            <div>
-                                                <strong>Aislamiento de Caja:</strong> El inventario se descontará inmediatamente, pero no sumará dinero en caja hoy.
-                                            </div>
-                                        </div>
-
-                                        <div class="mb-2.5">
-                                            <label class="form-label small fw-bold text-dark mb-1">Cliente Registrado Obligatorio: <span class="text-danger">*</span></label>
-                                            <div class="input-group input-group-sm mb-1.5">
-                                                <span class="input-group-text bg-light text-muted"><i class="bi bi-search"></i></span>
-                                                <input type="text" class="form-control" placeholder="Filtrar por nombre, cédula o teléfono..." oninput="filterCustomerSelectBox(this.value, 'splitCreditCustomerSelect')" autocomplete="off">
-                                            </div>
-                                            <div class="input-group input-group-sm">
-                                                <select id="splitCreditCustomerSelect" class="form-select form-select-sm" onchange="onSplitCreditCustomerChange()">
-                                                    <option value="">-- Seleccione un cliente registrado --</option>
-                                                    @foreach($customers as $c)
-                                                        @if($c->document !== '222222222222')
-                                                            <option value="{{ $c->id }}" data-doc="{{ $c->document ?? '' }}" data-phone="{{ $c->phone ?? '' }}" data-name="{{ $c->name }}" {{ $order->customer_id == $c->id ? 'selected' : '' }}>
-                                                                {{ $c->display_label }}
-                                                            </option>
-                                                        @endif
-                                                    @endforeach
-                                                </select>
-                                                <button type="button" class="btn btn-outline-success px-2.5" onclick="openQuickCustomerModal('split_credit')" title="Crear Cliente Rápido">
-                                                    <i class="bi bi-person-plus-fill"></i>
-                                                </button>
-                                            </div>
-                                            <div id="splitCreditCustomerError" class="text-danger small mt-1.5 d-none fw-semibold" style="font-size: 0.75rem;">
-                                                <i class="bi bi-x-circle me-1"></i>Debe seleccionar un cliente registrado distinto a Consumidor Final.
-                                            </div>
-                                            <div id="splitCreditPhoneHint" class="mt-1.5 d-none">
-                                                <span class="badge rounded-pill fw-normal px-2.5 py-1 d-inline-flex align-items-center gap-1 text-wrap text-start" style="background-color: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; font-size: 0.74rem;">
-                                                    <i class="bi bi-info-circle flex-shrink-0"></i>
-                                                    <span>Recomendado: agregar teléfono para seguimiento de cobro</span>
+                                    @endforeach
+                                @else
+                                    @foreach($order->items->where('status', '!=', 'cancelled')->where('is_paid', true) as $paidItem)
+                                        <tr class="table-light opacity-75">
+                                            <td class="text-center split-cell-check">
+                                                <input type="checkbox" class="form-check-input m-0" checked disabled style="width: 1.35rem; height: 1.35rem;">
+                                            </td>
+                                            <td class="split-cell-info">
+                                                <div class="text-muted text-decoration-line-through text-break">{{ $paidItem->product->nombre }}</div>
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5 mt-0.5" style="font-size: 0.7rem;">
+                                                    <i class="bi bi-check2-all me-1"></i>Pagado
                                                 </span>
-                                            </div>
-                                        </div>
+                                            </td>
+                                            <td class="text-center text-muted font-monospace split-cell-qty">{{ (float)$paidItem->quantity }}</td>
+                                            <td class="text-end d-none d-md-table-cell text-muted small">Liquidado</td>
+                                            <td class="text-end pe-3 text-muted font-monospace split-cell-subtotal split-unit-subtotal">${{ number_format($paidItem->subtotal, 0, ',', '.') }}</td>
+                                        </tr>
+                                    @endforeach
+                                @endif
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
 
-                                        <div class="row g-2">
-                                            <div class="col-12 col-sm-6">
-                                                <label class="form-label small fw-bold text-dark mb-1" style="font-size: 0.74rem;">Fecha Límite de Pago:</label>
-                                                <input type="date" id="splitCreditDueDate" class="form-control form-control-sm" value="{{ now()->addDays(15)->format('Y-m-d') }}">
-                                            </div>
-                                            <div class="col-12 col-sm-6">
-                                                <label class="form-label small fw-bold text-dark mb-1" style="font-size: 0.74rem;">Estado de Cartera:</label>
-                                                <input type="text" class="form-control form-control-sm bg-white fw-bold text-warning-emphasis" readonly value="PENDIENTE DE COBRO">
-                                            </div>
-                                        </div>
+                {{-- BLOQUE 2: GRID DE COBRO (MISMO ORDEN QUE COBRAR TOTAL) --}}
+                <div class="row g-3 g-lg-4">
+                    {{-- COLUMNA IZQUIERDA (7 cols): CRÉDITO/FIADO + MÉTODOS DE PAGO + EFECTIVO + CAMBIO + NOTA --}}
+                    <div class="col-12 col-lg-7">
+                        <div class="card p-3 border rounded-3 bg-white h-100">
+                            {{-- Venta a Crédito / Fiado --}}
+                            <div class="split-credit-card p-3 mb-3" id="splitCreditCard">
+                                <div class="d-flex align-items-center justify-content-between gap-3">
+                                    <label class="d-flex align-items-center gap-2.5 mb-0 min-w-0 flex-grow-1" for="splitCreditSwitch" style="cursor: pointer;">
+                                        <span class="rounded-3 bg-warning-subtle text-warning-emphasis d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px;">
+                                            <i class="bi bi-wallet2 fs-6"></i>
+                                        </span>
+                                        <span class="min-w-0">
+                                            <span class="fw-bold text-dark d-block" style="font-size: 0.9rem;">Despachar bajo Venta a Crédito / Fiado</span>
+                                            <small class="text-muted d-block" style="font-size: 0.74rem;">Enviar platos seleccionados a Cartera del cliente</small>
+                                        </span>
+                                    </label>
+                                    <div class="form-check form-switch m-0 p-0 flex-shrink-0">
+                                        <input class="form-check-input m-0" type="checkbox" id="splitCreditSwitch" onchange="toggleSplitCreditMode(this.checked)" autocomplete="off" style="width: 2.75rem; height: 1.45rem; cursor: pointer;">
                                     </div>
                                 </div>
+                                <div id="splitCreditFields" class="mt-3 pt-3 border-top d-none">
+                                    <div class="alert alert-warning py-2 px-2.5 rounded-3 small mb-2.5 d-flex align-items-start gap-2" style="font-size: 0.76rem;">
+                                        <i class="bi bi-exclamation-triangle-fill text-warning flex-shrink-0 mt-0.5"></i>
+                                        <div>
+                                            <strong>Aislamiento de Caja:</strong> El inventario se descontará inmediatamente, pero no sumará dinero en caja hoy.
+                                        </div>
+                                    </div>
 
-                                {{-- 1. Cliente (Contado) y Descuento (%) en filas amplias --}}
-                                <div class="mb-3">
-                                    <div class="mb-2.5" id="splitStandardClientWrapper">
-                                        <label class="form-label small fw-bold text-dark mb-1">
-                                            <i class="bi bi-person text-success me-1"></i>Cliente / Comprador:
-                                        </label>
+                                    <div class="mb-2.5">
+                                        <label class="form-label small fw-bold text-dark mb-1">Cliente Registrado Obligatorio: <span class="text-danger">*</span></label>
                                         <div class="input-group input-group-sm mb-1.5">
-                                            <span class="input-group-text bg-white text-muted"><i class="bi bi-search"></i></span>
-                                            <input type="text" class="form-control" placeholder="Filtrar cliente por nombre, cédula o teléfono..." oninput="filterCustomerSelectBox(this.value, 'splitItemCustomerSelect')" autocomplete="off">
+                                            <span class="input-group-text bg-light text-muted"><i class="bi bi-search"></i></span>
+                                            <input type="text" class="form-control" placeholder="Filtrar por nombre, cédula o teléfono..." oninput="filterCustomerSelectBox(this.value, 'splitCreditCustomerSelect')" autocomplete="off">
                                         </div>
                                         <div class="input-group input-group-sm">
-                                            <select id="splitItemCustomerSelect" class="form-select form-select-sm">
-                                                <option value="" data-name="Consumidor Final" data-doc="222222222222" data-phone="">Consumidor Final (222222222222)</option>
+                                            <select id="splitCreditCustomerSelect" class="form-select form-select-sm" onchange="onSplitCreditCustomerChange()">
+                                                <option value="">-- Seleccione un cliente registrado --</option>
                                                 @foreach($customers as $c)
                                                     @if($c->document !== '222222222222')
-                                                        <option value="{{ $c->id }}" data-name="{{ $c->name }}" data-doc="{{ $c->document ?? '' }}" data-phone="{{ $c->phone ?? '' }}">
+                                                        <option value="{{ $c->id }}" data-doc="{{ $c->document ?? '' }}" data-phone="{{ $c->phone ?? '' }}" data-name="{{ $c->name }}" {{ $order->customer_id == $c->id ? 'selected' : '' }}>
                                                             {{ $c->display_label }}
                                                         </option>
                                                     @endif
                                                 @endforeach
                                             </select>
-                                            <button type="button" class="btn btn-outline-success px-2.5" onclick="openQuickCustomerModal('split')" title="Crear Cliente Rápido">
+                                            <button type="button" class="btn btn-outline-success px-2.5" onclick="openQuickCustomerModal('split_credit')" title="Crear Cliente Rápido">
                                                 <i class="bi bi-person-plus-fill"></i>
                                             </button>
                                         </div>
+                                        <div id="splitCreditCustomerError" class="text-danger small mt-1.5 d-none fw-semibold" style="font-size: 0.75rem;">
+                                            <i class="bi bi-x-circle me-1"></i>Debe seleccionar un cliente registrado distinto a Consumidor Final.
+                                        </div>
+                                        <div id="splitCreditPhoneHint" class="mt-1.5 d-none">
+                                            <span class="badge rounded-pill fw-normal px-2.5 py-1 d-inline-flex align-items-center gap-1 text-wrap text-start" style="background-color: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; font-size: 0.74rem;">
+                                                <i class="bi bi-info-circle flex-shrink-0"></i>
+                                                <span>Recomendado: agregar teléfono para seguimiento de cobro</span>
+                                            </span>
+                                        </div>
                                     </div>
 
-                                    <div id="splitDiscountWrapper">
-                                        <div class="d-flex justify-content-between align-items-center gap-2 bg-white border rounded-3 px-2.5 py-2">
-                                            <label class="form-label small fw-bold text-dark mb-0 flex-shrink-0">
-                                                <i class="bi bi-tag text-danger me-1"></i>Descuento (%):
-                                            </label>
-                                            <div class="input-group" style="max-width: 175px;">
-                                                <button type="button" class="btn btn-outline-secondary px-2.5 fw-bold" style="min-height: 36px;" onclick="changeSplitDiscount(-5)">-</button>
-                                                <input type="number" id="splitItemDiscountPercent" class="form-control text-center fw-bold font-monospace no-spinners" style="min-width: 64px;" min="0" max="100" step="5" value="0" oninput="onSplitDiscountInput()">
-                                                <button type="button" class="btn btn-outline-secondary px-2.5 fw-bold" style="min-height: 36px;" onclick="changeSplitDiscount(5)">+</button>
-                                            </div>
+                                    <div class="row g-2">
+                                        <div class="col-12 col-sm-6">
+                                            <label class="form-label small fw-bold text-dark mb-1" style="font-size: 0.74rem;">Fecha Límite de Pago:</label>
+                                            <input type="date" id="splitCreditDueDate" class="form-control form-control-sm" value="{{ now()->addDays(15)->format('Y-m-d') }}">
+                                        </div>
+                                        <div class="col-12 col-sm-6">
+                                            <label class="form-label small fw-bold text-dark mb-1" style="font-size: 0.74rem;">Estado de Cartera:</label>
+                                            <input type="text" class="form-control form-control-sm bg-white fw-bold text-warning-emphasis" readonly value="PENDIENTE DE COBRO">
                                         </div>
                                     </div>
                                 </div>
+                            </div>
 
-                                {{-- 2. Switches Táctiles de Propina e Impuesto --}}
-                                <div class="card p-2.5 p-md-3 border rounded-3 mb-3 bg-white">
+                            {{-- Métodos de Pago Mixtos --}}
+                            <div id="splitStandardPaymentsSection">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                    <span class="fw-bold text-dark small text-uppercase mb-0">
+                                        <i class="bi bi-credit-card-2-front text-success me-1"></i>Métodos de Pago
+                                    </span>
+                                    <div class="d-flex gap-1.5 flex-wrap">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary py-0.5 px-2.5 rounded-pill fw-semibold" onclick="splitPartialHalf()" style="font-size: 0.74rem;">
+                                            <i class="bi bi-columns-gap me-1"></i>50/50
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-success py-0.5 px-2.5 rounded-pill fw-semibold" onclick="addSplitPaymentLine()" id="btnSplitAddPayment" style="font-size: 0.74rem;">
+                                            <i class="bi bi-plus-circle me-1"></i>Agregar método
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div id="splitNoItemsAlert" class="alert alert-info py-2 px-3 rounded-3 small mb-2 d-flex align-items-center gap-2">
+                                    <i class="bi bi-info-circle-fill fs-5 text-info flex-shrink-0"></i>
+                                    <span>Seleccione al menos un plato arriba para habilitar las líneas de pago.</span>
+                                </div>
+
+                                <div id="splitPaymentLinesContainer" class="d-flex flex-column gap-2 mb-2"></div>
+
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 mb-2 border-top small">
+                                    <span class="text-muted">Total Cubierto: <strong class="font-monospace text-dark" id="splitCoveredText">$0</strong></span>
+                                    <span class="badge bg-light text-muted border font-monospace px-2 py-1" id="splitCoveredBadge">$0 (Exacto)</span>
+                                </div>
+
+                                <div id="splitCashShortcuts" class="d-flex flex-wrap align-items-center gap-1.5 pt-2 border-top mb-2">
+                                    <span class="small text-muted fw-semibold me-1" style="font-size: 0.73rem;"><i class="bi bi-lightning-charge text-warning me-1"></i>Efectivo:</span>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.73rem;" onclick="setSplitCashQuick('exact')">Exacto</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.73rem;" onclick="setSplitCashQuick(10000)">$10.000</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.73rem;" onclick="setSplitCashQuick(20000)">$20.000</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.73rem;" onclick="setSplitCashQuick(50000)">$50.000</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.73rem;" onclick="setSplitCashQuick(100000)">$100.000</button>
+                                </div>
+
+                                <div class="py-2 px-3 rounded-3 mb-3" id="splitChangeBox" style="background-color: #ecfdf5; border: 1px solid #a7f3d0;">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                        <span class="small fw-bold text-muted text-uppercase" style="font-size: 0.7rem;">Cambio / Vuelto al Cliente</span>
+                                        <h5 class="fw-black mb-0 text-success font-monospace" id="splitChangeDisplay">$0</h5>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- Observaciones de Facturación --}}
+                            <div class="mt-auto pt-2 border-top">
+                                <label class="form-label small fw-semibold text-dark mb-1" for="splitItemNotes">Observaciones de esta Factura Individual (Opcional):</label>
+                                <input type="text" id="splitItemNotes" class="form-control form-control-sm" placeholder="Ej: Cuenta comensal 1, transferencia verificada...">
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- COLUMNA DERECHA (5 cols): CLIENTE + DESCUENTO + PROPINA/INC + DESGLOSE DE PLATOS + TOTAL --}}
+                    <div class="col-12 col-lg-5">
+                        <div class="card p-3 border rounded-3 bg-light h-100 d-flex flex-column justify-content-between">
+                            <div>
+                                <h6 class="fw-bold text-uppercase text-muted small mb-2.5">
+                                    <i class="bi bi-calculator me-1"></i>Resumen de Cobro Individual
+                                </h6>
+
+                                {{-- Cliente Facturación (Contado) --}}
+                                <div class="mb-2.5" id="splitStandardClientWrapper">
+                                    <label class="form-label small fw-bold text-dark mb-1">
+                                        <i class="bi bi-person text-success me-1"></i>Cliente Facturación:
+                                    </label>
+                                    <div class="input-group input-group-sm mb-1">
+                                        <span class="input-group-text bg-white text-muted"><i class="bi bi-search"></i></span>
+                                        <input type="text" class="form-control" placeholder="Filtrar por cédula o nombre..." oninput="filterCustomerSelectBox(this.value, 'splitItemCustomerSelect')" autocomplete="off">
+                                    </div>
+                                    <div class="input-group input-group-sm">
+                                        <select id="splitItemCustomerSelect" class="form-select form-select-sm">
+                                            <option value="" data-name="Consumidor Final" data-doc="222222222222" data-phone="">Consumidor Final (222222222222)</option>
+                                            @foreach($customers as $c)
+                                                @if($c->document !== '222222222222')
+                                                    <option value="{{ $c->id }}" data-name="{{ $c->name }}" data-doc="{{ $c->document ?? '' }}" data-phone="{{ $c->phone ?? '' }}">
+                                                        {{ $c->display_label }}
+                                                    </option>
+                                                @endif
+                                            @endforeach
+                                        </select>
+                                        <button type="button" class="btn btn-outline-success" onclick="openQuickCustomerModal('split')" title="Crear Cliente Rápido">
+                                            <i class="bi bi-person-plus-fill"></i>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {{-- Descuento (%) --}}
+                                <div class="mb-2.5" id="splitDiscountWrapper">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label class="form-label small fw-bold text-dark mb-0">
+                                            <i class="bi bi-tag text-danger me-1"></i>Descuento (%):
+                                        </label>
+                                        <span class="small text-muted font-monospace" id="splitDiscountAmountLabel">$0</span>
+                                    </div>
+                                    <div class="input-group">
+                                        <button type="button" class="btn btn-outline-secondary px-2.5 fw-bold" onclick="changeSplitDiscount(-5)">-</button>
+                                        <input type="number" id="splitItemDiscountPercent" class="form-control text-center fw-bold font-monospace no-spinners" min="0" max="100" step="5" value="0" oninput="onSplitDiscountInput()">
+                                        <button type="button" class="btn btn-outline-secondary px-2.5 fw-bold" onclick="changeSplitDiscount(5)">+</button>
+                                    </div>
+                                </div>
+
+                                {{-- Switches Propina e Impuesto --}}
+                                <div class="card p-2.5 border rounded-3 mb-2.5 bg-white">
                                     @if($order->order_type === 'table')
-                                        <div class="d-flex align-items-center justify-content-between gap-3 mb-2">
-                                            <div class="min-w-0">
+                                        <div class="d-flex align-items-center justify-content-between mb-1.5">
+                                            <div>
                                                 <label class="form-check-label small fw-bold text-dark cursor-pointer d-block mb-0" for="splitItemTipSwitch">
                                                     <i class="bi bi-heart-fill text-success me-1"></i>Propina Voluntaria (10%)
                                                 </label>
-                                                <small class="text-muted d-block" style="font-size: 0.72rem;">Sugerido voluntario</small>
+                                                <small class="text-muted" style="font-size: 0.72rem;">Sugerido voluntario</small>
                                             </div>
-                                            <div class="form-check form-switch m-0 p-0 flex-shrink-0">
-                                                <input class="form-check-input m-0" type="checkbox" id="splitItemTipSwitch" onchange="toggleSplitTip(this.checked)" style="width: 2.5rem; height: 1.35rem; cursor: pointer;">
+                                            <div class="form-check form-switch m-0">
+                                                <input class="form-check-input" type="checkbox" id="splitItemTipSwitch" onchange="toggleSplitTip(this.checked)" style="width: 2.3em; height: 1.25em; cursor: pointer;">
                                             </div>
                                         </div>
-                                        <div id="splitItemTipCustomContainer" class="d-none pt-2 border-top mb-2">
+                                        <div id="splitItemTipCustomContainer" class="d-none pt-1.5 border-top mb-1">
                                             <div class="input-group input-group-sm">
                                                 <span class="input-group-text bg-light text-muted small">Monto Propina: $</span>
                                                 <input type="text" inputmode="numeric" id="splitItemTipAmount" class="form-control form-control-sm text-end fw-bold text-success font-monospace cop-currency-input" value="0" oninput="onSplitTipAmountChange()">
                                             </div>
                                         </div>
                                     @endif
-                                    <div class="d-flex align-items-center justify-content-between gap-3 {{ $order->order_type === 'table' ? 'pt-2 border-top' : '' }}">
-                                        <div class="min-w-0">
+                                    <div class="d-flex align-items-center justify-content-between {{ $order->order_type === 'table' ? 'pt-1.5 border-top' : '' }}">
+                                        <div>
                                             <label class="form-check-label small fw-bold text-dark cursor-pointer d-block mb-0" for="splitItemTaxSwitch">
                                                 <i class="bi bi-receipt text-info me-1"></i>Impuesto (INC 8%)
                                             </label>
-                                            <small class="text-muted d-block" style="font-size: 0.72rem;">Consumo gravable nacional</small>
+                                            <small class="text-muted" style="font-size: 0.72rem;">Consumo gravable nacional</small>
                                         </div>
-                                        <div class="form-check form-switch m-0 p-0 flex-shrink-0">
-                                            <input class="form-check-input m-0" type="checkbox" id="splitItemTaxSwitch" onchange="toggleSplitTax(this.checked)" style="width: 2.5rem; height: 1.35rem; cursor: pointer;">
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {{-- 3. Tarjeta de Desglose Dinámico --}}
-                                <div class="card p-3 border rounded-3 mb-3 bg-white" id="splitSummaryCard">
-                                    <div class="d-flex justify-content-between align-items-center gap-2 mb-1.5">
-                                        <span class="text-muted small">Subtotal Platos (<span id="splitSummaryCountBadge">0</span> ref):</span>
-                                        <span class="fw-semibold font-monospace text-dark split-total-num" id="splitSummarySubtotal">$0</span>
-                                    </div>
-                                    <div class="d-flex justify-content-between align-items-center gap-2 mb-1.5 d-none" id="splitSummaryDiscountRow">
-                                        <span class="text-danger small">Descuento (<span id="splitSummaryDiscountPercent">0</span>%):</span>
-                                        <span class="fw-bold font-monospace text-danger split-total-num" id="splitSummaryDiscount">-$0</span>
-                                    </div>
-                                    <div class="d-flex justify-content-between align-items-center gap-2 mb-1.5 d-none" id="splitSummaryTipRow">
-                                        <span class="text-success small"><i class="bi bi-heart me-1"></i>Propina voluntaria:</span>
-                                        <span class="fw-bold font-monospace text-success split-total-num" id="splitSummaryTip">+$0</span>
-                                    </div>
-                                    <div class="d-flex justify-content-between align-items-center gap-2 mb-1.5 d-none" id="splitSummaryTaxRow">
-                                        <span class="text-info-emphasis small"><i class="bi bi-receipt me-1"></i>Impuesto (INC 8%):</span>
-                                        <span class="fw-bold font-monospace text-dark split-total-num" id="splitSummaryTax">+$0</span>
-                                    </div>
-                                    <hr class="my-2 border-secondary opacity-25">
-                                    <div class="d-flex justify-content-between align-items-center gap-2">
-                                        <span class="fw-bold text-dark small text-uppercase">Total a Liquidar:</span>
-                                        <h3 class="fw-black font-monospace mb-0 split-total-num" id="splitItemsSelectedTotal" style="color: #10B981;">$0</h3>
-                                    </div>
-                                </div>
-
-                                {{-- 4. Métodos de Pago Mixtos y Atajos de Efectivo --}}
-                                <div class="mb-2" id="splitStandardPaymentsSection">
-                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                                        <label class="form-label small fw-bold text-dark mb-0">
-                                            <i class="bi bi-wallet2 text-success me-1"></i>Métodos de Pago
-                                        </label>
-                                        <div class="d-flex gap-1.5 flex-wrap">
-                                            <button type="button" class="btn btn-sm btn-outline-secondary py-0.5 px-2.5 rounded-pill fw-semibold" onclick="splitPartialHalf()" style="font-size: 0.74rem; white-space: nowrap;">
-                                                <i class="bi bi-columns-gap me-1"></i>50/50
-                                            </button>
-                                            <button type="button" class="btn btn-sm btn-outline-success py-0.5 px-2.5 rounded-pill fw-semibold flex-shrink-0" onclick="addSplitPaymentLine()" id="btnSplitAddPayment" style="font-size: 0.74rem; white-space: nowrap;">
-                                                <i class="bi bi-plus-circle me-1"></i>Agregar método
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    {{-- Alerta informativa cuando no hay platos seleccionados --}}
-                                    <div id="splitNoItemsAlert" class="alert alert-info py-2 px-3 rounded-3 small mb-2 d-flex align-items-center gap-2">
-                                        <i class="bi bi-info-circle-fill fs-5 text-info flex-shrink-0"></i>
-                                        <span>Seleccione al menos un plato en la lista.</span>
-                                    </div>
-
-                                    <div id="splitPaymentLinesContainer" class="vstack gap-1.5 mb-2"></div>
-
-                                    {{-- Barra de Resumen en Tiempo Real y Atajos Rápidos de Efectivo --}}
-                                    <div class="pt-1.5 border-top" id="splitCashShortcuts">
-                                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1.5 py-1 px-2 bg-light rounded-3 border">
-                                            <span class="small text-muted fw-semibold" style="font-size: 0.74rem;">
-                                                Cubierto: <strong class="text-dark font-monospace split-total-num" id="splitCoveredText">$0</strong>
-                                            </span>
-                                            <span class="badge bg-light text-muted border font-monospace px-2 py-0.5 text-wrap text-start" id="splitCoveredBadge" style="font-size: 0.71rem;">$0 (Exacto)</span>
-                                        </div>
-                                        <div class="d-flex flex-wrap align-items-center gap-1 mb-1.5">
-                                            <span class="small text-muted fw-semibold me-1" style="font-size: 0.72rem;"><i class="bi bi-lightning-charge text-warning me-1"></i>Efectivo:</span>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.72rem;" onclick="setSplitCashQuick('exact')">Exacto</button>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.72rem;" onclick="setSplitCashQuick(10000)">$10.000</button>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.72rem;" onclick="setSplitCashQuick(20000)">$20.000</button>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.72rem;" onclick="setSplitCashQuick(50000)">$50.000</button>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0.5 fw-semibold rounded-pill" style="font-size: 0.72rem;" onclick="setSplitCashQuick(100000)">$100.000</button>
-                                        </div>
-                                    </div>
-
-                                    {{-- Caja Destacada de Cambio / Vuelto al Cliente --}}
-                                    <div class="py-2 px-2.5 rounded-3 mt-1.5" id="splitChangeBox" style="background-color: #ecfdf5; border: 1px solid #a7f3d0; transition: all 0.2s ease;">
-                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                            <span class="small fw-bold text-muted text-uppercase" style="font-size: 0.7rem;">Cambio / Vuelto:</span>
-                                            <h5 class="fw-black mb-0 text-success font-monospace split-total-num" id="splitChangeDisplay">$0</h5>
+                                        <div class="form-check form-switch m-0">
+                                            <input class="form-check-input" type="checkbox" id="splitItemTaxSwitch" onchange="toggleSplitTax(this.checked)" style="width: 2.3em; height: 1.25em; cursor: pointer;">
                                         </div>
                                     </div>
                                 </div>
 
-                                {{-- 5. Observaciones de Facturación (Opcional) --}}
-                                <div class="mb-2">
-                                    <label class="form-label small fw-semibold text-muted mb-1">Observaciones de Facturación (Opcional):</label>
-                                    <input type="text" id="splitItemNotes" class="form-control form-control-sm" placeholder="Ej: Pago individual comensal 1, transferencia aprobada...">
+                                {{-- Desglose detallado de Subtotales --}}
+                                <div class="rounded-3 bg-white border p-2.5 mb-2 small d-none" id="splitBreakdownCard">
+                                    <div class="d-flex justify-content-between text-muted mb-0.5">
+                                        <span>Platos base:</span>
+                                        <span class="fw-semibold text-dark font-monospace" id="splitBreakdownBase">$0</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between text-success mb-0.5 d-none" id="splitBreakdownOptsRow">
+                                        <span>Agrandados / opciones:</span>
+                                        <span class="fw-semibold font-monospace" id="splitBreakdownOpts">+$0</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between text-success d-none" id="splitBreakdownAddsRow">
+                                        <span>Adiciones / extras:</span>
+                                        <span class="fw-semibold font-monospace" id="splitBreakdownAdds">+$0</span>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="text-muted small">Subtotal Seleccionado (<span id="splitSummaryCountBadge">0</span> ref):</span>
+                                    <span class="fw-semibold font-monospace text-dark" id="splitSummarySubtotal">$0</span>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center mb-1 d-none" id="splitSummaryDiscountRow">
+                                    <span class="text-danger small">Descuento (<span id="splitSummaryDiscountPercent">0</span>%):</span>
+                                    <span class="fw-bold font-monospace text-danger" id="splitSummaryDiscount">-$0</span>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center mb-1 d-none" id="splitSummaryTipRow">
+                                    <span class="text-success small"><i class="bi bi-heart me-1"></i>Propina voluntaria:</span>
+                                    <span class="fw-bold font-monospace text-success" id="splitSummaryTip">+$0</span>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center mb-1 d-none" id="splitSummaryTaxRow">
+                                    <span class="text-info-emphasis small"><i class="bi bi-receipt me-1"></i>Impuesto (INC 8%):</span>
+                                    <span class="fw-bold font-monospace text-dark" id="splitSummaryTax">+$0</span>
                                 </div>
                             </div>
 
-                            {{-- 6. Botones de Acción (Imprimir Factura vs Cerrar Venta) --}}
-                            <div class="mt-3 pt-3 border-top">
-                                <div class="d-flex flex-column gap-2">
-                                    <button type="button" class="btn btn-outline-secondary w-100 py-2 rounded-pill fw-bold split-touch-btn d-flex justify-content-center align-items-center gap-2" id="btnPartialPreBill" onclick="printPartialPreBill()">
-                                        <i class="bi bi-printer"></i>
-                                        <span>Imprimir Pre-cuenta (Platos Seleccionados)</span>
-                                    </button>
-                                    <button type="button" class="btn btn-success w-100 py-2.5 rounded-pill fw-bold shadow-sm split-touch-btn d-flex justify-content-center align-items-center gap-2" id="btnSubmitItemSplitPrint" onclick="submitItemSplit(true)" style="background-color: #10B981; border-color: #10B981; min-height: 46px;">
-                                        <i class="bi bi-printer-fill fs-5"></i>
-                                        <span>Imprimir Factura</span>
-                                    </button>
-                                    <button type="button" class="btn btn-outline-dark w-100 py-2.5 rounded-pill fw-bold split-touch-btn d-flex justify-content-center align-items-center gap-2" id="btnSubmitItemSplitClose" onclick="submitItemSplit(false)" style="min-height: 46px;">
-                                        <i class="bi bi-check2-circle fs-5"></i>
-                                        <span>Cerrar Venta (Sin Factura)</span>
-                                    </button>
-                                </div>
-                                <small class="text-muted text-center d-block mt-2" style="font-size: 0.72rem;">
-                                    Descuenta los platos de la comanda y mantiene pendientes los restantes hasta liberar la mesa.
-                                </small>
+                            {{-- Caja Destacada de Total a Liquidar --}}
+                            <div class="bg-white p-3 rounded-3 border mt-2 text-center shadow-sm">
+                                <span class="text-muted small d-block text-uppercase fw-bold" style="font-size: 0.72rem; letter-spacing: 0.5px;">TOTAL A LIQUIDAR</span>
+                                <span class="fw-black fs-2 font-monospace d-block" id="splitItemsSelectedTotal" style="color: #10B981;">$0</span>
                             </div>
                         </div>
                     </div>
+                </div>
+            </div>
+
+            {{-- Footer Fijo Limpio y Organizado --}}
+            <div class="modal-footer bg-light border-top py-2.5 px-3 px-md-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold" id="btnPartialPreBill" onclick="printPartialPreBill()">
+                        <i class="bi bi-printer me-1"></i> Pre-cuenta Individual
+                    </button>
+                    <small class="text-muted d-none d-xl-inline" style="font-size: 0.74rem;">Mantiene los demás platos en la mesa.</small>
+                </div>
+                <div class="d-flex flex-wrap gap-2 ms-auto">
+                    <button type="button" class="btn btn-light border rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-outline-dark rounded-pill px-3 fw-bold" id="btnSubmitItemSplitClose" onclick="submitItemSplit(false)">
+                        <i class="bi bi-check2-circle me-1"></i> Cerrar Venta (Sin Factura)
+                    </button>
+                    <button type="button" class="btn btn-califit rounded-pill px-4 fw-bold shadow-sm" id="btnSubmitItemSplitPrint" onclick="submitItemSplit(true)">
+                        <i class="bi bi-printer-fill me-1"></i> Imprimir Factura
+                    </button>
                 </div>
             </div>
         </div>
@@ -2366,6 +2534,7 @@ async function submitBatch() {
         return;
     }
 
+    const batchOrderNotesInp = document.getElementById('batchOrderNotesInput');
     const payload = {
         items: stagedBatchItems.map(item => ({
             product_id: item.product_id,
@@ -2376,7 +2545,9 @@ async function submitBatch() {
                 quantity: a.quantity
             })),
             options: item.options || []
-        }))
+        })),
+        order_notes: batchOrderNotesInp ? batchOrderNotesInp.value.trim() : null,
+        replace_order_notes: true
     };
 
     const btn = document.getElementById('btnSubmitBatch');
@@ -2735,7 +2906,7 @@ function recalculateSettleOrderTotal() {
         }
         renderSettlePaymentLines();
     } else {
-        recalculateSettleSummary();
+        renderSettlePaymentLines();
     }
 }
 
@@ -3189,16 +3360,16 @@ function updateSplitActionButtonState() {
 
     if (btnPrint) {
         btnPrint.innerHTML = splitIsCredit
-            ? '<i class="bi bi-printer-fill fs-5"></i> <span>Crédito e Imprimir Factura</span>'
-            : '<i class="bi bi-printer-fill fs-5"></i> <span>Imprimir Factura</span>';
+            ? '<i class="bi bi-printer-fill me-1"></i> Crédito e Imprimir Factura'
+            : '<i class="bi bi-printer-fill me-1"></i> Imprimir Factura';
         btnPrint.style.backgroundColor = splitIsCredit ? '#D97706' : '#10B981';
         btnPrint.style.borderColor = splitIsCredit ? '#D97706' : '#10B981';
         btnPrint.disabled = isDisabled;
     }
     if (btnClose) {
         btnClose.innerHTML = splitIsCredit
-            ? '<i class="bi bi-wallet2 fs-5"></i> <span>Cerrar Crédito (Sin Factura)</span>'
-            : '<i class="bi bi-check2-circle fs-5"></i> <span>Cerrar Venta (Sin Factura)</span>';
+            ? '<i class="bi bi-wallet2 me-1"></i> Cerrar Crédito (Sin Factura)'
+            : '<i class="bi bi-check2-circle me-1"></i> Cerrar Venta (Sin Factura)';
         btnClose.disabled = isDisabled;
     }
 }
@@ -3307,22 +3478,53 @@ function calculateItemSplitTotal() {
     const checkboxes = document.querySelectorAll('.split-item-checkbox:checked');
     syncSplitRowVisualStates();
     let subtotal = 0;
+    let baseSum = 0;
+    let optsSum = 0;
+    let addsSum = 0;
     checkboxes.forEach(cb => {
         subtotal += parseFloat(cb.dataset.subtotal) || 0;
+        baseSum += parseFloat(cb.dataset.baseSub) || 0;
+        optsSum += parseFloat(cb.dataset.optsSub) || 0;
+        addsSum += parseFloat(cb.dataset.addsSub) || 0;
     });
+    subtotal = Math.round(subtotal);
+    baseSum = Math.round(baseSum);
+    optsSum = Math.round(optsSum);
+    addsSum = Math.round(addsSum);
 
     splitSubtotal = subtotal;
 
     const count = checkboxes.length;
     const countDisplay = document.getElementById('splitItemsCountDisplay');
-    if (countDisplay) countDisplay.innerText = `${count} plato(s) / ítem(s) seleccionados`;
+    if (countDisplay) countDisplay.innerText = `${count} plato(s) seleccionados`;
     const countBadge = document.getElementById('splitSummaryCountBadge');
     if (countBadge) countBadge.innerText = count;
+
+    const bdCard = document.getElementById('splitBreakdownCard');
+    if (bdCard) {
+        if (count > 0 && (optsSum > 0 || addsSum > 0)) {
+            bdCard.classList.remove('d-none');
+            const bdBase = document.getElementById('splitBreakdownBase');
+            const bdOptsRow = document.getElementById('splitBreakdownOptsRow');
+            const bdOpts = document.getElementById('splitBreakdownOpts');
+            const bdAddsRow = document.getElementById('splitBreakdownAddsRow');
+            const bdAdds = document.getElementById('splitBreakdownAdds');
+            if (bdBase) bdBase.textContent = '$' + baseSum.toLocaleString('es-CO');
+            if (bdOptsRow) bdOptsRow.classList.toggle('d-none', optsSum <= 0);
+            if (bdOpts) bdOpts.textContent = '+$' + optsSum.toLocaleString('es-CO');
+            if (bdAddsRow) bdAddsRow.classList.toggle('d-none', addsSum <= 0);
+            if (bdAdds) bdAdds.textContent = '+$' + addsSum.toLocaleString('es-CO');
+        } else {
+            bdCard.classList.add('d-none');
+        }
+    }
 
     const subtotalEl = document.getElementById('splitSummarySubtotal');
     if (subtotalEl) subtotalEl.innerText = '$' + subtotal.toLocaleString('es-CO');
 
     splitDiscount = Math.round(subtotal * (splitDiscountPercent / 100));
+    const discLbl = document.getElementById('splitDiscountAmountLabel');
+    if (discLbl) discLbl.textContent = splitDiscount > 0 ? '-$' + splitDiscount.toLocaleString('es-CO') : '$0';
     const discRow = document.getElementById('splitSummaryDiscountRow');
     if (discRow) {
         if (splitDiscount > 0) {
@@ -3339,7 +3541,7 @@ function calculateItemSplitTotal() {
         const amtInp = document.getElementById('splitItemTipAmount');
         if (amtInp) amtInp.value = window.CalifitPayUI ? window.CalifitPayUI.fmtInput(splitTipAmount) : splitTipAmount;
     }
-    splitTip = splitTipActive ? splitTipAmount : 0;
+    splitTip = splitTipActive ? Math.round(splitTipAmount) : 0;
     const tipRow = document.getElementById('splitSummaryTipRow');
     if (tipRow) {
         if (splitTipActive && splitTip > 0) {
@@ -3398,7 +3600,7 @@ function calculateItemSplitTotal() {
         }
         renderSplitPaymentLines();
     } else {
-        recalculateSplitPaymentSummary();
+        renderSplitPaymentLines();
     }
 
     updateSplitActionButtonState();
@@ -3633,7 +3835,7 @@ async function printPartialPreBill() {
 async function submitItemSplit(shouldPrintSplit = true) {
     const selectionPayload = getSelectedSplitSelectionPayload();
     if (!selectionPayload.length || splitSubtotal <= 0) {
-        califitNotify('Debe seleccionar al menos un plato pendiente en la columna izquierda para liquidar.', 'warning', 'Platos Requeridos');
+        califitNotify('Debe seleccionar al menos un plato pendiente en el Paso 1 para liquidar.', 'warning', 'Platos Requeridos');
         return;
     }
 

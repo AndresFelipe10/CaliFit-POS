@@ -116,9 +116,14 @@
                     </thead>
                     <tbody>
                         @foreach ($sale->details as $detail)
+                            @php
+                                $detOptExtraTotal = (float) ($detail->options?->sum('subtotal') ?? 0);
+                                $detAddTotal = (float) ($detail->additions?->sum('subtotal') ?? 0);
+                                $detFullTotal = (float) $detail->subtotal + $detOptExtraTotal + $detAddTotal;
+                            @endphp
                             <tr>
                                 <td class="ps-4">
-                                    <span class="fw-semibold">{{ $detail->product->name }}</span>
+                                    <span class="fw-semibold">{{ $detail->product->nombre ?? $detail->product->name }}</span>
                                     @if ($detail->product->sku)
                                         <small class="text-muted font-monospace ms-2">{{ $detail->product->sku }}</small>
                                     @endif
@@ -128,7 +133,7 @@
                                                 <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.72rem;">
                                                     {{ $opt->group_name }}: {{ $opt->option_name }}
                                                     @if ((float) $opt->extra_price > 0)
-                                                        (+${{ number_format($opt->extra_price, 0, ',', '.') }})
+                                                        (+${{ number_format($opt->subtotal, 0, ',', '.') }})
                                                     @endif
                                                 </span>
                                             @endforeach
@@ -137,14 +142,19 @@
                                     @if ($detail->additions && $detail->additions->isNotEmpty())
                                         <div class="small text-muted mt-1">
                                             @foreach ($detail->additions as $add)
-                                                <div>+ {{ $add->addition->nombre ?? 'Adición' }} (x{{ (float) $add->quantity }}) — ${{ number_format($add->subtotal, 0, ',', '.') }}</div>
+                                                <div>+ {{ $add->addition->nombre ?? 'Adición' }} (x{{ (float) $add->quantity }}) — +${{ number_format($add->subtotal, 0, ',', '.') }}</div>
                                             @endforeach
                                         </div>
                                     @endif
                                 </td>
                                 <td class="text-center">{{ $detail->quantity }}</td>
                                 <td class="text-end">${{ number_format($detail->unit_price, 0, ',', '.') }}</td>
-                                <td class="text-end pe-4 fw-semibold">${{ number_format($detail->subtotal, 0, ',', '.') }}</td>
+                                <td class="text-end pe-4 fw-semibold">
+                                    ${{ number_format($detFullTotal, 0, ',', '.') }}
+                                    @if ($detOptExtraTotal > 0 || $detAddTotal > 0)
+                                        <small class="text-muted d-block fw-normal" style="font-size: 0.72rem;">Base: ${{ number_format($detail->subtotal, 0, ',', '.') }}</small>
+                                    @endif
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>

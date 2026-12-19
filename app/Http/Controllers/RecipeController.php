@@ -28,7 +28,7 @@ class RecipeController extends Controller
      */
     public function index(Request $request): View|RedirectResponse
     {
-        if ($clearRedirect = $this->syncStickyFilters($request, 'recipes', ['search', 'category_id', 'status'], 'recipes.index')) {
+        if ($clearRedirect = $this->syncStickyFilters($request, 'recipes', ['search', 'tipo', 'category_id', 'status'], 'recipes.index')) {
             return $clearRedirect;
         }
 
@@ -39,8 +39,17 @@ class RecipeController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('nombre', 'like', "%{$search}%")
                   ->orWhere('sku', 'like', "%{$search}%")
-                  ->orWhere('descripcion', 'like', "%{$search}%");
+                  ->orWhere('descripcion', 'like', "%{$search}%")
+                  ->orWhereHas('receta.items.ingredient', function ($iq) use ($search) {
+                      $iq->where('nombre', 'like', "%{$search}%");
+                  });
             });
+        }
+
+        if ($tipo = $request->input('tipo')) {
+            if (in_array($tipo, Product::RECIPE_TYPES, true)) {
+                $query->where('tipo_producto', $tipo);
+            }
         }
 
         if ($categoryId = $request->input('category_id')) {
@@ -59,10 +68,23 @@ class RecipeController extends Controller
             }
         }
 
+        $allBulkRecipes = (clone $query)
+            ->where(function ($q) {
+                $q->whereHas('receta.items')
+                  ->orWhereHas('optionGroups');
+            })
+            ->orderBy('nombre')
+            ->get(['id', 'nombre', 'sku'])
+            ->map(fn (Product $d) => [
+                'id' => $d->id,
+                'label' => $d->nombre . ' (' . $d->sku . ')',
+            ])
+            ->values();
+
         $dishes = $query->orderBy('nombre')->paginate(15)->withQueryString();
         $categories = Category::menuCategories()->orderBy('name')->get();
 
-        return view('recipes.index', compact('dishes', 'categories'));
+        return view('recipes.index', compact('dishes', 'categories', 'allBulkRecipes'));
     }
 
     /**
@@ -350,5 +372,77 @@ class RecipeController extends Controller
     public function duplicate(Product $product): RedirectResponse
     {
         return app(ProductController::class)->duplicate($product);
+    }
+
+    /**
+     * Elimina de forma segura la fórmula de ingredientes y los grupos de opciones de un plato,
+     * conservando intacto el producto del catálogo y el historial de ventas.
+     */
+    public function destroy(Product $product): RedirectResponse
+    {
+        if (! $product->usesRecipe()) {
+            abort(404, 'Solo los productos con receta poseen fórmulas.');
+        }
+
+        $hadConfig = $this->clearProductRecipe($product);
+
+        if (! $hadConfig) {
+            return $this->redirectWithStickyFilters('recipes.index', 'recipes')
+                ->with('info', "'{$product->nombre}' ya no tenía receta ni opciones configuradas.");
+        }
+
+        return $this->redirectWithStickyFilters('recipes.index', 'recipes')
+            ->with('success', "Receta y opciones eliminadas para '{$product->nombre}'. El producto permanece activo en tu catálogo.");
+    }
+
+    /**
+     * Eliminación múltiple de fórmulas de recetas seleccionadas.
+     */
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['integer', 'min:1'],
+        ]);
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($validated['ids'] ?? [])))));
+        if (empty($ids)) {
+            return $this->redirectWithStickyFilters('recipes.index', 'recipes')
+                ->with('error', 'No seleccionaste ninguna receta para eliminar.');
+        }
+
+        $cleared = 0;
+        foreach (Product::recipeBacked()->whereIn('id', $ids)->get() as $product) {
+            if ($this->clearProductRecipe($product)) {
+                $cleared++;
+            }
+        }
+
+        return $this->redirectWithStickyFilters('recipes.index', 'recipes')
+            ->with('success', "Se eliminó la configuración de receta/opciones de {$cleared} plato(s).");
+    }
+
+    /**
+     * Borra ingredientes de receta y grupos de opciones de un producto en transacción atómica.
+     */
+    protected function clearProductRecipe(Product $product): bool
+    {
+        return DB::transaction(function () use ($product) {
+            $product->loadMissing(['receta.items', 'optionGroups']);
+            $hadRecipeItems = $product->receta && $product->receta->items->isNotEmpty();
+            $hadOptionGroups = $product->optionGroups->isNotEmpty();
+            $hadRecipeRecord = (bool) $product->receta;
+
+            if ($product->receta) {
+                $product->receta->items()->delete();
+                $product->receta->delete();
+            }
+
+            if ($hadOptionGroups) {
+                $product->optionGroups()->delete();
+            }
+
+            return $hadRecipeItems || $hadOptionGroups || $hadRecipeRecord;
+        });
     }
 }

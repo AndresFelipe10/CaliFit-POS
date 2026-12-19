@@ -210,26 +210,71 @@
         <table class="table-items">
             <thead>
                 <tr>
-                    <th style="width: 12%; text-align: left;">CANT</th>
-                    <th style="width: 58%; text-align: left;">DESCRIPCIÓN</th>
+                    <th style="width: 14%; text-align: left; padding-right: 6px;">CANT</th>
+                    <th style="width: 56%; text-align: left; padding-left: 2px;">DESCRIPCIÓN</th>
                     <th style="width: 30%; text-align: right;">VALOR</th>
                 </tr>
             </thead>
             <tbody>
+                @php
+                    $partBaseSum = 0.0;
+                    $partOptsSum = 0.0;
+                    $partAddsSum = 0.0;
+                @endphp
                 @foreach($items as $item)
+                    @php
+                        $pQty = (float) $item->quantity;
+                        $pDishBaseSub = round($pQty * (float) $item->unit_price, 2);
+                        $pDishOptsSub = 0.0;
+                        $pDishAddsSub = 0.0;
+                    @endphp
                     <tr>
-                        <td style="font-weight: 700; white-space: nowrap;">[{{ (int)$item->quantity }}]</td>
-                        <td style="word-wrap: break-word; overflow-wrap: break-word; white-space: normal;">{{ $item->product->nombre }}</td>
-                        <td class="text-right" style="white-space: nowrap; font-weight: bold;">${{ number_format(round((float)$item->quantity * (float)$item->unit_price, 2), 0, ',', '.') }}</td>
+                        <td style="font-weight: 700; white-space: nowrap; padding-right: 6px;">[{{ $pQty }}]</td>
+                        <td style="word-wrap: break-word; overflow-wrap: break-word; white-space: normal; padding-left: 2px;">{{ $item->product->nombre }}</td>
+                        <td class="text-right" style="white-space: nowrap; font-weight: bold;">${{ number_format($pDishBaseSub, 0, ',', '.') }}</td>
                     </tr>
-                    @if($item->additions && $item->additions->count() > 0)
-                        @foreach($item->additions as $add)
+                    @if($item->options && $item->options->count() > 0)
+                        @foreach($item->options as $opt)
+                            @php
+                                $optExtraTotal = round($pQty * (float) ($opt->extra_price ?? 0), 2);
+                                $pDishOptsSub += $optExtraTotal;
+                            @endphp
                             <tr>
                                 <td></td>
-                                <td class="addition-row">• + {{ $add->addition->nombre ?? $add->nombre }} (x{{ (int)$add->quantity }})</td>
-                                <td class="text-right addition-row" style="white-space: nowrap;">+${{ number_format($add->subtotal, 0, ',', '.') }}</td>
+                                <td class="addition-row">• {{ $opt->group_name ? ($opt->group_name . ': ') : '' }}{{ $opt->option_name }}</td>
+                                <td class="text-right addition-row" style="white-space: nowrap;">
+                                    @if($optExtraTotal > 0)
+                                        +${{ number_format($optExtraTotal, 0, ',', '.') }}
+                                    @endif
+                                </td>
                             </tr>
                         @endforeach
+                    @endif
+                    @if($item->additions && $item->additions->count() > 0)
+                        @foreach($item->additions as $add)
+                            @php
+                                $addSubVal = round((float) $add->subtotal, 2);
+                                $pDishAddsSub += $addSubVal;
+                            @endphp
+                            <tr>
+                                <td></td>
+                                <td class="addition-row">• + {{ $add->addition->nombre ?? $add->nombre }} (x{{ (float)$add->quantity }})</td>
+                                <td class="text-right addition-row" style="white-space: nowrap;">+${{ number_format($addSubVal, 0, ',', '.') }}</td>
+                            </tr>
+                        @endforeach
+                    @endif
+                    @php
+                        $partBaseSum += $pDishBaseSub;
+                        $partOptsSum += $pDishOptsSub;
+                        $partAddsSum += $pDishAddsSub;
+                        $pDishFullSub = round($pDishBaseSub + $pDishOptsSub + $pDishAddsSub, 2);
+                    @endphp
+                    @if($pDishOptsSub > 0 || $pDishAddsSub > 0)
+                        <tr>
+                            <td></td>
+                            <td style="font-size: 12px; font-weight: bold; padding-left: 8px; padding-top: 2px; padding-bottom: 5px; border-bottom: 1px dotted #000000;">Subtotal plato:</td>
+                            <td class="text-right" style="white-space: nowrap; font-size: 12.5px; font-weight: bold; padding-top: 2px; padding-bottom: 5px; border-bottom: 1px dotted #000000;">${{ number_format($pDishFullSub, 0, ',', '.') }}</td>
+                        </tr>
                     @endif
                 @endforeach
             </tbody>
@@ -243,7 +288,25 @@
         @endphp
 
         <table style="width: 100%; border-collapse: collapse; font-size: 13.5px;">
-            <tr>
+            @if($partOptsSum > 0 || $partAddsSum > 0)
+                <tr style="font-size: 12px;">
+                    <td>Platos base:</td>
+                    <td class="text-right" style="white-space: nowrap;">${{ number_format($partBaseSum, 0, ',', '.') }}</td>
+                </tr>
+                @if($partOptsSum > 0)
+                    <tr style="font-size: 12px;">
+                        <td>+ Opciones / Extras:</td>
+                        <td class="text-right" style="white-space: nowrap;">+${{ number_format($partOptsSum, 0, ',', '.') }}</td>
+                    </tr>
+                @endif
+                @if($partAddsSum > 0)
+                    <tr style="font-size: 12px;">
+                        <td>+ Adiciones:</td>
+                        <td class="text-right" style="white-space: nowrap;">+${{ number_format($partAddsSum, 0, ',', '.') }}</td>
+                    </tr>
+                @endif
+            @endif
+            <tr class="ticket-bold">
                 <td>Subtotal Platos Seleccionados:</td>
                 <td class="text-right" style="white-space: nowrap;">${{ number_format($subtotal, 0, ',', '.') }}</td>
             </tr>

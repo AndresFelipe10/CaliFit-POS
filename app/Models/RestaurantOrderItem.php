@@ -53,6 +53,16 @@ class RestaurantOrderItem extends Model
         return max(0.0, round((float) $this->quantity - (float) ($this->paid_quantity ?? 0), 3));
     }
 
+    /**
+     * Recargo unitario total por opciones seleccionadas en el plato (agrandados / acompañamientos con costo).
+     */
+    public function getOptionsUnitExtraAttribute(): float
+    {
+        $options = $this->relationLoaded('options') ? $this->options : $this->options()->get();
+
+        return round((float) $options->sum(fn ($opt) => (float) ($opt->extra_price ?? 0)), 2);
+    }
+
     public function getPendingSubtotalAttribute(): float
     {
         $pendingQty = $this->pending_quantity;
@@ -64,7 +74,8 @@ class RestaurantOrderItem extends Model
             return round((float) $this->subtotal, 2);
         }
 
-        $baseSubtotal = round($pendingQty * (float) $this->unit_price, 2);
+        $unitWithOptions = round((float) $this->unit_price + $this->options_unit_extra, 2);
+        $baseSubtotal = round($pendingQty * $unitWithOptions, 2);
         $additionsSubtotal = 0.0;
 
         foreach ($this->additions as $add) {
@@ -89,12 +100,19 @@ class RestaurantOrderItem extends Model
 
         $options = $this->relationLoaded('options') ? $this->options : $this->options()->get();
         if ($options && $options->count() > 0) {
-            $optPrefix = $options->pluck('option_name')->filter()->implode(' · ');
+            $optNames = $options->pluck('option_name')->filter()->values();
+            $optPrefix = $optNames->implode(' · ');
             if ($optPrefix !== '' && $noteClean === $optPrefix) {
                 return '';
             }
             if ($optPrefix !== '' && str_starts_with($noteClean, $optPrefix . ' | ')) {
                 $noteClean = trim(substr($noteClean, strlen($optPrefix . ' | ')));
+            } elseif (str_contains($noteClean, ' | ')) {
+                [$maybeSummary, $rest] = explode(' | ', $noteClean, 2);
+                $firstOpt = (string) ($optNames->first() ?? '');
+                if ($firstOpt !== '' && str_starts_with(trim($maybeSummary), $firstOpt)) {
+                    $noteClean = trim($rest);
+                }
             }
         }
 

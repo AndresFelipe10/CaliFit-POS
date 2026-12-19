@@ -403,6 +403,71 @@ class RestaurantOrderController extends Controller
     }
 
     /**
+     * Actualiza o guarda observaciones generales del cliente en una comanda activa (imprime en comandas de cocina).
+     */
+    public function updateNotes(Request $request, RestaurantOrder $order)
+    {
+        if (in_array($order->status, ['closed', 'cancelled'], true)) {
+            $msg = 'No se pueden editar observaciones en una comanda cerrada o cancelada.';
+            return ($request->wantsJson() || $request->ajax())
+                ? response()->json(['success' => false, 'message' => $msg], 422)
+                : redirect()->route('restaurant.orders.show', $order)->with('error', $msg);
+        }
+
+        $validated = $request->validate([
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $newUserNotes = trim((string) ($validated['notes'] ?? ''));
+        $order->notes = $this->mergeOrderNotesWithLegacyMeta($order->notes, $newUserNotes, true);
+        $order->save();
+
+        $msg = $newUserNotes !== ''
+            ? 'Observación general de la mesa guardada correctamente.'
+            : 'Observación general eliminada de la mesa.';
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => $msg,
+                'notes' => $order->clean_notes,
+            ]);
+        }
+
+        return redirect()->route('restaurant.orders.show', $order)->with('success', $msg);
+    }
+
+    protected function mergeOrderNotesWithLegacyMeta(?string $currentRawNotes, string $newNotes, bool $replace): ?string
+    {
+        $newNotes = trim($newNotes);
+        $raw = trim((string) ($currentRawNotes ?? ''));
+
+        $metaParts = [];
+        $existingCleanParts = [];
+        if ($raw !== '') {
+            foreach (array_map('trim', explode('|', $raw)) as $part) {
+                if ($part === '') {
+                    continue;
+                }
+                if (str_starts_with($part, 'Tel:') || str_starts_with($part, 'Dir:')) {
+                    $metaParts[] = $part;
+                } else {
+                    $existingCleanParts[] = $part;
+                }
+            }
+        }
+
+        $finalCleanParts = $replace ? ($newNotes !== '' ? [$newNotes] : []) : $existingCleanParts;
+        if (! $replace && $newNotes !== '' && ! in_array($newNotes, $finalCleanParts, true)) {
+            $finalCleanParts[] = $newNotes;
+        }
+
+        $merged = array_merge($finalCleanParts, $metaParts);
+
+        return ! empty($merged) ? mb_substr(implode(' | ', $merged), 0, 1000) : null;
+    }
+
+    /**
      * Agrega una nueva tanda de ítems (platos y adiciones) a la comanda.
      */
     public function addItems(AddOrderItemsRequest $request, RestaurantOrder $order): JsonResponse
@@ -466,6 +531,18 @@ class RestaurantOrderController extends Controller
                     $this->orderService->attachOptionsToOrderItem($orderItem, $product, $itemData['options'], $quantity);
                 }
             }
+
+                if (array_key_exists('order_notes', $request->validated())) {
+                    $orderNoteVal = trim((string) ($request->validated()['order_notes'] ?? ''));
+                    if ($orderNoteVal !== '' || $request->boolean('replace_order_notes')) {
+                        $lockedOrder->notes = $this->mergeOrderNotesWithLegacyMeta(
+                            $lockedOrder->notes,
+                            $orderNoteVal,
+                            $request->boolean('replace_order_notes')
+                        );
+                        $lockedOrder->save();
+                    }
+                }
 
                 $lockedOrder->recalculateTotals();
 
