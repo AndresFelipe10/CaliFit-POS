@@ -26,6 +26,11 @@ class SimpleXlsxService
     public const STYLE_BADGE_OK = 11;
     public const STYLE_BADGE_WARN = 12;
 
+    public const MAX_ZIP_ENTRIES = 64;
+    public const MAX_UNCOMPRESSED_BYTES = 10485760; // 10 MB
+    public const MAX_ROWS = 5000;
+    public const MAX_COLS = 64;
+
     /**
      * Genera el binario .xlsx para una lista de hojas.
      * Cada hoja: [
@@ -110,53 +115,49 @@ class SimpleXlsxService
         }
 
         try {
+            if ($zip->numFiles > self::MAX_ZIP_ENTRIES) {
+                throw new RuntimeException('El archivo .xlsx excede el número máximo permitido de entradas internas.');
+            }
+
+            $totalBytesRead = 0;
             $sharedStrings = [];
-            $ssContent = $zip->getFromName('xl/sharedStrings.xml');
-            if ($ssContent !== false) {
-                $ssXml = @simplexml_load_string($ssContent);
-                if ($ssXml !== false) {
-                    foreach ($ssXml->si as $si) {
-                        if (isset($si->t)) {
-                            $sharedStrings[] = (string) $si->t;
-                        } else {
-                            $buf = '';
-                            foreach ($si->r as $r) {
-                                $buf .= (string) ($r->t ?? '');
-                            }
-                            $sharedStrings[] = $buf;
+            $ssXml = $this->readZipXmlEntry($zip, 'xl/sharedStrings.xml', $totalBytesRead, false);
+            if ($ssXml !== null) {
+                foreach ($ssXml->si as $si) {
+                    if (isset($si->t)) {
+                        $sharedStrings[] = (string) $si->t;
+                    } else {
+                        $buf = '';
+                        foreach ($si->r as $r) {
+                            $buf .= (string) ($r->t ?? '');
                         }
+                        $sharedStrings[] = $buf;
                     }
                 }
             }
 
             $sheetPath = 'xl/worksheets/sheet1.xml';
             if ($zip->locateName($sheetPath) === false) {
-                $wbXmlStr = $zip->getFromName('xl/workbook.xml');
-                $relsStr = $zip->getFromName('xl/_rels/workbook.xml.rels');
-                if ($wbXmlStr !== false && $relsStr !== false) {
-                    $wbXml = @simplexml_load_string($wbXmlStr);
-                    $relsXml = @simplexml_load_string($relsStr);
-                    if ($wbXml !== false && $relsXml !== false && isset($wbXml->sheets->sheet[0])) {
-                        $attrs = $wbXml->sheets->sheet[0]->attributes('r', true);
-                        $rId = (string) ($attrs['id'] ?? '');
-                        foreach ($relsXml->Relationship as $rel) {
-                            if ((string) $rel['Id'] === $rId) {
-                                $target = ltrim((string) $rel['Target'], '/');
-                                $sheetPath = str_starts_with($target, 'xl/') ? $target : ('xl/' . $target);
-                                break;
+                $wbXml = $this->readZipXmlEntry($zip, 'xl/workbook.xml', $totalBytesRead, false);
+                $relsXml = $this->readZipXmlEntry($zip, 'xl/_rels/workbook.xml.rels', $totalBytesRead, false);
+                if ($wbXml !== null && $relsXml !== null && isset($wbXml->sheets->sheet[0])) {
+                    $attrs = $wbXml->sheets->sheet[0]->attributes('r', true);
+                    $rId = (string) ($attrs['id'] ?? '');
+                    foreach ($relsXml->Relationship as $rel) {
+                        if ((string) $rel['Id'] === $rId) {
+                            $target = ltrim((string) $rel['Target'], '/');
+                            if (str_contains($target, '..') || str_contains($target, '://')) {
+                                throw new RuntimeException('Ruta de hoja inválida dentro del archivo .xlsx.');
                             }
+                            $sheetPath = str_starts_with($target, 'xl/') ? $target : ('xl/' . $target);
+                            break;
                         }
                     }
                 }
             }
 
-            $sheetContent = $zip->getFromName($sheetPath);
-            if ($sheetContent === false) {
-                throw new RuntimeException('No se encontró la hoja principal en el archivo .xlsx.');
-            }
-
-            $sheetXml = @simplexml_load_string($sheetContent);
-            if ($sheetXml === false) {
+            $sheetXml = $this->readZipXmlEntry($zip, $sheetPath, $totalBytesRead, true);
+            if ($sheetXml === null) {
                 throw new RuntimeException('No se pudo leer el contenido XML de la hoja Excel.');
             }
 
@@ -165,7 +166,13 @@ class SimpleXlsxService
                 return [];
             }
 
+            $rowCount = 0;
             foreach ($sheetXml->sheetData->row as $rowEl) {
+                $rowCount++;
+                if ($rowCount > self::MAX_ROWS) {
+                    throw new RuntimeException('El archivo .xlsx excede el máximo permitido de ' . self::MAX_ROWS . ' filas.');
+                }
+
                 $rowArr = [];
                 $maxCol = -1;
                 foreach ($rowEl->c as $cell) {
@@ -173,6 +180,9 @@ class SimpleXlsxService
                     $colIdx = $this->colRefToIndex($ref);
                     if ($colIdx < 0) {
                         $colIdx = $maxCol + 1;
+                    }
+                    if ($colIdx >= self::MAX_COLS) {
+                        continue;
                     }
                     while (count($rowArr) <= $colIdx) {
                         $rowArr[] = '';
@@ -219,6 +229,63 @@ class SimpleXlsxService
         } finally {
             $zip->close();
         }
+    }
+
+    protected function readZipXmlEntry(ZipArchive $zip, string $entryPath, int &$totalBytesRead, bool $required): ?\SimpleXMLElement
+    {
+        if (str_contains($entryPath, '..') || str_contains($entryPath, '://') || str_starts_with($entryPath, '/')) {
+            throw new RuntimeException('Ruta XML no permitida dentro del paquete .xlsx.');
+        }
+
+        $stat = $zip->statName($entryPath);
+        if ($stat === false) {
+            if ($required) {
+                throw new RuntimeException('No se encontró la hoja principal en el archivo .xlsx.');
+            }
+
+            return null;
+        }
+
+        $uncompressedSize = (int) ($stat['size'] ?? 0);
+        if ($uncompressedSize < 0 || $uncompressedSize > self::MAX_UNCOMPRESSED_BYTES || ($totalBytesRead + $uncompressedSize) > self::MAX_UNCOMPRESSED_BYTES) {
+            throw new RuntimeException('El contenido descomprimido del archivo .xlsx excede el tamaño máximo de seguridad.');
+        }
+
+        $xmlContent = $zip->getFromName($entryPath);
+        if ($xmlContent === false) {
+            if ($required) {
+                throw new RuntimeException('No se pudo extraer el contenido XML del archivo .xlsx.');
+            }
+
+            return null;
+        }
+
+        $totalBytesRead += strlen($xmlContent);
+        if ($totalBytesRead > self::MAX_UNCOMPRESSED_BYTES) {
+            throw new RuntimeException('El contenido descomprimido del archivo .xlsx excede el tamaño máximo de seguridad.');
+        }
+
+        if (preg_match('/<!\s*(DOCTYPE|ENTITY)\b/i', $xmlContent)) {
+            throw new RuntimeException('El archivo .xlsx contiene declaraciones XML externas o entidades no permitidas por seguridad.');
+        }
+
+        $prevInternalErrors = libxml_use_internal_errors(true);
+        try {
+            $xml = simplexml_load_string($xmlContent, \SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOCDATA);
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($prevInternalErrors);
+        }
+
+        if ($xml === false) {
+            if ($required) {
+                throw new RuntimeException('No se pudo leer el contenido XML de la hoja Excel.');
+            }
+
+            return null;
+        }
+
+        return $xml;
     }
 
     protected function colRefToIndex(string $ref): int

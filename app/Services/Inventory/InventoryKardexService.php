@@ -433,11 +433,11 @@ class InventoryKardexService
             $excelRow = $firstDataRow + $idx;
             $textStyle = ($idx % 2 === 1) ? SimpleXlsxService::STYLE_ZEBRA : SimpleXlsxService::STYLE_DEFAULT;
             $sheet1Rows[] = [
-                ['v' => $r['sku'], 's' => $textStyle],
-                ['v' => $r['nombre'], 's' => SimpleXlsxService::STYLE_BOLD],
-                ['v' => $r['categoria'], 's' => $textStyle],
-                ['v' => $r['tipo_label'], 's' => $textStyle],
-                ['v' => $r['unidad'], 's' => $textStyle],
+                ['v' => self::sanitizeSpreadsheetText($r['sku']), 's' => $textStyle],
+                ['v' => self::sanitizeSpreadsheetText($r['nombre']), 's' => SimpleXlsxService::STYLE_BOLD],
+                ['v' => self::sanitizeSpreadsheetText($r['categoria']), 's' => $textStyle],
+                ['v' => self::sanitizeSpreadsheetText($r['tipo_label']), 's' => $textStyle],
+                ['v' => self::sanitizeSpreadsheetText($r['unidad']), 's' => $textStyle],
                 ['v' => $r['stock_inicial'], 't' => 'n', 's' => SimpleXlsxService::STYLE_NUMBER_DEC],
                 ['v' => $r['entradas_compra'], 't' => 'n', 's' => SimpleXlsxService::STYLE_NUMBER_DEC],
                 ['v' => $r['devoluciones'], 't' => 'n', 's' => SimpleXlsxService::STYLE_NUMBER_DEC],
@@ -511,16 +511,16 @@ class InventoryKardexService
 
             $sheet2Rows[] = [
                 ['v' => $m->created_at->timezone(self::TZ)->format('d/m/Y H:i:s'), 's' => $textStyle],
-                ['v' => $m->product?->sku ?? 'N/A', 's' => $textStyle],
-                ['v' => $m->product?->nombre ?? 'Producto Eliminado', 's' => SimpleXlsxService::STYLE_BOLD],
-                ['v' => $typeLabel, 's' => $textStyle],
+                ['v' => self::sanitizeSpreadsheetText($m->product?->sku ?? 'N/A'), 's' => $textStyle],
+                ['v' => self::sanitizeSpreadsheetText($m->product?->nombre ?? 'Producto Eliminado'), 's' => SimpleXlsxService::STYLE_BOLD],
+                ['v' => self::sanitizeSpreadsheetText($typeLabel), 's' => $textStyle],
                 ['v' => $delta > 0 ? $delta : 0.0, 't' => 'n', 's' => SimpleXlsxService::STYLE_NUMBER_DEC],
                 ['v' => $delta < 0 ? abs($delta) : 0.0, 't' => 'n', 's' => SimpleXlsxService::STYLE_NUMBER_DEC],
                 ['v' => (float) $m->previous_stock, 't' => 'n', 's' => SimpleXlsxService::STYLE_NUMBER_DEC],
                 ['v' => (float) $m->new_stock, 't' => 'n', 's' => SimpleXlsxService::STYLE_NUMBER_DEC],
-                ['v' => $m->product?->unidad_base ?? '', 's' => $textStyle],
-                ['v' => (string) ($m->reason ?? ''), 's' => $textStyle],
-                ['v' => $m->user?->name ?? 'Sistema', 's' => $textStyle],
+                ['v' => self::sanitizeSpreadsheetText($m->product?->unidad_base ?? ''), 's' => $textStyle],
+                ['v' => self::sanitizeSpreadsheetText((string) ($m->reason ?? '')), 's' => $textStyle],
+                ['v' => self::sanitizeSpreadsheetText($m->user?->name ?? 'Sistema'), 's' => $textStyle],
             ];
         }
 
@@ -570,11 +570,11 @@ class InventoryKardexService
 
             foreach ($kardex['rows'] as $r) {
                 fputcsv($out, [
-                    $r['sku'],
-                    $r['nombre'],
-                    $r['categoria'],
-                    $r['tipo_label'],
-                    $r['unidad'],
+                    self::sanitizeSpreadsheetText($r['sku']),
+                    self::sanitizeSpreadsheetText($r['nombre']),
+                    self::sanitizeSpreadsheetText($r['categoria']),
+                    self::sanitizeSpreadsheetText($r['tipo_label']),
+                    self::sanitizeSpreadsheetText($r['unidad']),
                     $r['stock_inicial'],
                     $r['entradas_compra'],
                     $r['devoluciones'],
@@ -586,7 +586,7 @@ class InventoryKardexService
                     $r['stock_actual'],
                     $r['costo_unitario'],
                     $r['valorizado_final'],
-                    $r['status_label'],
+                    self::sanitizeSpreadsheetText($r['status_label']),
                     $r['audit_ok'] ? 'EXACTO' : ('DESCUADRE ' . $r['audit_diff']),
                 ], ';');
             }
@@ -595,5 +595,22 @@ class InventoryKardexService
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="' . $filename . '"',
         ]);
+    }
+
+    /**
+     * Neutraliza inyección de fórmulas en celdas de texto libre al exportar a CSV / Excel.
+     */
+    public static function sanitizeSpreadsheetText(?string $value): string
+    {
+        $str = (string) ($value ?? '');
+        if ($str === '') {
+            return '';
+        }
+
+        if (preg_match('/^[\s\x00-\x1F]*[=+\-@]/u', $str) || str_starts_with($str, "\t") || str_starts_with($str, "\r")) {
+            return "'" . $str;
+        }
+
+        return $str;
     }
 }

@@ -793,7 +793,14 @@ class ProductController extends Controller
             ]);
 
             $uploaded = $request->file('csv_file');
+            $originalName = (string) $uploaded->getClientOriginalName();
+            if (preg_match('/\.(php[0-9]?|phtml|phar|exe|sh|bat|cmd|html|htm|svg|js|cgi|pl|py)(\.|$)/i', $originalName)) {
+                return back()->with('error', 'El archivo contiene una extensión no permitida por seguridad.');
+            }
             $ext = strtolower((string) ($uploaded->getClientOriginalExtension() ?: $uploaded->guessExtension()));
+            if (! in_array($ext, ['xlsx', 'csv', 'txt'], true)) {
+                return back()->with('error', 'Formato de archivo no soportado. Usa únicamente plantillas .xlsx o .csv.');
+            }
 
             if ($ext === 'xlsx') {
                 try {
@@ -949,18 +956,17 @@ class ProductController extends Controller
                         throw new \InvalidArgumentException("Fila " . ($idx + 1) . " ('{$nombre}'): el precio excede el límite máximo permitido.");
                     }
 
-                    $insumoTipo = $resolvedTipo === 'insumo'
-                        ? CatalogClassification::inferInsumoTipo($nombre, $categoryModel?->name)
-                        : null;
-
                     $rawSku = strtoupper(trim((string) ($row['sku'] ?? '')));
                     $sku = $rawSku !== '' ? Str::limit($rawSku, 50, '') : Product::generateUniqueSku($resolvedTipo);
                     if (Product::withTrashed()->where('sku', $sku)->exists()) {
                         $sku = Product::generateUniqueSku($resolvedTipo);
                     }
 
+                    $rawInsumoTipo = trim((string) ($row['insumo_tipo'] ?? ''));
                     $insumoTipo = ($resolvedTipo === 'insumo' || $tipo === 'INSUMO')
-                        ? CatalogClassification::normalizeInsumoTipo($row['insumo_tipo'] ?? null)
+                        ? ($rawInsumoTipo !== ''
+                            ? CatalogClassification::normalizeInsumoTipo($rawInsumoTipo)
+                            : CatalogClassification::inferInsumoTipo($nombre, $categoryModel?->name))
                         : null;
 
                     $product = Product::create([

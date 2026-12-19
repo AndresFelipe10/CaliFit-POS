@@ -65,7 +65,9 @@ Después de registrar una venta (o desde el detalle de cualquier venta completad
    - **Fecha de emisión**: Día en que se generó la compra o cobro del servicio.
    - **Fecha de vencimiento (opcional)**: Para facturas a crédito o servicios por pagar.
    - **Categoría**: Mercancía, Servicios públicos, Arriendo, Insumos / Papelería, Nómina u Otros.
-     > **Nota contable**: El registro de un gasto de categoría *Mercancía* asienta el egreso financiero en caja/cuentas por pagar, pero **NO altera el inventario físico ni el stock de los productos**. La recepción y conteo físico de existencias se administra exclusivamente en el módulo de **Inventario**.
+   - **Modalidad del registro**:
+     - **Gasto Operativo del Negocio**: Asienta el egreso financiero (servicios, arriendo, nómina, etc.) sin alterar el stock físico.
+     - **Factura de Compra para Inventario (Multi-producto)**: Permite cargar en una sola factura múltiples insumos, bebidas o suplementos con conversión automática de unidades (`gramo`, `libra 500 g`, `kilo`, `mililitro`, `litro`, `unidad` y `paca`), aceptando decimales con coma o punto y verificando que la suma de líneas cuadre con el monto total de la factura. El sistema bloquea facturas duplicadas para un mismo proveedor (`proveedor + N° factura`) y, si editas o eliminas la factura, concilia o revierte automáticamente el stock en el Kardex (bloqueando la eliminación si la mercancía ingresada ya fue vendida o consumida).
    - **Proveedor (opcional)**: Selecciona un proveedor registrado si aplica.
    - **Número de factura (opcional)**: Para trazabilidad contable.
    - **Monto ($)**: Valor total del gasto (debe ser mayor a $0).
@@ -134,6 +136,9 @@ Si tu negocio tiene habilitado el perfil de **Restaurante**, dispondrás de mód
    - En **Productos**, **Inventario**, **Adiciones** (incluyendo asignación y edición de precio/estado en lote), **Categorías**, **Clientes**, **Gastos** y **Reportes de Ventas** puedes marcar múltiples registros con la barra flotante de selección múltiple para depurar o actualizar en un solo paso respetando siempre bloqueos de integridad histórica.
    - Al crear o editar productos en **Catálogo Productos**, puedes elegir entre **Producto de Carta** (asignado a las categorías de carta como *Ejecutivos*, *Bandejas*, *Bebidas*, *Batidos* o *Platos Especiales*, con 3 modos de control: **Por Receta**, **Con Stock Propio** o **Sin control de stock**) o **Insumo** clasificado en **Insumos de Cocina**, **Insumos de Bebidas** o **Insumos Deportivos** (automáticamente ocultos de los canales de venta).
    - Los filtros aplicados en **Productos**, **Inventario**, **Recetas**, **Adiciones** y **Categorías** se conservan automáticamente al editar, activar/desactivar o eliminar registros hasta que presiones **"Limpiar / Todos"**.
+6. **Kardex Contable y Carga Masiva en Excel `.xlsx` (Solo Administradores)**:
+   - Desde **Inventario Físico → Kardex** (`/inventory/kardex`) puedes auditar saldos iniciales, compras, ventas/recetas, devoluciones, mermas, ajustes, saldo al cierre y valorización por **Día**, **Semana**, **Mes** o **Rango personalizado**, e imprimir o descargar el reporte en **Excel `.xlsx`** (con fórmulas automáticas y hoja cronológica de movimientos) o **CSV**.
+   - Desde **Catálogo Productos → Carga Masiva** (`/products/bulk`) puedes descargar la **plantilla oficial en Excel `.xlsx`** (con hoja de llenado y hoja guía con tus categorías activas) y subirla directamente para crear múltiples productos de forma atómica.
 
 ### 5. Cuadre de Caja Diario Adaptativo para Restaurantes
 1. En el menú **Cuadre de Caja**, los restaurantes disfrutan de un desglose especializado:

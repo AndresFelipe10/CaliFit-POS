@@ -16,11 +16,15 @@ class StoreExpenseRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        if ($this->has('invoice_number')) {
+            $normInv = trim((string) preg_replace('/\s+/', ' ', (string) $this->input('invoice_number')));
+            $this->merge(['invoice_number' => $normInv !== '' ? $normInv : null]);
+        }
         if ($this->has('amount')) {
-            $this->merge(['amount' => $this->normalizeCurrency($this->input('amount'))]);
+            $this->merge(['amount' => $this->normalizeInvoiceNumeric($this->input('amount'))]);
         }
         if ($this->has('purchase_quantity') && $this->input('purchase_quantity') !== null && $this->input('purchase_quantity') !== '') {
-            $this->merge(['purchase_quantity' => $this->normalizeCurrency($this->input('purchase_quantity'))]);
+            $this->merge(['purchase_quantity' => $this->normalizeInvoiceNumeric($this->input('purchase_quantity'))]);
         }
 
         if ($this->has('inventory_items') && is_array($this->input('inventory_items'))) {
@@ -29,10 +33,10 @@ class StoreExpenseRequest extends FormRequest
                 if (! is_array($item) || empty($item['product_id'])) {
                     continue;
                 }
-                $qty = $this->normalizeCurrency($item['quantity'] ?? null);
-                $pack = $this->normalizeCurrency($item['pack_size'] ?? 1);
-                $unitCost = $this->normalizeCurrency($item['unit_cost'] ?? null);
-                $lineTotal = $this->normalizeCurrency($item['line_total'] ?? null);
+                $qty = $this->normalizeInvoiceNumeric($item['quantity'] ?? null);
+                $pack = $this->normalizeInvoiceNumeric($item['pack_size'] ?? 1);
+                $unitCost = $this->normalizeInvoiceNumeric($item['unit_cost'] ?? null);
+                $lineTotal = $this->normalizeInvoiceNumeric($item['line_total'] ?? null);
                 $cleaned[$idx] = [
                     'product_id' => $item['product_id'],
                     'quantity' => $qty,
@@ -53,6 +57,49 @@ class StoreExpenseRequest extends FormRequest
                 $this->merge(['payment_method' => 'cash']);
             }
         }
+    }
+
+    /**
+     * Normaliza montos y cantidades aceptando decimales con coma o punto ("23,45", "23.45", "0.500")
+     * y separadores de miles colombianos ("25.000", "1.250.000"), idéntico al constructor frontend.
+     */
+    protected function normalizeInvoiceNumeric($value): ?float
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (is_int($value) || is_float($value)) {
+            return is_finite((float) $value) ? (float) $value : null;
+        }
+
+        $s = trim((string) $value);
+        $s = preg_replace('/[^\d.,-]/', '', $s) ?? '';
+        if ($s === '' || $s === '-') {
+            return null;
+        }
+
+        if (str_contains($s, ',') && str_contains($s, '.')) {
+            if (strrpos($s, ',') > strrpos($s, '.')) {
+                $s = str_replace('.', '', $s);
+                $s = str_replace(',', '.', $s);
+            } else {
+                $s = str_replace(',', '', $s);
+            }
+        } elseif (str_contains($s, ',')) {
+            $s = str_replace(',', '.', $s);
+        } elseif (str_contains($s, '.')) {
+            if (preg_match('/^-?[1-9]\d{0,2}(\.\d{3})+$/', $s)) {
+                $s = str_replace('.', '', $s);
+            }
+        }
+
+        if (! is_numeric($s)) {
+            return null;
+        }
+
+        $num = (float) $s;
+
+        return is_finite($num) ? $num : null;
     }
 
     public function rules(): array
@@ -157,6 +204,27 @@ class StoreExpenseRequest extends FormRequest
             if (is_array($invItems) && ! empty($invItems)) {
                 $invService = app(\App\Services\Inventory\InventoryService::class);
                 $itemsSum = 0.0;
+                $accumulatedConvertedByProd = [];
+
+                $currentExpenseForStock = $this->route('expense');
+                $currentExpenseIdForStock = $currentExpenseForStock instanceof \App\Models\Expense
+                    ? $currentExpenseForStock->id
+                    : (is_numeric($currentExpenseForStock) ? (int) $currentExpenseForStock : null);
+                $existingNetByProd = [];
+                if ($currentExpenseIdForStock) {
+                    $prevMovs = \App\Models\InventoryMovement::where('reference_type', \App\Models\Expense::class)
+                        ->where('reference_id', $currentExpenseIdForStock)
+                        ->get();
+                    foreach ($prevMovs as $pm) {
+                        $pid = (int) $pm->product_id;
+                        $delta = match ($pm->type) {
+                            \App\Models\InventoryMovement::TYPE_ENTRADA_COMPRA => round(abs((float) $pm->quantity), 3),
+                            \App\Models\InventoryMovement::TYPE_AJUSTE => round((float) $pm->quantity, 3),
+                            default => 0.0,
+                        };
+                        $existingNetByProd[$pid] = round(($existingNetByProd[$pid] ?? 0.0) + $delta, 3);
+                    }
+                }
 
                 foreach ($invItems as $idx => $item) {
                     $invProd = \App\Models\Product::find($item['product_id'] ?? null);
@@ -189,7 +257,15 @@ class StoreExpenseRequest extends FormRequest
                             : round($rawQty * $unitCost, 2);
                     }
 
-                    if (! is_finite($converted) || $converted > 999999999.999 || ((float) $invProd->stock + $converted) > 999999999.999) {
+                    $accumulatedConvertedByProd[$invProd->id] = round(($accumulatedConvertedByProd[$invProd->id] ?? 0.0) + $converted, 3);
+                    $baseCurrentStock = max(0.0, round((float) $invProd->stock - max(0.0, (float) ($existingNetByProd[$invProd->id] ?? 0.0)), 3));
+
+                    if (
+                        ! is_finite($converted)
+                        || $converted > 999999999.999
+                        || $accumulatedConvertedByProd[$invProd->id] > 999999999.999
+                        || ($baseCurrentStock + $accumulatedConvertedByProd[$invProd->id]) > 999999999.999
+                    ) {
                         $validator->errors()->add("inventory_items.{$idx}.quantity", "La cantidad ingresada para {$invProd->nombre} excede el límite máximo permitido.");
                     }
 

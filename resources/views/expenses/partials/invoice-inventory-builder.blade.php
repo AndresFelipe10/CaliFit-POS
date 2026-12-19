@@ -131,9 +131,9 @@ window.initCalifitInvoiceBuilder = function (cfg) {
         } else if (s.includes(',')) {
             s = s.replace(',', '.');
         } else if (s.includes('.')) {
-            // En Colombia: puntos con bloques exactos de 3 dígitos (25.000 o 1.250.000) son miles;
-            // puntos con 1-2 dígitos o más de 3 decimales (23.45, 2.5, 0.25) son decimales.
-            if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) {
+            // En Colombia: puntos con bloques exactos de 3 dígitos sin cero inicial (25.000 o 1.250.000) son miles;
+            // puntos con cero inicial (0.500), 1-2 dígitos o más de 3 decimales (23.45, 2.5, 0.25) son decimales.
+            if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) {
                 s = s.replace(/\./g, '');
             }
         }

@@ -377,16 +377,18 @@ Este sistema NO utiliza multi-tenancy. No existe columna `business_id` ni tabla 
 ### Inmutabilidad de Precios
 - Los precios cobrados quedan congelados en `sale_details.unit_price` y `venta_adicion.precio_unitario` aunque el catálogo modifique sus valores futuros.
 
-### Regla contable de gastos
-- Los gastos de categoría `merchandise` no generan movimientos de inventario ni alteran stock. El inventario físico se gestiona desacopladamente.
+### Regla contable de gastos y facturas de compra de inventario
+- **Gastos operativos del negocio (`invoice_mode = 'business_expense'`):** Asientan el egreso financiero en caja/cuentas por pagar sin alterar el stock físico.
+- **Facturas de compra de inventario (`invoice_mode = 'inventory'`):** Vinculan polimórficamente la factura (`reference_type = App\Models\Expense`, `reference_id = expenses.id`) con múltiples movimientos `ENTRADA_COMPRA` en `inventory_movements` (conversión automática `g`, `lb`, `kg`, `ml`, `l`, `unidad`, `paca`), actualizan el `precio_compra` unitario, bloquean duplicados por `(supplier_id, invoice_number)` y revierten de forma conciliada mediante `AJUSTE` bajo `lockForUpdate()` al editar o eliminar la factura (rechazando la reversión si el stock ingresado ya fue consumido).
 
-### Trazabilidad
+### Trazabilidad y Kardex (`InventoryKardexService`)
 - Toda modificación de inventario pasa por `inventory_movements` con tipos:
-  - `SALIDA_VENTA`: Consumo por venta (receta base + adiciones).
-  - `ENTRADA_COMPRA`: Ingreso de insumos/suplementos.
+  - `SALIDA_VENTA`: Consumo por venta (receta base + opciones + adiciones).
+  - `ENTRADA_COMPRA`: Ingreso de insumos/bebidas/suplementos (directo o por factura multi-producto).
   - `MERMA`: Pérdida por deterioro, caducidad o error.
-  - `AJUSTE`: Corrección manual de conteo.
-  - `DEVOLUCION_ANULACION`: Restauración por anulación de venta.
+  - `AJUSTE`: Corrección manual de conteo, stock inicial de carga masiva o reversión conciliada de factura.
+  - `DEVOLUCION_ANULACION`: Restauración simétrica por anulación de venta.
+- El **Kardex contable** (`/inventory/kardex`) reconstruye saldos iniciales, movimientos del período (día, semana, mes o rango), saldo al cierre y auditoría matemática contra el stock actual, exportando a `.xlsx` (2 hojas con fórmulas) y `.csv`.
 
 ---
 

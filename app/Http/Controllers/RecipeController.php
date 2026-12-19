@@ -412,11 +412,13 @@ class RecipeController extends Controller
         }
 
         $cleared = 0;
-        foreach (Product::recipeBacked()->whereIn('id', $ids)->get() as $product) {
-            if ($this->clearProductRecipe($product)) {
-                $cleared++;
+        DB::transaction(function () use ($ids, &$cleared) {
+            foreach (Product::recipeBacked()->whereIn('id', $ids)->get() as $product) {
+                if ($this->clearProductRecipe($product)) {
+                    $cleared++;
+                }
             }
-        }
+        });
 
         return $this->redirectWithStickyFilters('recipes.index', 'recipes')
             ->with('success', "Se eliminó la configuración de receta/opciones de {$cleared} plato(s).");
