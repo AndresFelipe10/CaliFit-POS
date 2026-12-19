@@ -17,6 +17,7 @@ use App\Models\Recipe;
 use App\Models\RecipeItem;
 use App\Models\RestaurantOrderItem;
 use App\Models\User;
+use App\Services\Excel\SimpleXlsxService;
 use App\Support\CatalogClassification;
 use App\Traits\NormalizesCurrencyInputs;
 use App\Traits\PersistsIndexFilters;
@@ -26,6 +27,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProductController extends Controller
@@ -635,34 +637,151 @@ class ProductController extends Controller
     public function bulkCreate(): View
     {
         $categories = Category::where('is_active', true)->orderBy('name')->get();
+        $menuCategories = $categories->filter(fn ($c) => in_array($c->tipo ?? '', ['plato', 'bebida', 'agua', 'batido', 'suplemento'], true))->values();
 
-        return view('products.bulk', compact('categories'));
+        return view('products.bulk', compact('categories', 'menuCategories'));
     }
 
     /**
-     * Descarga plantilla CSV lista para Excel (separador punto y coma y BOM UTF-8).
+     * Descarga plantilla profesional en Excel (.xlsx) con instrucciones paso a paso y categorías activas,
+     * o formato CSV clásico si se solicita explícitamente ?format=csv.
      */
-    public function downloadBulkTemplate(): StreamedResponse
+    public function downloadBulkTemplate(Request $request): Response
     {
-        $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="plantilla_productos_califit.csv"',
+        $categories = Category::where('is_active', true)->orderBy('name')->get();
+        $firstPlatoCat = $categories->first(fn ($c) => ($c->tipo ?? '') === 'plato')?->name ?? 'Ejecutivos';
+        $firstBebidaCat = $categories->first(fn ($c) => in_array($c->tipo ?? '', ['bebida', 'agua'], true))?->name ?? 'Bebidas';
+        $firstBatidoCat = $categories->first(fn ($c) => ($c->tipo ?? '') === 'batido')?->name ?? 'Batidos';
+        $firstSupCat = $categories->first(fn ($c) => ($c->tipo ?? '') === 'suplemento')?->name ?? 'Suplementos';
+
+        if (strtolower((string) $request->query('format', 'xlsx')) === 'csv') {
+            return response()->stream(function () use ($firstPlatoCat, $firstBebidaCat, $firstBatidoCat) {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, ['nombre', 'tipo_producto', 'unidad_base', 'categoria', 'precio_compra', 'precio_venta', 'stock_inicial', 'stock_minimo', 'sku', 'insumo_tipo'], ';');
+                fputcsv($out, ['Pechuga de Pollo (Ejemplo)', 'INSUMO', 'GRAMO', 'Insumos de Cocina', '18', '0', '5000', '1000', '', 'cocina'], ';');
+                fputcsv($out, ['Pulpa de Maracuya (Ejemplo)', 'INSUMO', 'GRAMO', 'Insumos de Bebidas', '22', '0', '3000', '500', '', 'bebidas'], ';');
+                fputcsv($out, ['Proteina Whey Scoop (Ejemplo)', 'INSUMO', 'GRAMO', 'Insumos Deportivos', '120', '0', '2000', '300', '', 'deportivo'], ';');
+                fputcsv($out, ['Almuerzo Ejecutivo Fit (Ejemplo)', 'PLATO', 'UNIDAD', $firstPlatoCat, '0', '22000', '0', '0', '', ''], ';');
+                fputcsv($out, ['Batido Verde Detox (Ejemplo)', 'PREPARACION', 'UNIDAD', $firstBatidoCat, '0', '14000', '0', '0', '', ''], ';');
+                fputcsv($out, ['Agua Mineral 500ml (Ejemplo)', 'AGUA', 'UNIDAD', $firstBebidaCat, '1500', '3500', '24', '6', '', ''], ';');
+                fclose($out);
+            }, 200, [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="plantilla_productos_califit.csv"',
+            ]);
+        }
+
+        $xlsx = app(SimpleXlsxService::class);
+
+        $sheet1Rows = [
+            [
+                ['v' => 'PLANTILLA OFICIAL SABORCALIFIT · Llena desde la fila 3 (consulta la pestaña "2_Guia_y_Categorias" para ver reglas, tipos y tus categorías).', 's' => SimpleXlsxService::STYLE_TITLE_DARK],
+            ],
+            [
+                ['v' => 'nombre', 's' => SimpleXlsxService::STYLE_HEADER_GREEN],
+                ['v' => 'tipo_producto', 's' => SimpleXlsxService::STYLE_HEADER_GREEN],
+                ['v' => 'unidad_base', 's' => SimpleXlsxService::STYLE_HEADER_GREEN],
+                ['v' => 'categoria', 's' => SimpleXlsxService::STYLE_HEADER_GREEN],
+                ['v' => 'precio_compra', 's' => SimpleXlsxService::STYLE_HEADER_GREEN],
+                ['v' => 'precio_venta', 's' => SimpleXlsxService::STYLE_HEADER_GREEN],
+                ['v' => 'stock_inicial', 's' => SimpleXlsxService::STYLE_HEADER_GREEN],
+                ['v' => 'stock_minimo', 's' => SimpleXlsxService::STYLE_HEADER_GREEN],
+                ['v' => 'sku', 's' => SimpleXlsxService::STYLE_HEADER_GREEN],
+                ['v' => 'insumo_tipo', 's' => SimpleXlsxService::STYLE_HEADER_GREEN],
+            ],
+            ['Pechuga de Pollo (Ejemplo)', 'INSUMO', 'GRAMO', 'Insumos de Cocina', 18, 0, 5000, 1000, '', 'cocina'],
+            ['Pulpa de Maracuya (Ejemplo)', 'INSUMO', 'GRAMO', 'Insumos de Bebidas', 22, 0, 3000, 500, '', 'bebidas'],
+            ['Proteina Whey Scoop (Ejemplo)', 'INSUMO', 'GRAMO', 'Insumos Deportivos', 120, 0, 2000, 300, '', 'deportivo'],
+            ['Almuerzo Ejecutivo Fit (Ejemplo)', 'PLATO', 'UNIDAD', $firstPlatoCat, 0, 22000, 0, 0, '', ''],
+            ['Batido Verde Detox (Ejemplo)', 'PREPARACION', 'UNIDAD', $firstBatidoCat, 0, 14000, 0, 0, '', ''],
+            ['Agua Mineral 500ml (Ejemplo)', 'AGUA', 'UNIDAD', $firstBebidaCat, 1500, 3500, 24, 6, '', ''],
+            ['Creatina Monohidratada 300g (Ejemplo)', 'SUPLEMENTO', 'UNIDAD', $firstSupCat, 65000, 95000, 10, 2, '', ''],
         ];
 
-        return response()->stream(function () {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['nombre', 'tipo_producto', 'unidad_base', 'categoria', 'precio_compra', 'precio_venta', 'stock_inicial', 'stock_minimo', 'sku'], ';');
-            fputcsv($out, ['Pechuga de Pollo', 'INSUMO', 'GRAMO', 'Proteinas', '18', '0', '5000', '1000', ''], ';');
-            fputcsv($out, ['Carne de Res Magra', 'INSUMO', 'GRAMO', 'Proteinas', '24', '0', '4000', '1000', ''], ';');
-            fputcsv($out, ['Plato Fit Especial', 'PLATO', 'UNIDAD', 'Platos Fit', '0', '24000', '0', '5', ''], ';');
-            fputcsv($out, ['Agua Mineral 500ml', 'BEBIDA', 'UNIDAD', 'Bebidas', '1500', '3500', '24', '6', ''], ';');
-            fclose($out);
-        }, 200, $headers);
+        $guideRows = [
+            [
+                ['v' => 'GUÍA COMPLETA DE IMPORTACIÓN MASIVA · SABORCALIFIT POS', 's' => SimpleXlsxService::STYLE_TITLE_DARK],
+            ],
+            [
+                ['v' => '1. CÓMO LLENAR CADA COLUMNA (Puedes editar o borrar las filas de ejemplo en la Hoja 1 y subir este mismo archivo .xlsx)', 's' => SimpleXlsxService::STYLE_SUBTITLE],
+            ],
+            [
+                ['v' => 'Columna', 's' => SimpleXlsxService::STYLE_GUIDE_HEADER],
+                ['v' => '¿Obligatorio?', 's' => SimpleXlsxService::STYLE_GUIDE_HEADER],
+                ['v' => 'Qué escribir / Valores permitidos', 's' => SimpleXlsxService::STYLE_GUIDE_HEADER],
+                ['v' => 'Notas importantes', 's' => SimpleXlsxService::STYLE_GUIDE_HEADER],
+            ],
+            ['nombre', 'Sí', 'Nombre visible del plato, bebida, suplemento o insumo', 'Máximo 150 caracteres.'],
+            ['tipo_producto', 'Sí', 'PLATO | PREPARACION | BEBIDA | AGUA | SUPLEMENTO | INSUMO', 'Define si va al menú de ventas o es materia prima de inventario.'],
+            ['unidad_base', 'Sí', 'UNIDAD | GRAMO | MILILITRO', 'Para PLATO/PREPARACION/SUPLEMENTO usa UNIDAD. Para INSUMO usa GRAMO, MILILITRO o UNIDAD.'],
+            ['categoria', 'Recomendado', 'Escribe el nombre exacto de una categoría existente (ver tabla abajo) o una nueva', 'Si escribes una categoría que no existe, el sistema la crea automáticamente acorde al tipo.'],
+            ['precio_compra', 'Opcional (0)', 'Costo unitario en pesos COP (ej. 18 para $/g o 1500 para $/ud)', 'Solo para inventario / cálculo de rentabilidad (COGS).'],
+            ['precio_venta', 'Sí en Carta', 'Precio de venta al público en COP (ej. 22000)', 'Para INSUMO dejar en 0 (no se vende suelto).'],
+            ['stock_inicial', 'Solo con Stock', 'Cantidad inicial disponible en su unidad_base', 'Para PLATO y PREPARACION dejar 0 (su disponibilidad depende de su receta).'],
+            ['stock_minimo', 'Opcional (5)', 'Alerta de bajo inventario', 'El Kardex y alertas avisan cuando el stock baja de este mínimo.'],
+            ['sku', 'Opcional', 'Código único o dejar VACÍO para generación automática', 'Si queda vacío, CaliFit genera SKU único automáticamente (PLT-, INS-, BEB-, etc.).'],
+            ['insumo_tipo', 'Solo INSUMO', 'cocina | bebidas | deportivo', 'Clasifica la materia prima en Insumos de Cocina, Bebidas o Deportivos.'],
+            [],
+            [
+                ['v' => '2. COMPORTAMIENTO SEGÚN TIPO DE PRODUCTO', 's' => SimpleXlsxService::STYLE_SUBTITLE],
+            ],
+            [
+                ['v' => 'tipo_producto', 's' => SimpleXlsxService::STYLE_GUIDE_HEADER],
+                ['v' => 'Maneja Stock Propio', 's' => SimpleXlsxService::STYLE_GUIDE_HEADER],
+                ['v' => 'Visible en Mesas, POS y Kova', 's' => SimpleXlsxService::STYLE_GUIDE_HEADER],
+                ['v' => 'Cómo descuenta inventario', 's' => SimpleXlsxService::STYLE_GUIDE_HEADER],
+            ],
+            ['PLATO', 'No (Por Receta)', 'Sí (Carta / Menú)', 'Descuenta los gramos/ml/ud de los ingredientes de su receta y opciones.'],
+            ['PREPARACION', 'No (Por Receta)', 'Sí (Carta / Menú)', 'Para batidos y bebidas preparadas con receta.'],
+            ['BEBIDA / AGUA', 'Sí', 'Sí (Carta / Menú)', 'Descuenta por cada unidad vendida directamente del stock.'],
+            ['SUPLEMENTO', 'Sí', 'Sí (Carta / Menú)', 'Descuenta por cada unidad vendida directamente del stock.'],
+            ['INSUMO', 'Sí', 'No (Solo Inventario y Recetas)', 'Nunca aparece para la venta; solo se consume mediante recetas y adiciones.'],
+            [],
+            [
+                ['v' => '3. TUS CATEGORÍAS ACTIVAS ACTUALES EN CALIFIT (Copia el nombre exacto)', 's' => SimpleXlsxService::STYLE_SUBTITLE],
+            ],
+            [
+                ['v' => 'Nombre Exacto (Columna categoria)', 's' => SimpleXlsxService::STYLE_GUIDE_HEADER],
+                ['v' => 'Tipo Asociado', 's' => SimpleXlsxService::STYLE_GUIDE_HEADER],
+                ['v' => 'Maneja Stock', 's' => SimpleXlsxService::STYLE_GUIDE_HEADER],
+                ['v' => 'Visible en Ventas / Kova', 's' => SimpleXlsxService::STYLE_GUIDE_HEADER],
+            ],
+        ];
+
+        foreach ($categories as $cat) {
+            $guideRows[] = [
+                ['v' => $cat->name, 's' => SimpleXlsxService::STYLE_BOLD],
+                ['v' => strtoupper((string) ($cat->tipo ?? 'plato')), 's' => SimpleXlsxService::STYLE_DEFAULT],
+                ['v' => ($cat->controla_stock ?? false) ? 'Sí (Con Stock)' : 'No (Por Receta / Sin Control)', 's' => SimpleXlsxService::STYLE_DEFAULT],
+                ['v' => ($cat->visible_en_mesas || $cat->visible_en_kova) ? 'Sí (Carta / Menú)' : 'No (Solo Inventario)', 's' => SimpleXlsxService::STYLE_DEFAULT],
+            ];
+        }
+
+        $binary = $xlsx->buildWorkbook([
+            [
+                'name' => '1_Productos_a_Cargar',
+                'freezeRow' => 2,
+                'colWidths' => [34, 16, 15, 22, 16, 16, 15, 14, 15, 15],
+                'rows' => $sheet1Rows,
+            ],
+            [
+                'name' => '2_Guia_y_Categorias',
+                'freezeRow' => 0,
+                'colWidths' => [32, 24, 48, 52],
+                'rows' => $guideRows,
+            ],
+        ]);
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="plantilla_productos_califit.xlsx"',
+            'Cache-Control' => 'max-age=0',
+        ]);
     }
 
     /**
-     * Guarda múltiples productos desde la tabla rápida o un archivo CSV de forma atómica.
+     * Guarda múltiples productos desde la tabla rápida o un archivo Excel (.xlsx) / CSV de forma atómica.
      */
     public function bulkStore(Request $request): RedirectResponse
     {
@@ -670,31 +789,70 @@ class ProductController extends Controller
 
         if ($request->hasFile('csv_file')) {
             $request->validate([
-                'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:2048'],
+                'csv_file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:4096'],
             ]);
 
-            $raw = file_get_contents($request->file('csv_file')->getRealPath());
-            $raw = preg_replace('/^\xEF\xBB\xBF/', '', (string) $raw);
-            $lines = preg_split('/\r\n|\r|\n/', trim($raw)) ?: [];
+            $uploaded = $request->file('csv_file');
+            $ext = strtolower((string) ($uploaded->getClientOriginalExtension() ?: $uploaded->guessExtension()));
 
-            if (count($lines) < 2) {
-                return back()->with('error', 'El archivo CSV está vacío o no contiene filas de datos.');
-            }
-
-            $firstLine = $lines[0];
-            $delimiter = substr_count($firstLine, ';') >= substr_count($firstLine, ',') ? ';' : ',';
-            $header = array_map(fn ($h) => Str::lower(trim((string) $h)), str_getcsv($firstLine, $delimiter));
-
-            for ($i = 1; $i < count($lines); $i++) {
-                if (trim($lines[$i]) === '') {
-                    continue;
+            if ($ext === 'xlsx') {
+                try {
+                    $rawRows = app(SimpleXlsxService::class)->parseFirstSheet($uploaded->getRealPath());
+                } catch (\Throwable $e) {
+                    return back()->with('error', 'No se pudo leer el archivo Excel (.xlsx): ' . $e->getMessage());
                 }
-                $cols = str_getcsv($lines[$i], $delimiter);
-                $assoc = [];
-                foreach ($header as $idx => $key) {
-                    $assoc[$key] = trim((string) ($cols[$idx] ?? ''));
+
+                $headerIdx = null;
+                $header = [];
+                foreach ($rawRows as $rIdx => $rCols) {
+                    $norm = array_map(fn ($c) => Str::lower(Str::ascii(trim((string) $c))), $rCols);
+                    if (in_array('nombre', $norm, true) && in_array('tipo_producto', $norm, true)) {
+                        $headerIdx = $rIdx;
+                        $header = $norm;
+                        break;
+                    }
                 }
-                $rows[] = $assoc;
+
+                if ($headerIdx === null || $headerIdx >= count($rawRows) - 1) {
+                    return back()->with('error', 'El archivo Excel (.xlsx) no contiene encabezados válidos ("nombre", "tipo_producto") o no tiene filas de datos.');
+                }
+
+                for ($i = $headerIdx + 1; $i < count($rawRows); $i++) {
+                    $cols = $rawRows[$i];
+                    $assoc = [];
+                    foreach ($header as $colIdx => $key) {
+                        if ($key !== '') {
+                            $assoc[$key] = trim((string) ($cols[$colIdx] ?? ''));
+                        }
+                    }
+                    if (! empty($assoc['nombre'])) {
+                        $rows[] = $assoc;
+                    }
+                }
+            } else {
+                $raw = file_get_contents($uploaded->getRealPath());
+                $raw = preg_replace('/^\xEF\xBB\xBF/', '', (string) $raw);
+                $lines = preg_split('/\r\n|\r|\n/', trim($raw)) ?: [];
+
+                if (count($lines) < 2) {
+                    return back()->with('error', 'El archivo CSV está vacío o no contiene filas de datos.');
+                }
+
+                $firstLine = $lines[0];
+                $delimiter = substr_count($firstLine, ';') >= substr_count($firstLine, ',') ? ';' : ',';
+                $header = array_map(fn ($h) => Str::lower(Str::ascii(trim((string) $h))), str_getcsv($firstLine, $delimiter));
+
+                for ($i = 1; $i < count($lines); $i++) {
+                    if (trim($lines[$i]) === '') {
+                        continue;
+                    }
+                    $cols = str_getcsv($lines[$i], $delimiter);
+                    $assoc = [];
+                    foreach ($header as $idx => $key) {
+                        $assoc[$key] = trim((string) ($cols[$idx] ?? ''));
+                    }
+                    $rows[] = $assoc;
+                }
             }
         } else {
             $rows = $request->input('rows', []);
@@ -790,12 +948,17 @@ class ProductController extends Controller
                         $sku = Product::generateUniqueSku($resolvedTipo);
                     }
 
+                    $insumoTipo = ($resolvedTipo === 'insumo' || $tipo === 'INSUMO')
+                        ? CatalogClassification::normalizeInsumoTipo($row['insumo_tipo'] ?? null)
+                        : null;
+
                     $product = Product::create([
                         'sku' => $sku,
                         'nombre' => $nombre,
                         'descripcion' => trim((string) ($row['descripcion'] ?? '')) ?: null,
                         'tipo_producto' => $tipo,
                         'tipo' => $resolvedTipo,
+                        'insumo_tipo' => $insumoTipo,
                         'unidad_base' => $unidad,
                         'unidad' => $defaults['unidad'],
                         'controla_stock' => $defaults['controla_stock'],

@@ -29,7 +29,7 @@
                 </div>
             @endif
 
-            <form method="POST" action="{{ route('expenses.update', $expense) }}" enctype="multipart/form-data">
+            <form id="editExpenseForm" method="POST" action="{{ route('expenses.update', $expense) }}" enctype="multipart/form-data">
                 @csrf
                 @method('PUT')
 
@@ -52,6 +52,7 @@
                     <div class="col-12 col-md-6">
                         <label class="form-label small fw-semibold">N° de Factura / Referencia (Opcional)</label>
                         <input type="text" name="invoice_number" class="form-control @error('invoice_number') is-invalid @enderror" value="{{ old('invoice_number', $expense->invoice_number) }}" maxlength="50">
+                        <div id="editDupInvoiceWarning" class="small text-danger fw-bold mt-1 d-none"></div>
                         @error('invoice_number')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
@@ -76,7 +77,7 @@
                         <label class="form-label small fw-semibold">Monto Total ($ COP) <span class="text-danger">*</span></label>
                         <div class="input-group">
                             <span class="input-group-text">$</span>
-                            <input type="text" inputmode="numeric" name="amount" class="form-control currency-input @error('amount') is-invalid @enderror" value="{{ old('amount', $expense->amount ? number_format((float)$expense->amount, 0, ',', '.') : '') }}" required>
+                            <input type="text" inputmode="numeric" name="amount" class="form-control cop-currency-input @error('amount') is-invalid @enderror" value="{{ old('amount', $expense->amount ? number_format((float)$expense->amount, 0, ',', '.') : '') }}" required>
                         </div>
                         @error('amount')
                             <div class="invalid-feedback d-block">{{ $message }}</div>
@@ -109,6 +110,19 @@
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
                     </div>
+
+                    @include('expenses.partials.invoice-inventory-builder', [
+                        'prefix' => 'editExp',
+                        'inventoryProducts' => $inventoryProducts ?? collect(),
+                        'existingSupplierInvoices' => $existingSupplierInvoices ?? [],
+                        'amountSelector' => '#editExpenseForm input[name="amount"]',
+                        'categorySelector' => '#editExpenseForm select[name="category"]',
+                        'supplierSelector' => '#editExpenseForm select[name="supplier_id"]',
+                        'invoiceSelector' => '#editExpenseForm input[name="invoice_number"]',
+                        'dupWarningId' => 'editDupInvoiceWarning',
+                        'initialMode' => !empty($initialInventoryItems) ? 'inventory' : 'business_expense',
+                        'initialItems' => $initialInventoryItems ?? [],
+                    ])
 
                     {{-- Estado de Pago --}}
                     <div class="col-12">

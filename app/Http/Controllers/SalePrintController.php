@@ -128,7 +128,9 @@ class SalePrintController extends Controller
             'user',
             'customer',
             'items' => function ($q) {
-                $q->where('status', '!=', 'cancelled')->with(['product', 'additions.addition']);
+                $q->where('status', '!=', 'cancelled')
+                    ->where('is_paid', false)
+                    ->with(['product', 'additions.addition', 'options']);
             },
         ]);
 
@@ -164,7 +166,7 @@ class SalePrintController extends Controller
             'user',
             'customer',
             'items' => function ($q) {
-                $q->where('status', '!=', 'cancelled')->with(['product', 'additions.addition']);
+                $q->where('status', '!=', 'cancelled')->with(['product', 'additions.addition', 'options']);
             },
         ]);
 

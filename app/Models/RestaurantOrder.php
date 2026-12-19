@@ -117,7 +117,7 @@ class RestaurantOrder extends Model
         $activeItems = $this->items()
             ->where('status', '!=', 'cancelled')
             ->where('is_paid', false)
-            ->with('additions')
+            ->with(['additions', 'options'])
             ->get();
 
         $subtotal = 0.0;

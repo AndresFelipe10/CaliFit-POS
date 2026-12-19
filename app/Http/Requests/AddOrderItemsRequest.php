@@ -31,6 +31,8 @@ class AddOrderItemsRequest extends FormRequest
             'items.*.additions.*.quantity' => 'required_with:items.*.additions|numeric|min:1|max:99',
             'items.*.options' => 'nullable|array',
             'items.*.options.*' => 'integer|exists:product_options,id',
+            'order_notes' => 'nullable|string|max:500',
+            'replace_order_notes' => 'nullable|boolean',
         ];
     }
 

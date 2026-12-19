@@ -320,7 +320,7 @@ class EscPosTicketBuilder
             }
 
             // 4.1 Observaciones Generales / Instrucciones de la Orden (Recuadro muy visible)
-            $orderInstructions = trim((string) ($order->clean_notes ?: ($order->notes ?? '')));
+            $orderInstructions = trim((string) ($order->clean_notes ?? ''));
             if (!empty($orderInstructions)) {
                 $printer->text($this->doubleDivider());
                 $printer->setFont(Printer::FONT_A);
@@ -454,11 +454,17 @@ class EscPosTicketBuilder
 
             $sale->loadMissing(['details.product', 'details.options', 'details.additions.addition', 'payments']);
 
+            $totalPlatosBase = 0.0;
+            $totalOpcionesExtras = 0.0;
+            $totalAdicionesExtras = 0.0;
+
             foreach ($sale->details as $det) {
                 $qty = (float) $det->quantity;
                 $name = $this->sanitizeText($det->product->nombre ?? 'Producto');
                 $unitPrice = $this->formatMoney($det->unit_price);
-                $subtotal = $this->formatMoney($det->subtotal);
+                $detBaseSub = round((float) $det->subtotal, 2);
+                $subtotal = $this->formatMoney($detBaseSub);
+                $totalPlatosBase += $detBaseSub;
 
                 // Si el nombre supera 20 caracteres, imprimir truncado o en línea propia
                 if (mb_strlen($name) > 20) {
@@ -468,11 +474,16 @@ class EscPosTicketBuilder
                     $printer->text(sprintf("%-5s %-20s %10s %10s\n", (string)$qty, $name, $unitPrice, $subtotal));
                 }
 
+                $detOptsSub = 0.0;
+                $detAddsSub = 0.0;
+
                 // Opciones elegidas del plato (Proteína, Grano, Bebida)
                 if ($det->options && $det->options->count() > 0) {
                     foreach ($det->options as $opt) {
                         $optLabel = "  * " . $this->sanitizeText(($opt->group_name ? "{$opt->group_name}: " : '') . $opt->option_name);
-                        $optExtra = (float) ($opt->extra_price ?? 0) > 0 ? "+" . $this->formatMoney($opt->subtotal) : "";
+                        $optVal = round((float) ($opt->subtotal ?? 0), 2);
+                        $optExtra = (float) ($opt->extra_price ?? 0) > 0 ? "+" . $this->formatMoney($optVal) : "";
+                        $detOptsSub += $optVal;
                         $printer->text($this->twoColumns($optLabel, $optExtra));
                     }
                 }
@@ -484,9 +495,21 @@ class EscPosTicketBuilder
                     foreach ($det->additions as $add) {
                         $addQty = (float) $add->quantity;
                         $addName = "  + " . $this->sanitizeText($add->addition->nombre ?? 'Adicion') . " (x{$addQty})";
-                        $addSubtotal = "+" . $this->formatMoney($add->subtotal);
+                        $addVal = round((float) ($add->subtotal ?? 0), 2);
+                        $detAddsSub += $addVal;
+                        $addSubtotal = "+" . $this->formatMoney($addVal);
                         $printer->text($this->twoColumns($addName, $addSubtotal));
                     }
+                    $printer->setEmphasis(false);
+                }
+
+                $totalOpcionesExtras += $detOptsSub;
+                $totalAdicionesExtras += $detAddsSub;
+
+                if ($detOptsSub > 0 || $detAddsSub > 0) {
+                    $dishFullSubtotal = round($detBaseSub + $detOptsSub + $detAddsSub, 2);
+                    $printer->setEmphasis(true);
+                    $printer->text($this->twoColumns("  Subtotal plato:", $this->formatMoney($dishFullSubtotal)));
                     $printer->setEmphasis(false);
                 }
             }
@@ -494,7 +517,20 @@ class EscPosTicketBuilder
             $printer->text($this->divider());
 
             // 4. Totales y Desglose
+            if ($totalOpcionesExtras > 0 || $totalAdicionesExtras > 0) {
+                $printer->text($this->twoColumns("Platos base:", $this->formatMoney($totalPlatosBase)));
+                if ($totalOpcionesExtras > 0) {
+                    $printer->text($this->twoColumns("+ Opciones / Extras:", "+" . $this->formatMoney($totalOpcionesExtras)));
+                }
+                if ($totalAdicionesExtras > 0) {
+                    $printer->text($this->twoColumns("+ Adiciones:", "+" . $this->formatMoney($totalAdicionesExtras)));
+                }
+                $printer->text($this->divider('.'));
+            }
+
+            $printer->setEmphasis(true);
             $printer->text($this->twoColumns("Subtotal Productos:", $this->formatMoney($sale->subtotal)));
+            $printer->setEmphasis(false);
 
             if ((float)($sale->discount ?? 0) > 0) {
                 $printer->text($this->twoColumns("Descuento (" . round($sale->discount_percentage) . "%):", "-" . $this->formatMoney($sale->discount)));
@@ -620,7 +656,7 @@ class EscPosTicketBuilder
             $printer->setEmphasis(false);
             $printer->text($this->divider('-'));
 
-            $order->loadMissing(['items.product', 'items.additions.addition']);
+            $order->loadMissing(['items.product', 'items.additions.addition', 'items.options']);
 
             foreach ($order->items as $item) {
                 $qty = (float) $item->quantity;
@@ -634,6 +670,19 @@ class EscPosTicketBuilder
                     $printer->text(sprintf("[ %g ] %-27s %12s\n", $qty, $dishName, $this->formatMoney($dishBasePrice)));
                 }
 
+                $dishOptsSub = 0.0;
+                $dishAddsSub = 0.0;
+
+                if ($item->options && $item->options->count() > 0) {
+                    foreach ($item->options as $opt) {
+                        $optLabel = "  * " . $this->sanitizeText(($opt->group_name ? "{$opt->group_name}: " : '') . $opt->option_name);
+                        $optSub = round($qty * (float) ($opt->extra_price ?? 0), 2);
+                        $dishOptsSub += $optSub;
+                        $optExtra = $optSub > 0 ? ("+" . $this->formatMoney($optSub)) : "";
+                        $printer->text($this->twoColumns($optLabel, $optExtra));
+                    }
+                }
+
                 // Adiciones en FONT_A, negrita activa y sangría clara
                 if ($item->additions && $item->additions->count() > 0) {
                     $printer->setFont(Printer::FONT_A);
@@ -641,13 +690,22 @@ class EscPosTicketBuilder
                     foreach ($item->additions as $add) {
                         $addQty = (float) $add->quantity;
                         $addName = "  + " . $this->sanitizeText($add->addition->nombre ?? $add->nombre ?? 'Adicion') . " (x{$addQty})";
-                        $printer->text($this->twoColumns($addName, "+" . $this->formatMoney($add->subtotal)));
+                        $addVal = round((float) $add->subtotal, 2);
+                        $dishAddsSub += $addVal;
+                        $printer->text($this->twoColumns($addName, "+" . $this->formatMoney($addVal)));
                     }
                     $printer->setEmphasis(false);
                 }
 
-                if (!empty($item->notes)) {
-                    $printer->text("   > Nota: " . $this->sanitizeText($item->notes) . "\n");
+                if ($dishOptsSub > 0 || $dishAddsSub > 0) {
+                    $printer->setEmphasis(true);
+                    $printer->text($this->twoColumns("  Subtotal plato:", $this->formatMoney(round($dishBasePrice + $dishOptsSub + $dishAddsSub, 2))));
+                    $printer->setEmphasis(false);
+                }
+
+                $cleanItemNote = trim((string) ($item->clean_note ?? ''));
+                if ($cleanItemNote !== '') {
+                    $printer->text("   > Nota: " . $this->sanitizeText($cleanItemNote) . "\n");
                 }
             }
 
@@ -750,15 +808,37 @@ class EscPosTicketBuilder
             $printer->setEmphasis(false);
             $printer->text($this->divider('-'));
 
-            $itemsToPrint = $isPartial ? $selectedItems : $order->items;
+            if ($isPartial) {
+                $itemsToPrint = $selectedItems;
+            } else {
+                $itemsToPrint = $order->items()
+                    ->where('status', '!=', 'cancelled')
+                    ->where('is_paid', false)
+                    ->with(['product', 'additions.addition', 'options'])
+                    ->orderBy('batch_number')
+                    ->orderBy('id')
+                    ->get();
+            }
             $subtotal = 0.0;
+            $preBaseSum = 0.0;
+            $preOptsSum = 0.0;
+            $preAddsSum = 0.0;
 
             foreach ($itemsToPrint as $item) {
-                $qty = (float) $item->quantity;
+                $qty = $isPartial
+                    ? (float) $item->quantity
+                    : (float) ($item->pending_quantity > 0 ? $item->pending_quantity : $item->quantity);
+                if ($qty <= 0.0001) {
+                    continue;
+                }
                 $name = $this->sanitizeText($item->product->nombre ?? 'Plato');
                 $unitPrice = (float) $item->unit_price;
                 $itemBaseTotal = round($qty * $unitPrice, 2);
                 $subtotal += $itemBaseTotal;
+                $preBaseSum += $itemBaseTotal;
+
+                $dishOptsSub = 0.0;
+                $dishAddsSub = 0.0;
 
                 if (mb_strlen($name) > 20) {
                     $printer->text(sprintf("%-5s %s\n", (string)$qty, $name));
@@ -767,17 +847,43 @@ class EscPosTicketBuilder
                     $printer->text(sprintf("%-5s %-20s %10s %10s\n", (string)$qty, $name, $this->formatMoney($unitPrice), $this->formatMoney($itemBaseTotal)));
                 }
 
+                // Opciones / Agrandados elegidos del plato (sumar al subtotal exacto)
+                if ($item->options && $item->options->count() > 0) {
+                    foreach ($item->options as $opt) {
+                        $optLabel = "  * " . $this->sanitizeText(($opt->group_name ? "{$opt->group_name}: " : '') . $opt->option_name);
+                        $optSub = round($qty * (float) ($opt->extra_price ?? 0), 2);
+                        $subtotal += $optSub;
+                        $dishOptsSub += $optSub;
+                        $preOptsSum += $optSub;
+                        $optRight = $optSub > 0 ? ("+" . $this->formatMoney($optSub)) : "";
+                        $printer->text($this->twoColumns($optLabel, $optRight));
+                    }
+                }
+
                 // Adiciones en FONT_A, negrita activa y sangría clara
                 if ($item->additions && $item->additions->count() > 0) {
                     $printer->setFont(Printer::FONT_A);
                     $printer->setEmphasis(true);
                     foreach ($item->additions as $add) {
-                        $addQty = (float) $add->quantity;
-                        $addSubtotal = (float) $add->subtotal;
+                        $addQty = $isPartial
+                            ? (float) $add->quantity
+                            : (float) ($add->pending_quantity > 0 ? $add->pending_quantity : $add->quantity);
+                        if ($addQty <= 0.0001) {
+                            continue;
+                        }
+                        $addSubtotal = round($addQty * (float) $add->unit_price, 2);
                         $subtotal += $addSubtotal;
+                        $dishAddsSub += $addSubtotal;
+                        $preAddsSum += $addSubtotal;
                         $addName = "  + " . $this->sanitizeText($add->addition->nombre ?? $add->nombre ?? 'Adicion') . " (x{$addQty})";
                         $printer->text($this->twoColumns($addName, "+" . $this->formatMoney($addSubtotal)));
                     }
+                    $printer->setEmphasis(false);
+                }
+
+                if ($dishOptsSub > 0 || $dishAddsSub > 0) {
+                    $printer->setEmphasis(true);
+                    $printer->text($this->twoColumns("  Subtotal plato:", $this->formatMoney(round($itemBaseTotal + $dishOptsSub + $dishAddsSub, 2))));
                     $printer->setEmphasis(false);
                 }
             }
@@ -785,11 +891,24 @@ class EscPosTicketBuilder
             $printer->text($this->divider());
 
             // 4. Totales y Propinas
+            if ($preOptsSum > 0 || $preAddsSum > 0) {
+                $printer->text($this->twoColumns("Platos base:", $this->formatMoney($preBaseSum)));
+                if ($preOptsSum > 0) {
+                    $printer->text($this->twoColumns("+ Opciones / Extras:", "+" . $this->formatMoney($preOptsSum)));
+                }
+                if ($preAddsSum > 0) {
+                    $printer->text($this->twoColumns("+ Adiciones:", "+" . $this->formatMoney($preAddsSum)));
+                }
+                $printer->text($this->divider('.'));
+            }
+
+            $printer->setEmphasis(true);
             if ($isPartial) {
                 $printer->text($this->twoColumns("Subtotal Seleccionado:", $this->formatMoney($subtotal)));
             } else {
                 $printer->text($this->twoColumns("Subtotal Alimentos:", $this->formatMoney($subtotal)));
             }
+            $printer->setEmphasis(false);
 
             if (!$isPartial && $order->order_type === 'delivery') {
                 $delFee = (float)($order->delivery_fee ?? 0);

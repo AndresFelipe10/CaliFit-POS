@@ -88,10 +88,19 @@
 
             {{-- Inventario e Insumos --}}
             <li class="nav-item">
-                <a class="nav-link fw-semibold {{ request()->routeIs('inventory.*') ? 'active text-white' : 'text-secondary' }}" 
+                <a class="nav-link fw-semibold {{ (request()->routeIs('inventory.*') && !request()->routeIs('inventory.kardex*')) ? 'active text-white' : 'text-secondary' }}" 
                    href="{{ route('inventory.index') }}"
-                   style="{{ request()->routeIs('inventory.*') ? 'background-color: #10B981;' : '' }}">
+                   style="{{ (request()->routeIs('inventory.*') && !request()->routeIs('inventory.kardex*')) ? 'background-color: #10B981;' : '' }}">
                     <i class="bi bi-boxes me-2"></i> Inventario Físico
+                </a>
+            </li>
+
+            {{-- Kardex de Inventario --}}
+            <li class="nav-item">
+                <a class="nav-link fw-semibold {{ request()->routeIs('inventory.kardex*') ? 'active text-white' : 'text-secondary' }}" 
+                   href="{{ route('inventory.kardex') }}"
+                   style="{{ request()->routeIs('inventory.kardex*') ? 'background-color: #10B981;' : '' }}">
+                    <i class="bi bi-journal-check me-2 {{ request()->routeIs('inventory.kardex*') ? 'text-white' : 'text-success' }}"></i> Kardex Inventario
                 </a>
             </li>
 

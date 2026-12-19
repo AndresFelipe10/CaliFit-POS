@@ -296,13 +296,17 @@ class RestaurantOrderService
             $summary = implode(' · ', $labels);
             if ($summary !== '') {
                 $existingNotes = trim((string) ($orderItem->notes ?? ''));
-                $combined = $existingNotes !== '' ? "{$summary} | {$existingNotes}" : $summary;
-                if (mb_strlen($combined) > 255 && $existingNotes !== '') {
-                    $maxSummary = max(0, 255 - mb_strlen(" | {$existingNotes}"));
-                    $shortSummary = $maxSummary > 3 ? rtrim(mb_substr($summary, 0, $maxSummary - 3)) . '...' : mb_substr($summary, 0, $maxSummary);
-                    $combined = $shortSummary !== '' ? "{$shortSummary} | {$existingNotes}" : mb_substr($existingNotes, 0, 255);
+                if ($existingNotes !== '') {
+                    $combined = "{$summary} | {$existingNotes}";
+                    // Jamás truncar la observación escrita por el cliente o mesero:
+                    // si la combinación excede 255 chars, conservar íntegra la nota del cliente
+                    // (las opciones ya quedan guardadas en restaurant_order_item_options).
+                    $orderItem->notes = mb_strlen($combined) <= 255
+                        ? $combined
+                        : mb_substr($existingNotes, 0, 255);
+                } else {
+                    $orderItem->notes = mb_substr($summary, 0, 255);
                 }
-                $orderItem->notes = mb_substr($combined, 0, 255);
             }
             $orderItem->save();
         }
@@ -808,6 +812,8 @@ class RestaurantOrderService
      */
     public function buildSplitUnitsViewData(RestaurantOrder $order): array
     {
+        $order->loadMissing('items.options');
+
         $rows = [];
         $activeItems = $order->items
             ->where('status', '!=', 'cancelled')
@@ -822,7 +828,14 @@ class RestaurantOrderService
 
             $totalQty = (float) $item->quantity;
             $paidQty = (float) ($item->paid_quantity ?? 0);
-            $unitPrice = round((float) $item->unit_price, 2);
+            $baseUnitPrice = round((float) $item->unit_price, 2);
+            $rowOptions = ($item->options ?? collect())->map(fn ($opt) => [
+                'group_name' => (string) ($opt->group_name ?? ''),
+                'option_name' => (string) ($opt->option_name ?? ''),
+                'extra_price' => round((float) ($opt->extra_price ?? 0), 2),
+            ])->values()->all();
+            $optionsUnitExtra = round((float) collect($rowOptions)->sum('extra_price'), 2);
+            $unitPrice = round($baseUnitPrice + $optionsUnitExtra, 2);
             $productName = $item->product->nombre ?? 'Producto';
 
             $isWholePending = abs($pendingQty - round($pendingQty)) < 0.0001 && $pendingQty >= 1;
@@ -890,10 +903,16 @@ class RestaurantOrderService
                         'product_name' => $productName,
                         'unit_label' => $unitLabel,
                         'quantity' => 1,
+                        'base_unit_price' => $baseUnitPrice,
+                        'options_extra_price' => $optionsUnitExtra,
                         'unit_price' => $unitPrice,
+                        'base_subtotal' => $baseUnitPrice,
+                        'options_subtotal' => $optionsUnitExtra,
+                        'additions_subtotal' => round($addsTotal, 2),
+                        'options' => $rowOptions,
                         'additions' => $rowAdds,
                         'subtotal' => $rowSubtotal,
-                        'notes' => $item->notes,
+                        'notes' => $item->clean_note,
                         'is_fractional' => false,
                     ];
                 }
@@ -924,10 +943,16 @@ class RestaurantOrderService
                     'product_name' => $productName,
                     'unit_label' => null,
                     'quantity' => $pendingQty,
+                    'base_unit_price' => $baseUnitPrice,
+                    'options_extra_price' => $optionsUnitExtra,
                     'unit_price' => $unitPrice,
+                    'base_subtotal' => round($pendingQty * $baseUnitPrice, 2),
+                    'options_subtotal' => round($pendingQty * $optionsUnitExtra, 2),
+                    'additions_subtotal' => round($addsTotal, 2),
+                    'options' => $rowOptions,
                     'additions' => $rowAdds,
                     'subtotal' => round(($pendingQty * $unitPrice) + $addsTotal, 2),
-                    'notes' => $item->notes,
+                    'notes' => $item->clean_note,
                     'is_fractional' => true,
                 ];
             }
@@ -1014,7 +1039,7 @@ class RestaurantOrderService
         $orderItems = $order->items()
             ->whereIn('id', array_keys($consolidated))
             ->where('status', '!=', 'cancelled')
-            ->with(['product', 'additions.addition'])
+            ->with(['product', 'additions.addition', 'options'])
             ->get()
             ->keyBy('id');
 
@@ -1037,6 +1062,21 @@ class RestaurantOrderService
             $clone->id = $item->id;
             $clone->quantity = $qty;
             $baseSub = round($qty * (float) $item->unit_price, 2);
+            $optionsSub = 0.0;
+            $virtualOpts = new SupportCollection();
+
+            foreach ($item->options ?? collect() as $opt) {
+                $optExtra = round((float) ($opt->extra_price ?? 0), 2);
+                $optSub = round($qty * $optExtra, 2);
+                $optionsSub += $optSub;
+
+                $optClone = $opt->replicate();
+                $optClone->quantity = $qty;
+                $optClone->extra_price = $optExtra;
+                $optClone->subtotal = $optSub;
+                $virtualOpts->push($optClone);
+            }
+
             $addsSub = 0.0;
             $virtualAdds = new SupportCollection();
 
@@ -1059,9 +1099,10 @@ class RestaurantOrderService
                 }
             }
 
-            $clone->subtotal = round($baseSub + $addsSub, 2);
+            $clone->subtotal = round($baseSub + $optionsSub + $addsSub, 2);
             $clone->setRelation('product', $item->product);
             $clone->setRelation('additions', $virtualAdds);
+            $clone->setRelation('options', $virtualOpts);
 
             $virtualItems->push($clone);
         }
@@ -1190,12 +1231,21 @@ class RestaurantOrderService
                 }
 
                 $disposableId = Product::findActiveDisposablePackagingProduct()?->id;
+                $itemOptionsSnapshots = ($item->options ?? collect())->map(fn ($opt) => [
+                    'option_id' => $opt->option_id ? (int) $opt->option_id : null,
+                    'group_name' => (string) ($opt->group_name ?? 'Opción'),
+                    'option_name' => (string) ($opt->option_name ?? ''),
+                    'extra_price' => round((float) ($opt->extra_price ?? 0), 2),
+                ])->values()->all();
+                $optionsUnitExtra = round((float) collect($itemOptionsSnapshots)->sum('extra_price'), 2);
+                $optionsSubtotal = round($qtyToPay * $optionsUnitExtra, 2);
 
                 $saleItems[] = [
                     'product_id' => $item->product_id,
                     'quantity' => $qtyToPay,
                     'additions' => $addsPayload,
                     'options' => $item->options->pluck('option_id')->filter()->values()->all(),
+                    'option_snapshots' => $itemOptionsSnapshots,
                     'notes' => $item->notes,
                     'unit_price_override' => round((float) $item->unit_price, 2),
                     'force_unit_price_override' => ($disposableId && (int) $item->product_id === (int) $disposableId)
@@ -1213,7 +1263,8 @@ class RestaurantOrderService
                     'order_item_id' => $item->id,
                     'product_name' => $item->product->nombre ?? 'Producto',
                     'quantity' => $qtyToPay,
-                    'subtotal' => round(($qtyToPay * (float) $item->unit_price) + $addsSubtotal, 2),
+                    'subtotal' => round(($qtyToPay * (float) $item->unit_price) + $optionsSubtotal + $addsSubtotal, 2),
+                    'options' => $itemOptionsSnapshots,
                     'additions' => $addsSummary,
                 ];
             }
@@ -1449,6 +1500,12 @@ class RestaurantOrderService
                         'quantity' => $pendingQty,
                         'additions' => $adds,
                         'options' => $item->options->pluck('option_id')->filter()->values()->all(),
+                        'option_snapshots' => ($item->options ?? collect())->map(fn ($opt) => [
+                            'option_id' => $opt->option_id ? (int) $opt->option_id : null,
+                            'group_name' => (string) ($opt->group_name ?? 'Opción'),
+                            'option_name' => (string) ($opt->option_name ?? ''),
+                            'extra_price' => round((float) ($opt->extra_price ?? 0), 2),
+                        ])->values()->all(),
                         'notes' => $item->notes,
                         'unit_price_override' => round((float) $item->unit_price, 2),
                         'force_unit_price_override' => ($disposableId && (int) $item->product_id === (int) $disposableId)

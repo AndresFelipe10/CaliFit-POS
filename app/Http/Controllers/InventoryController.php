@@ -9,12 +9,14 @@ use App\Http\Requests\StoreInventoryWasteRequest;
 use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\Supplier;
+use App\Services\Inventory\InventoryKardexService;
 use App\Services\Inventory\InventoryService;
 use App\Traits\PersistsIndexFilters;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 class InventoryController extends Controller
 {
@@ -188,6 +190,41 @@ class InventoryController extends Controller
         $products = Product::orderBy('nombre')->get();
 
         return view('inventory.movements', compact('movements', 'products', 'productId', 'type', 'dateFrom', 'dateTo'));
+    }
+
+    /**
+     * Panel Kardex contable completo (Día / Semana / Mes / Rango) con conciliación exacta y descargas.
+     */
+    public function kardex(Request $request): View
+    {
+        $filters = $request->only([
+            'period', 'ref_date', 'month_value', 'date_from', 'date_to',
+            'search', 'category_id', 'tipo', 'only_with_movements',
+        ]);
+
+        $kardex = app(InventoryKardexService::class)->buildKardex($filters);
+
+        return view('inventory.kardex', $kardex);
+    }
+
+    /**
+     * Exporta el Kardex filtrado en Excel (.xlsx con fórmulas y trazabilidad) o CSV.
+     */
+    public function exportKardex(Request $request): Response
+    {
+        $filters = $request->only([
+            'period', 'ref_date', 'month_value', 'date_from', 'date_to',
+            'search', 'category_id', 'tipo', 'only_with_movements',
+        ]);
+
+        $kardexService = app(InventoryKardexService::class);
+        $format = strtolower((string) $request->query('format', 'xlsx'));
+
+        if ($format === 'csv') {
+            return $kardexService->streamCsv($filters);
+        }
+
+        return $kardexService->exportXlsx($filters);
     }
 
     /**

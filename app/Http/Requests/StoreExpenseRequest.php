@@ -23,6 +23,28 @@ class StoreExpenseRequest extends FormRequest
             $this->merge(['purchase_quantity' => $this->normalizeCurrency($this->input('purchase_quantity'))]);
         }
 
+        if ($this->has('inventory_items') && is_array($this->input('inventory_items'))) {
+            $cleaned = [];
+            foreach ($this->input('inventory_items') as $idx => $item) {
+                if (! is_array($item) || empty($item['product_id'])) {
+                    continue;
+                }
+                $qty = $this->normalizeCurrency($item['quantity'] ?? null);
+                $pack = $this->normalizeCurrency($item['pack_size'] ?? 1);
+                $unitCost = $this->normalizeCurrency($item['unit_cost'] ?? null);
+                $lineTotal = $this->normalizeCurrency($item['line_total'] ?? null);
+                $cleaned[$idx] = [
+                    'product_id' => $item['product_id'],
+                    'quantity' => $qty,
+                    'purchase_unit' => strtolower(trim((string) ($item['purchase_unit'] ?? 'unidad'))),
+                    'pack_size' => ($pack !== null && (float) $pack >= 1) ? $pack : 1,
+                    'unit_cost' => $unitCost,
+                    'line_total' => $lineTotal,
+                ];
+            }
+            $this->merge(['inventory_items' => array_values($cleaned)]);
+        }
+
         if ($this->input('status') === 'paid') {
             if (! $this->filled('paid_at')) {
                 $this->merge(['paid_at' => $this->input('issue_date') ?: date('Y-m-d')]);
@@ -36,11 +58,19 @@ class StoreExpenseRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'invoice_mode' => ['nullable', 'in:business_expense,inventory'],
             'category' => ['required', 'in:merchandise,utilities,rent,supplies,payroll,other'],
             'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
             'inventory_product_id' => ['nullable', 'exists:products,id'],
             'purchase_quantity' => ['required_with:inventory_product_id', 'nullable', 'numeric', 'min:0.001', 'max:999999999.999'],
             'purchase_unit' => ['required_with:inventory_product_id', 'nullable', 'in:g,kg,ml,l,unidad,gramo,libra,kilo,litro,mililitro'],
+            'inventory_items' => ['nullable', 'array'],
+            'inventory_items.*.product_id' => ['required_with:inventory_items', 'integer', 'exists:products,id'],
+            'inventory_items.*.quantity' => ['required_with:inventory_items', 'numeric', 'min:0.001', 'max:999999999.999'],
+            'inventory_items.*.purchase_unit' => ['required_with:inventory_items', 'string', 'in:g,kg,ml,l,unidad,gramo,libra,kilo,litro,mililitro,paca'],
+            'inventory_items.*.pack_size' => ['nullable', 'numeric', 'min:1', 'max:10000'],
+            'inventory_items.*.unit_cost' => ['required_with:inventory_items', 'numeric', 'min:0.01', 'max:9999999999.99'],
+            'inventory_items.*.line_total' => ['nullable', 'numeric', 'min:0.01', 'max:9999999999.99'],
             'issue_date' => ['required', 'date'],
             'due_date' => ['nullable', 'date', 'after_or_equal:issue_date'],
             'description' => ['nullable', 'string', 'max:255'],
@@ -74,6 +104,31 @@ class StoreExpenseRequest extends FormRequest
                 }
             }
 
+            // Bloquear factura duplicada para el mismo proveedor (ej. Surtifamilia factura 022)
+            $invoiceNum = trim((string) $this->input('invoice_number', ''));
+            $supplierId = $this->input('supplier_id');
+            if ($invoiceNum !== '' && ! empty($supplierId)) {
+                $currentExpense = $this->route('expense');
+                $currentId = $currentExpense instanceof \App\Models\Expense
+                    ? $currentExpense->id
+                    : (is_numeric($currentExpense) ? (int) $currentExpense : null);
+
+                $dupQuery = \App\Models\Expense::where('supplier_id', (int) $supplierId)
+                    ->whereRaw('LOWER(TRIM(invoice_number)) = ?', [mb_strtolower($invoiceNum)]);
+
+                if ($currentId) {
+                    $dupQuery->where('id', '!=', $currentId);
+                }
+
+                if ($dupQuery->exists()) {
+                    $supName = \App\Models\Supplier::where('id', (int) $supplierId)->value('name') ?? 'seleccionado';
+                    $validator->errors()->add(
+                        'invoice_number',
+                        "La factura '{$invoiceNum}' del proveedor {$supName} ya fue ingresada anteriormente. No se permite registrarla dos veces."
+                    );
+                }
+            }
+
             if ($this->filled('inventory_product_id')) {
                 $invProd = \App\Models\Product::find($this->input('inventory_product_id'));
                 $unit = strtolower((string) $this->input('purchase_unit', ''));
@@ -90,6 +145,65 @@ class StoreExpenseRequest extends FormRequest
                             );
                         }
                     }
+                }
+            }
+
+            $invItems = $this->input('inventory_items');
+            if ($this->input('invoice_mode') === 'inventory' && empty($invItems) && ! $this->filled('inventory_product_id')) {
+                $validator->errors()->add('inventory_items', 'Agrega al menos un producto para cargar la factura al inventario.');
+                return;
+            }
+
+            if (is_array($invItems) && ! empty($invItems)) {
+                $invService = app(\App\Services\Inventory\InventoryService::class);
+                $itemsSum = 0.0;
+
+                foreach ($invItems as $idx => $item) {
+                    $invProd = \App\Models\Product::find($item['product_id'] ?? null);
+                    if (! $invProd) {
+                        continue;
+                    }
+                    $unit = strtolower((string) ($item['purchase_unit'] ?? ''));
+                    $rawQty = (float) ($item['quantity'] ?? 0);
+                    $packSize = max(1.0, (float) ($item['pack_size'] ?? 1));
+                    $unitCost = (float) ($item['unit_cost'] ?? 0);
+
+                    if ($unit === 'paca') {
+                        if (strtoupper((string) $invProd->unidad_base) !== 'UNIDAD') {
+                            $validator->errors()->add("inventory_items.{$idx}.purchase_unit", "La presentación por Paca solo aplica a productos manejados en UNIDAD ({$invProd->nombre} es {$invProd->unidad_base}).");
+                            continue;
+                        }
+                        $converted = round($rawQty * $packSize, 3);
+                        // En paca, unit_cost puede venir como costo por unidad o costo por paca según line_total; normalizamos consistente con line_total
+                        $lineTotal = isset($item['line_total']) && is_numeric($item['line_total']) && (float) $item['line_total'] > 0
+                            ? round((float) $item['line_total'], 2)
+                            : round($converted * $unitCost, 2);
+                    } else {
+                        if (! \App\Support\CatalogClassification::isPurchaseUnitCompatible($invProd->unidad_base, $unit)) {
+                            $validator->errors()->add("inventory_items.{$idx}.purchase_unit", "La unidad '{$unit}' no es compatible con {$invProd->nombre} ({$invProd->unidad_base}).");
+                            continue;
+                        }
+                        $converted = $invService->convertPurchaseUnit($rawQty, $unit, $invProd);
+                        $lineTotal = isset($item['line_total']) && is_numeric($item['line_total']) && (float) $item['line_total'] > 0
+                            ? round((float) $item['line_total'], 2)
+                            : round($rawQty * $unitCost, 2);
+                    }
+
+                    if (! is_finite($converted) || $converted > 999999999.999 || ((float) $invProd->stock + $converted) > 999999999.999) {
+                        $validator->errors()->add("inventory_items.{$idx}.quantity", "La cantidad ingresada para {$invProd->nombre} excede el límite máximo permitido.");
+                    }
+
+                    $itemsSum += $lineTotal;
+                }
+
+                $invoiceAmount = (float) $this->input('amount', 0);
+                if ($invoiceAmount > 0 && abs(round($itemsSum, 2) - round($invoiceAmount, 2)) > 1.00) {
+                    $itemsFmt = number_format($itemsSum, 0, ',', '.');
+                    $amtFmt = number_format($invoiceAmount, 0, ',', '.');
+                    $validator->errors()->add(
+                        'amount',
+                        "La suma de los productos (\${$itemsFmt}) debe coincidir con el Monto de la Factura (\${$amtFmt})."
+                    );
                 }
             }
         });

@@ -1974,13 +1974,22 @@ function renderPayModalItemsSummary(isTakeout = false, packagingUnits = 0, packa
     const itemRows = cart.map((item, idx) => {
         const qty = parseFloat(item.quantity || 1);
         const optNames = [
-            ...(item.options || []).map(o => `${o.group_name ? o.group_name + ': ' : ''}${o.option_name}`).filter(Boolean),
+            ...(item.options || []).map(o => {
+                const ex = parseFloat(o.extra_price || 0);
+                const base = `${o.group_name ? o.group_name + ': ' : ''}${o.option_name}`;
+                return ex > 0 ? `${base} (+$${ex.toLocaleString('es-CO')})` : base;
+            }).filter(Boolean),
             ...(item.skippedOptions || []).filter(Boolean)
         ];
-        const addLines = (item.additions || []).map(a => `+ ${a.nombre} (x${parseFloat(a.quantity || 1)})`).filter(Boolean);
-        const unitAdditions = (item.additions || []).reduce((s, a) => s + (parseFloat(a.precio || 0) * parseFloat(a.quantity || 1)), 0);
+        const addLines = (item.additions || []).map(a => {
+            const aName = a.name || a.nombre || 'Adición';
+            const aPrice = parseFloat(a.unit_price ?? a.precio ?? 0);
+            const aQty = parseFloat(a.quantity || 1);
+            return `+ ${aName} (x${aQty})` + (aPrice > 0 ? ` (+$${Math.round(aPrice * aQty).toLocaleString('es-CO')})` : '');
+        }).filter(Boolean);
+        const additionsLineTotal = (item.additions || []).reduce((s, a) => s + (parseFloat(a.unit_price ?? a.precio ?? 0) * parseFloat(a.quantity || 1)), 0);
         const optExtra = (item.options || []).reduce((s, o) => s + parseFloat(o.extra_price || 0), 0);
-        const lineTotal = Math.round(((parseFloat(item.unit_price || 0) + optExtra) * qty) + (unitAdditions * qty));
+        const lineTotal = Math.round(((parseFloat(item.unit_price || 0) + optExtra) * qty) + additionsLineTotal);
         return `
             <div class="py-1.5 ${idx < cart.length - 1 || (isTakeout && packagingUnits > 0) ? 'border-bottom' : ''}">
                 <div class="d-flex justify-content-between align-items-start gap-2">

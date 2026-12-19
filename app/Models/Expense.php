@@ -53,6 +53,11 @@ class Expense extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function inventoryMovements(): \Illuminate\Database\Eloquent\Relations\MorphMany
+    {
+        return $this->morphMany(InventoryMovement::class, 'reference');
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

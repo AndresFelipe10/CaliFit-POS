@@ -22,6 +22,9 @@
             <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#adjustmentModal">
                 <i class="bi bi-sliders"></i> Ajuste por Conteo
             </button>
+            <a href="{{ route('inventory.kardex') }}" class="btn btn-dark btn-sm rounded-pill px-3 fw-bold">
+                <i class="bi bi-journal-check text-success me-1"></i> Kardex / Descargable
+            </a>
             <a href="{{ route('inventory.movements') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
                 <i class="bi bi-clock-history"></i> Historial Movimientos
             </a>

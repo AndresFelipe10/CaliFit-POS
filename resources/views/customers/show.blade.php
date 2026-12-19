@@ -9,11 +9,91 @@
     transform: translateX(-2px);
     box-shadow: 0 .125rem .25rem rgba(16, 185, 129, 0.15) !important;
 }
+.customer-kpi-card {
+    background: #fff;
+    border-radius: 14px;
+    border: 1px solid #e2e8f0;
+    padding: 1rem 1.1rem;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, .04);
+}
+.customer-kpi-card.kpi-debt {
+    background: #fef2f2;
+    border-color: #fecaca;
+}
+.customer-kpi-text {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.customer-kpi-label {
+    display: block;
+    font-size: .72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: #64748b;
+    margin-bottom: .2rem;
+}
+.customer-kpi-val {
+    font-size: clamp(1.15rem, 1.45vw, 1.45rem);
+    font-weight: 800;
+    line-height: 1.15;
+    margin-bottom: .2rem;
+    word-break: break-word;
+}
+.customer-kpi-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 1.2rem;
+}
+.customer-tabs-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .45rem;
+    padding: .75rem 1rem;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+}
+.customer-tabs-bar .nav-link {
+    border-radius: 999px;
+    padding: .45rem .9rem;
+    font-size: .84rem;
+    font-weight: 600;
+    color: #475569;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    white-space: nowrap;
+}
+.customer-tabs-bar .nav-link:hover {
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+.customer-tabs-bar .nav-link.active {
+    background: #0f172a !important;
+    color: #fff !important;
+    border-color: #0f172a !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, .12);
+}
+.customer-tabs-bar .nav-link.active i {
+    color: #fff !important;
+}
 </style>
 
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+<div class="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-3">
     <div>
-        <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="d-flex align-items-center gap-3 mb-2">
             <a href="{{ route('customers.index') }}" class="btn btn-white border rounded-pill px-3 py-2 fw-semibold text-dark shadow-sm d-inline-flex align-items-center gap-2 back-nav-btn" style="transition: all 0.2s ease;">
                 <i class="bi bi-arrow-left-circle-fill text-success fs-5"></i>
                 <span>Volver al Directorio de Clientes</span>
@@ -23,7 +103,12 @@
             Ficha del Cliente y Cartera
         </h3>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
+        @if($customer->credit_balance > 0)
+            <a href="{{ route('customers.credit', $customer) }}" class="btn btn-success rounded-pill px-3 fw-bold">
+                <i class="bi bi-check2-square me-1"></i> Cobro Múltiple
+            </a>
+        @endif
         <a href="{{ route('credit.index') }}" class="btn btn-outline-dark rounded-pill px-3">
             <i class="bi bi-wallet2 me-1"></i> Ver Cartera General
         </a>
@@ -39,14 +124,14 @@
 
 <div class="row g-4 mb-4">
     {{-- Tarjeta de Perfil --}}
-    <div class="col-lg-4">
+    <div class="col-12 col-lg-4 col-xl-3">
         <div class="card border-0 shadow-sm rounded-4 bg-white p-4 h-100">
             <div class="text-center mb-3">
-                <div class="rounded-circle d-inline-flex align-items-center justify-content-center text-white mb-2" style="width: 70px; height: 70px; background-color: #10B981; font-size: 1.8rem;">
+                <div class="rounded-circle d-inline-flex align-items-center justify-content-center text-white fw-bold mb-2" style="width: 68px; height: 68px; background-color: #10B981; font-size: 1.65rem;">
                     {{ strtoupper(substr($customer->name, 0, 2)) }}
                 </div>
-                <h5 class="fw-bold text-dark mb-0">{{ $customer->name }}</h5>
-                <span class="badge bg-light text-secondary border font-monospace mt-1">{{ $customer->document ?: 'Sin documento' }}</span>
+                <h5 class="fw-bold text-dark mb-1">{{ $customer->name }}</h5>
+                <span class="badge bg-light text-secondary border font-monospace">{{ $customer->document ?: 'Sin documento' }}</span>
                 <div class="mt-2">
                     @if ($customer->is_active)
                         <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1 rounded-pill small">Activo</span>
@@ -65,11 +150,11 @@
                 </div>
                 <div>
                     <span class="text-muted d-block">Correo Electrónico:</span>
-                    <strong class="text-dark">{{ $customer->email ?: 'No registrado' }}</strong>
+                    <strong class="text-dark text-break">{{ $customer->email ?: 'No registrado' }}</strong>
                 </div>
                 <div>
                     <span class="text-muted d-block">Dirección de Despacho:</span>
-                    <strong class="text-dark">{{ $customer->address ?: 'No registrada' }}</strong>
+                    <strong class="text-dark text-break">{{ $customer->address ?: 'No registrada' }}</strong>
                 </div>
                 <div>
                     <span class="text-muted d-block">Fecha de Registro:</span>
@@ -80,56 +165,50 @@
     </div>
 
     {{-- Resumen de Consumo y Cartera --}}
-    <div class="col-lg-8">
+    <div class="col-12 col-lg-8 col-xl-9">
         <div class="row g-3 mb-4">
             {{-- Cartera Pendiente --}}
-            <div class="col-sm-4">
-                <div class="card border-0 shadow-sm rounded-4 p-3 {{ $customer->credit_balance > 0 ? 'bg-danger bg-opacity-10 border border-danger border-opacity-25' : 'bg-white' }}">
-                    <div class="d-flex align-items-center justify-content-between">
-                        <div>
-                            <span class="text-muted small fw-semibold text-uppercase">Saldo en Cartera</span>
-                            <h3 class="fw-bold mb-0 {{ $customer->credit_balance > 0 ? 'text-danger' : 'text-success' }}">
-                                ${{ number_format($customer->credit_balance, 0, ',', '.') }}
-                            </h3>
-                            <small class="text-muted">{{ $customer->pending_credit_sales_count }} factura(s) pendiente(s)</small>
+            <div class="col-12 col-sm-6 col-xl-4">
+                <div class="customer-kpi-card {{ $customer->credit_balance > 0 ? 'kpi-debt' : '' }}">
+                    <div class="customer-kpi-text">
+                        <span class="customer-kpi-label">Saldo en Cartera</span>
+                        <div class="customer-kpi-val {{ $customer->credit_balance > 0 ? 'text-danger' : 'text-success' }}">
+                            ${{ number_format($customer->credit_balance, 0, ',', '.') }}
                         </div>
-                        <div class="rounded-circle p-2 {{ $customer->credit_balance > 0 ? 'bg-danger text-white' : 'bg-success bg-opacity-10 text-success' }}">
-                            <i class="bi bi-wallet2 fs-4"></i>
-                        </div>
+                        <small class="text-muted d-block">{{ $customer->pending_credit_sales_count }} factura(s) pendiente(s)</small>
+                    </div>
+                    <div class="customer-kpi-icon" style="{{ $customer->credit_balance > 0 ? 'background: #dc2626; color: #fff;' : 'background: rgba(16,185,129,0.14); color: #059669;' }}">
+                        <i class="bi bi-wallet2"></i>
                     </div>
                 </div>
             </div>
 
             {{-- Facturas Totales --}}
-            <div class="col-sm-4">
-                <div class="card border-0 shadow-sm rounded-4 bg-white p-3">
-                    <div class="d-flex align-items-center justify-content-between">
-                        <div>
-                            <span class="text-muted small fw-semibold text-uppercase">Total Facturas</span>
-                            <h3 class="fw-bold mb-0 text-dark">{{ $customer->sales->count() }}</h3>
-                            <small class="text-muted">Historial global</small>
-                        </div>
-                        <div class="rounded-circle p-2 bg-primary bg-opacity-10 text-primary">
-                            <i class="bi bi-receipt fs-4"></i>
-                        </div>
+            <div class="col-12 col-sm-6 col-xl-4">
+                <div class="customer-kpi-card">
+                    <div class="customer-kpi-text">
+                        <span class="customer-kpi-label">Total Facturas</span>
+                        <div class="customer-kpi-val text-dark">{{ $customer->sales->count() }}</div>
+                        <small class="text-muted d-block">Historial global</small>
+                    </div>
+                    <div class="customer-kpi-icon" style="background: rgba(37, 99, 235, 0.12); color: #1d4ed8;">
+                        <i class="bi bi-receipt"></i>
                     </div>
                 </div>
             </div>
 
             {{-- Volumen Comprado --}}
-            <div class="col-sm-4">
-                <div class="card border-0 shadow-sm rounded-4 bg-white p-3">
-                    <div class="d-flex align-items-center justify-content-between">
-                        <div>
-                            <span class="text-muted small fw-semibold text-uppercase">Volumen Total</span>
-                            <h3 class="fw-bold mb-0 text-success">
-                                ${{ number_format($customer->sales->where('status', 'completed')->sum('total'), 0, ',', '.') }}
-                            </h3>
-                            <small class="text-muted">Facturación acumulada</small>
+            <div class="col-12 col-sm-12 col-xl-4">
+                <div class="customer-kpi-card">
+                    <div class="customer-kpi-text">
+                        <span class="customer-kpi-label">Volumen Total</span>
+                        <div class="customer-kpi-val text-success">
+                            ${{ number_format($customer->sales->where('status', 'completed')->sum('total'), 0, ',', '.') }}
                         </div>
-                        <div class="rounded-circle p-2 bg-success bg-opacity-10 text-success">
-                            <i class="bi bi-cash-stack fs-4"></i>
-                        </div>
+                        <small class="text-muted d-block">Facturación acumulada</small>
+                    </div>
+                    <div class="customer-kpi-icon" style="background: rgba(16, 185, 129, 0.14); color: #059669;">
+                        <i class="bi bi-cash-stack"></i>
                     </div>
                 </div>
             </div>
@@ -137,41 +216,49 @@
 
         {{-- Pestañas de Historial y Cartera --}}
         <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
-            <div class="card-header bg-white border-bottom p-0">
-                <ul class="nav nav-tabs card-header-tabs m-0 px-3 pt-2" id="customerTabs" role="tablist">
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link active fw-bold text-dark py-3" id="credit-tab" data-bs-toggle="tab" data-bs-target="#credit-pane" type="button" role="tab">
-                            <i class="bi bi-clock-history me-1 text-danger"></i> Cuentas por Cobrar / Fiados
-                            @if($customer->pending_credit_sales_count > 0)
-                                <span class="badge bg-danger rounded-pill ms-1">{{ $customer->pending_credit_sales_count }}</span>
-                            @endif
-                        </button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link fw-semibold text-muted py-3" id="sales-tab" data-bs-toggle="tab" data-bs-target="#sales-pane" type="button" role="tab">
-                            <i class="bi bi-receipt me-1"></i> Historial General de Ventas
-                        </button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link fw-semibold text-muted py-3" id="payments-tab" data-bs-toggle="tab" data-bs-target="#payments-pane" type="button" role="tab">
-                            <i class="bi bi-cash-coin me-1 text-success"></i> Abonos y Recaudos Recibidos
-                        </button>
-                    </li>
-                </ul>
-            </div>
+            <ul class="nav nav-pills customer-tabs-bar m-0" id="customerTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="credit-tab" data-bs-toggle="tab" data-bs-target="#credit-pane" type="button" role="tab">
+                        <i class="bi bi-clock-history text-danger"></i>
+                        <span>Cuentas por Cobrar / Fiados</span>
+                        @if($customer->pending_credit_sales_count > 0)
+                            <span class="badge bg-danger rounded-pill ms-1">{{ $customer->pending_credit_sales_count }}</span>
+                        @endif
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="sales-tab" data-bs-toggle="tab" data-bs-target="#sales-pane" type="button" role="tab">
+                        <i class="bi bi-receipt text-primary"></i>
+                        <span>Historial General de Ventas</span>
+                        <span class="badge bg-light text-secondary border rounded-pill ms-1">{{ $customer->sales->count() }}</span>
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="payments-tab" data-bs-toggle="tab" data-bs-target="#payments-pane" type="button" role="tab">
+                        <i class="bi bi-cash-coin text-success"></i>
+                        <span>Abonos y Recaudos Recibidos</span>
+                    </button>
+                </li>
+            </ul>
 
             <div class="card-body p-0">
                 <div class="tab-content" id="customerTabsContent">
                     {{-- Pestaña 1: Facturas a Crédito / Fiadas --}}
-                    <div class="tab-pane fade show active p-3" id="credit-pane" role="tabpanel">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h6 class="fw-bold mb-0 text-dark">
-                                Facturas Otorgadas a Crédito
-                            </h6>
+                    <div class="tab-pane fade show active p-3 p-md-4" id="credit-pane" role="tabpanel">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <div>
+                                <h6 class="fw-bold mb-0 text-dark">Facturas Otorgadas a Crédito</h6>
+                                <small class="text-muted">Gestiona abonos individuales o liquida varias facturas en un solo recaudo.</small>
+                            </div>
                             @if($customer->credit_balance > 0)
-                                <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold" onclick="openPaymentModal({{ $customer->creditSales->where('credit_status', 'pending')->first()->id ?? 'null' }}, {{ $customer->creditSales->where('credit_status', 'pending')->first()->credit_pending_amount ?? $customer->credit_balance }}, '{{ $customer->creditSales->where('credit_status', 'pending')->first()->invoice_number ?? 'VARIAS' }}')">
-                                    <i class="bi bi-cash me-1"></i> Abonar / Liquidar Deuda
-                                </button>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <a href="{{ route('customers.credit', $customer) }}" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-bold">
+                                        <i class="bi bi-check2-square me-1"></i> Elegir Facturas / Cobrar Todo
+                                    </a>
+                                    <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold" onclick="openPaymentModal({{ $customer->creditSales->where('credit_status', 'pending')->first()->id ?? 'null' }}, {{ $customer->creditSales->where('credit_status', 'pending')->first()->credit_pending_amount ?? $customer->credit_balance }}, '{{ $customer->creditSales->where('credit_status', 'pending')->first()->invoice_number ?? 'VARIAS' }}')">
+                                        <i class="bi bi-cash me-1"></i> Abonar / Liquidar Deuda
+                                    </button>
+                                </div>
                             @endif
                         </div>
 

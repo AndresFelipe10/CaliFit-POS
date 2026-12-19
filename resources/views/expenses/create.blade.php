@@ -57,6 +57,7 @@
                     <div class="col-12 col-md-6">
                         <label class="form-label small fw-semibold">N° de Factura / Referencia (Opcional)</label>
                         <input type="text" name="invoice_number" class="form-control @error('invoice_number') is-invalid @enderror" placeholder="Ej. FAC-10492 o REF-5544" value="{{ old('invoice_number') }}" maxlength="50">
+                        <div id="pageDupInvoiceWarning" class="small text-danger fw-bold mt-1 d-none"></div>
                         @error('invoice_number')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
@@ -161,42 +162,17 @@
                         </div>
                     </div>
 
-                    {{-- Ingreso opcional directo a Inventario con conversión de unidades (K1/K2) --}}
-                    <div class="col-12">
-                        <div class="p-3 bg-light rounded-3 border">
-                            <div class="fw-bold small text-dark mb-2">
-                                <i class="bi bi-boxes text-success me-1"></i> Sumar insumo al Inventario automáticamente (Opcional)
-                            </div>
-                            <div class="row g-2">
-                                <div class="col-md-5">
-                                    <label class="form-label small text-muted mb-1">Insumo / Producto con stock</label>
-                                    <select name="inventory_product_id" id="exp_inv_prod" class="form-select form-select-sm @error('inventory_product_id') is-invalid @enderror" onchange="syncExpenseUnitSelector('exp_inv_prod', 'exp_purchase_unit')">
-                                        <option value="">Solo gasto financiero (no sumar inventario)</option>
-                                        @foreach(($inventoryProducts ?? []) as $ip)
-                                            <option value="{{ $ip->id }}" data-base="{{ $ip->unidad_base }}" data-unidad="{{ $ip->unidad ?? \App\Support\CatalogClassification::unitFromLegacy($ip->unidad_base) }}" @selected(old('inventory_product_id') == $ip->id)>
-                                                {{ $ip->nombre }} ({{ $ip->unidad_base }})
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                                <div class="col-md-3">
-                                    <label class="form-label small text-muted mb-1">Cantidad comprada</label>
-                                    <input type="text" inputmode="decimal" name="purchase_quantity" class="form-control form-control-sm font-monospace cop-qty-input @error('purchase_quantity') is-invalid @enderror" placeholder="Ej. 5 ó 5.000" value="{{ old('purchase_quantity') }}">
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label small text-muted mb-1">Unidad de compra</label>
-                                    <select name="purchase_unit" id="exp_purchase_unit" class="form-select form-select-sm @error('purchase_unit') is-invalid @enderror">
-                                        <option value="kilo" @selected(old('purchase_unit') === 'kilo')>Kilos (kg &rarr; 1000 g)</option>
-                                        <option value="libra" @selected(old('purchase_unit') === 'libra')>Libras (lb &rarr; 500 g)</option>
-                                        <option value="gramo" @selected(old('purchase_unit') === 'gramo')>Gramos (g)</option>
-                                        <option value="litro" @selected(old('purchase_unit') === 'litro')>Litros (l &rarr; 1000 ml)</option>
-                                        <option value="mililitro" @selected(old('purchase_unit') === 'mililitro')>Mililitros (ml)</option>
-                                        <option value="unidad" @selected(old('purchase_unit', 'unidad') === 'unidad')>Unidades (und)</option>
-                                    </select>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    {{-- Selector de Tipo de Factura (Gasto Operativo vs Compra para Inventario) --}}
+                    @include('expenses.partials.invoice-inventory-builder', [
+                        'prefix' => 'pageExp',
+                        'inventoryProducts' => $inventoryProducts ?? collect(),
+                        'existingSupplierInvoices' => $existingSupplierInvoices ?? [],
+                        'amountSelector' => 'input[name="amount"]',
+                        'categorySelector' => 'select[name="category"]',
+                        'supplierSelector' => 'select[name="supplier_id"]',
+                        'invoiceSelector' => 'input[name="invoice_number"]',
+                        'dupWarningId' => 'pageDupInvoiceWarning',
+                    ])
 
                     {{-- Comprobante Adjunto --}}
                     <div class="col-12">
@@ -237,48 +213,5 @@ function togglePaymentFields() {
         paymentMethod.removeAttribute('required');
     }
 }
-
-const EXPENSE_UNITS = {
-    GRAMO: [
-        { value: 'gramo', label: 'Gramos (g)' },
-        { value: 'libra', label: 'Libras (1 lb = 500 g)' },
-        { value: 'kilo', label: 'Kilos (1 kg = 1.000 g)' },
-    ],
-    MILILITRO: [
-        { value: 'mililitro', label: 'Mililitros (ml)' },
-        { value: 'litro', label: 'Litros (1 lt = 1.000 ml)' },
-    ],
-    UNIDAD: [
-        { value: 'unidad', label: 'Unidades (und)' },
-    ],
-};
-
-function syncExpenseUnitSelector(prodId, unitId) {
-    const prodSel = document.getElementById(prodId);
-    const unitSel = document.getElementById(unitId);
-    if (!prodSel || !unitSel) return;
-    const opt = prodSel.options[prodSel.selectedIndex];
-    const hasProd = Boolean(opt && opt.value);
-    const baseUnit = hasProd ? (opt.dataset.base || 'UNIDAD').toUpperCase() : null;
-    const prodUnidad = hasProd ? (opt.dataset.unidad || '').toLowerCase() : '';
-    const opts = !baseUnit
-        ? [...EXPENSE_UNITS.UNIDAD, ...EXPENSE_UNITS.GRAMO, ...EXPENSE_UNITS.MILILITRO]
-        : (EXPENSE_UNITS[baseUnit] || EXPENSE_UNITS.UNIDAD);
-    const prev = unitSel.value;
-    unitSel.innerHTML = opts.map(o => `<option value="${o.value}">${o.label}</option>`).join('');
-    if (baseUnit === 'GRAMO') {
-        unitSel.value = prodUnidad === 'kg' ? 'kilo' : (opts.some(o => o.value === prev) ? prev : 'gramo');
-    } else if (baseUnit === 'MILILITRO') {
-        unitSel.value = prodUnidad === 'l' ? 'litro' : (opts.some(o => o.value === prev) ? prev : 'mililitro');
-    } else if (baseUnit === 'UNIDAD') {
-        unitSel.value = 'unidad';
-    } else if (opts.some(o => o.value === prev)) {
-        unitSel.value = prev;
-    }
-}
-
-document.addEventListener('DOMContentLoaded', function () {
-    syncExpenseUnitSelector('exp_inv_prod', 'exp_purchase_unit');
-});
 </script>
 @endsection

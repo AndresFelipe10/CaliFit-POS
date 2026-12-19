@@ -140,6 +140,73 @@
                     </div>
                 </div>
 
+                @php
+                    $linkedEntradas = $expense->inventoryMovements
+                        ->where('type', \App\Models\InventoryMovement::TYPE_ENTRADA_COMPRA)
+                        ->values();
+                    $linkedReversals = $expense->inventoryMovements
+                        ->where('type', \App\Models\InventoryMovement::TYPE_AJUSTE)
+                        ->values();
+                @endphp
+
+                @if($linkedEntradas->isNotEmpty() || $linkedReversals->isNotEmpty())
+                    <div class="col-12">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <h6 class="text-uppercase small text-success fw-bold mb-0">
+                                <i class="bi bi-box-seam me-1"></i>Productos Ingresados al Inventario ({{ $linkedEntradas->count() }})
+                            </h6>
+                            <div class="d-flex gap-2">
+                                <a href="{{ route('inventory.kardex') }}" class="btn btn-outline-success btn-sm py-0 px-2">
+                                    <i class="bi bi-journal-check me-1"></i>Ver en Kardex
+                                </a>
+                                <a href="{{ route('expenses.edit', $expense) }}" class="btn btn-outline-secondary btn-sm py-0 px-2">
+                                    <i class="bi bi-pencil me-1"></i>Editar Productos
+                                </a>
+                            </div>
+                        </div>
+                        <div class="table-responsive border rounded-3">
+                            <table class="table table-sm table-hover align-middle mb-0 small">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Producto / Insumo</th>
+                                        <th>Tipo Mov.</th>
+                                        <th class="text-end">Cantidad</th>
+                                        <th class="text-end">Stock Resultante</th>
+                                        <th>Detalle</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($expense->inventoryMovements as $mov)
+                                        @php
+                                            $prod = $mov->product;
+                                            $isReversal = $mov->type === \App\Models\InventoryMovement::TYPE_AJUSTE;
+                                            $qtyVal = (float) $mov->quantity;
+                                        @endphp
+                                        <tr>
+                                            <td>
+                                                <div class="fw-semibold text-dark">{{ $prod?->nombre ?: ('Producto #' . $mov->product_id) }}</div>
+                                                <small class="text-muted font-monospace">{{ $prod?->sku ?: '-' }}</small>
+                                            </td>
+                                            <td>
+                                                <span class="badge {{ $isReversal ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' : 'bg-success-subtle text-success border border-success-subtle' }}">
+                                                    {{ $isReversal ? 'Ajuste / Reversión' : 'Entrada Compra' }}
+                                                </span>
+                                            </td>
+                                            <td class="text-end font-monospace fw-bold {{ $qtyVal < 0 ? 'text-danger' : 'text-success' }}">
+                                                {{ $qtyVal > 0 ? '+' : '' }}{{ rtrim(rtrim(number_format($qtyVal, 3, '.', ''), '0'), '.') }} {{ $prod?->unidad ?: ($prod?->unidad_base ?: 'UND') }}
+                                            </td>
+                                            <td class="text-end font-monospace text-muted">
+                                                {{ rtrim(rtrim(number_format((float) $mov->stock_after, 3, '.', ''), '0'), '.') }} {{ $prod?->unidad ?: ($prod?->unidad_base ?: 'UND') }}
+                                            </td>
+                                            <td class="text-muted">{{ $mov->reason ?: '-' }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                @endif
+
                 {{-- Comprobante Adjunto --}}
                 <div class="col-12">
                     <h6 class="text-uppercase small text-secondary fw-bold mb-3">Comprobante / Factura Digitalizada</h6>

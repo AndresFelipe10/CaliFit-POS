@@ -13,6 +13,9 @@
             <p class="califit-page-subtitle">Trazabilidad inmutable de entradas, consumos por venta, mermas operativas y ajustes físicos.</p>
         </div>
         <div class="califit-header-actions">
+            <a href="{{ route('inventory.kardex', ['date_from' => $dateFrom, 'date_to' => $dateTo, 'period' => ($dateFrom && $dateTo) ? 'custom' : 'day']) }}" class="btn btn-califit btn-sm rounded-pill px-3 fw-bold">
+                <i class="bi bi-journal-check me-1"></i> Ver Kardex / Descargar Excel
+            </a>
             <a href="{{ route('inventory.index') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
                 <i class="bi bi-arrow-left me-1"></i> Volver a Inventario
             </a>

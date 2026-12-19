@@ -19,19 +19,37 @@
         </div>
     </div>
 
-    {{-- Alert de regla contable --}}
-    <div class="alert alert-light border shadow-sm d-flex align-items-center gap-2 py-2 px-3 mb-3 rounded-4 small text-dark">
-        <i class="bi bi-info-circle text-success fs-5"></i>
-        <span><strong>Regla contable estricta:</strong> Los gastos de mercancía no alteran stock físico ni generan movimientos en inventario. El inventario físico se controla exclusivamente desde el módulo de <strong>Inventario</strong>.</span>
+    {{-- Alert de resumen y conciliación de facturas --}}
+    <div class="alert alert-light border shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3 rounded-4 small text-dark">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-receipt-cutoff text-success fs-5"></i>
+            <span><strong>Resumen de Facturas:</strong> Puedes consultar qué productos entraron al inventario en cada compra y <strong>editar o eliminar</strong> facturas erróneas (si los insumos no han sido vendidos, el stock se ajusta automáticamente).</span>
+        </div>
+        <div class="d-flex flex-wrap gap-1">
+            <a href="{{ route('expenses.index', request()->except(['type', 'page'])) }}"
+               class="btn btn-sm rounded-pill {{ !request('type') ? 'btn-dark fw-bold' : 'btn-outline-secondary' }}">
+                Todas las Facturas
+            </a>
+            <a href="{{ route('expenses.index', array_merge(request()->except('page'), ['type' => 'inventory'])) }}"
+               class="btn btn-sm rounded-pill {{ request('type') === 'inventory' ? 'btn-success fw-bold' : 'btn-outline-success' }}">
+                <i class="bi bi-box-seam me-1"></i>Facturas de Inventario
+            </a>
+            <a href="{{ route('expenses.index', array_merge(request()->except('page'), ['type' => 'business'])) }}"
+               class="btn btn-sm rounded-pill {{ request('type') === 'business' ? 'btn-secondary fw-bold' : 'btn-outline-secondary' }}">
+                <i class="bi bi-building me-1"></i>Solo Gastos del Negocio
+            </a>
+        </div>
     </div>
 
     {{-- Tarjetas de Resumen Consolidado --}}
     <div class="row g-2 g-md-3 mb-3">
         <div class="col-6 col-md-3">
             <div class="card border-0 shadow-sm califit-kpi-card border-start border-4 border-primary">
-                <span class="califit-kpi-label d-block">Gastos del Mes (Total)</span>
+                <span class="califit-kpi-label d-block">Facturas del Mes</span>
                 <div class="califit-kpi-value text-dark">${{ number_format($totalMonthExpenses, 0, ',', '.') }}</div>
-                <small class="text-muted" style="font-size: 0.74rem;">Egresos del mes actual</small>
+                <small class="text-muted" style="font-size: 0.74rem;">
+                    Inv: {{ $monthInventoryCount ?? 0 }} (${{ number_format($monthInventoryAmount ?? 0, 0, ',', '.') }})
+                </small>
             </div>
         </div>
         <div class="col-6 col-md-3">
@@ -66,6 +84,14 @@
                     <input type="text" name="search" class="form-control form-control-sm" placeholder="Factura, descripción..." value="{{ request('search') }}">
                 </div>
                 <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold text-muted mb-1">Tipo</label>
+                    <select name="type" class="form-select form-select-sm">
+                        <option value="">-- Todos --</option>
+                        <option value="inventory" {{ request('type') === 'inventory' ? 'selected' : '' }}>Compra de Inventario</option>
+                        <option value="business" {{ request('type') === 'business' ? 'selected' : '' }}>Gasto del Negocio</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
                     <label class="form-label small fw-semibold text-muted mb-1">Categoría</label>
                     <select name="category" class="form-select form-select-sm">
                         <option value="">-- Todas --</option>
@@ -96,11 +122,8 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-6 col-md-2">
-                    <label class="form-label small fw-semibold text-muted mb-1">Desde</label>
-                    <input type="date" name="date_from" class="form-control form-control-sm" value="{{ request('date_from') }}">
-                </div>
                 <div class="col-12 col-md-1 d-flex gap-1">
+                    <input type="hidden" name="date_from" value="{{ request('date_from') }}">
                     <button type="submit" class="btn btn-califit btn-sm w-100 fw-bold" title="Filtrar">
                         <i class="bi bi-funnel"></i>
                     </button>
@@ -138,7 +161,7 @@
                         <th style="width: 110px;">Vencimiento</th>
                         <th class="text-center" style="width: 120px;">Estado</th>
                         <th class="text-center" style="width: 90px;">Adjunto</th>
-                        <th class="text-end pe-3" style="width: 130px;">Acciones</th>
+                        <th class="text-end pe-3" style="width: 165px;">Acciones</th>
                     </tr>
                 </thead>
                 <tbody class="small">
@@ -155,6 +178,20 @@
                                 'pending' => $isOverdue ? 'Vencida' : 'Pendiente',
                                 default => $expense->status,
                             };
+                            $entradaMovements = $expense->inventoryMovements
+                                ->where('type', \App\Models\InventoryMovement::TYPE_ENTRADA_COMPRA)
+                                ->values();
+                            $inventoryItemsPayload = $entradaMovements->map(function ($mov) {
+                                $prod = $mov->product;
+                                return [
+                                    'product_name' => $prod?->nombre ?: ('Producto #' . $mov->product_id),
+                                    'sku' => $prod?->sku ?: '-',
+                                    'quantity' => rtrim(rtrim(number_format((float) $mov->quantity, 3, '.', ''), '0'), '.'),
+                                    'unit' => $prod?->unidad ?: ($prod?->unidad_base ?: 'UND'),
+                                    'reason' => $mov->reason ?: '',
+                                ];
+                            })->values()->all();
+                            $isInventoryInvoice = count($inventoryItemsPayload) > 0;
                             $detailPayload = [
                                 'id' => $expense->id,
                                 'invoice_number' => $expense->invoice_number ?: 'S/N',
@@ -180,7 +217,13 @@
                                 'created_at' => $expense->created_at->format('d/m/Y H:i'),
                                 'has_attachment' => !empty($expense->attachment_path),
                                 'attachment_url' => $expense->attachment_path ? route('expenses.attachment', $expense) : null,
+                                'edit_url' => route('expenses.edit', $expense),
+                                'show_url' => route('expenses.show', $expense),
+                                'inventory_items' => $inventoryItemsPayload,
                             ];
+                            $deleteConfirmMsg = $isInventoryInvoice
+                                ? '¿Seguro que deseas eliminar la factura ' . ($expense->invoice_number ?: 'S/N') . ' por $' . number_format($expense->amount, 0, ',', '.') . '? Se revertirá el inventario ingresado (' . count($inventoryItemsPayload) . ' producto(s)) siempre que aún haya stock disponible.'
+                                : '¿Seguro que deseas eliminar el gasto ' . ($expense->invoice_number ? 'con factura ' . $expense->invoice_number : '') . ' por valor de $' . number_format($expense->amount, 0, ',', '.') . '? Esta acción no se puede deshacer.';
                         @endphp
                         <tr>
                             <td class="ps-3">
@@ -193,8 +236,19 @@
                                 {{ $expense->invoice_number ?: 'S/N' }}
                             </td>
                             <td>
-                                <div class="fw-bold text-dark">{{ $expense->supplier?->name ?: 'Gasto General' }}</div>
-                                @if($expense->description)
+                                <div class="d-flex flex-wrap align-items-center gap-1">
+                                    <span class="fw-bold text-dark">{{ $expense->supplier?->name ?: 'Gasto General' }}</span>
+                                    @if($isInventoryInvoice)
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="font-size: 0.7rem;">
+                                            <i class="bi bi-box-seam me-1"></i>Inv: {{ count($inventoryItemsPayload) }} prod.
+                                        </span>
+                                    @endif
+                                </div>
+                                @if($isInventoryInvoice)
+                                    <small class="text-success-emphasis d-block text-truncate" style="max-width: 280px;">
+                                        {{ collect($inventoryItemsPayload)->map(fn($it) => $it['product_name'] . ' (' . $it['quantity'] . ' ' . $it['unit'] . ')')->implode(' · ') }}
+                                    </small>
+                                @elseif($expense->description)
                                     <small class="text-muted d-block text-truncate" style="max-width: 250px;">{{ $expense->description }}</small>
                                 @endif
                             </td>
@@ -226,11 +280,14 @@
                             </td>
                             <td class="text-end pe-3">
                                 <div class="d-inline-flex gap-1">
-                                    <button type="button" class="btn btn-sm btn-outline-primary p-1 btn-view-expense" title="Ver detalles"
+                                    <button type="button" class="btn btn-sm btn-outline-primary p-1 btn-view-expense" title="Ver resumen de factura"
                                             data-expense="{{ json_encode($detailPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) }}"
                                             onclick="openExpenseDetailsModalFromButton(this)">
                                         <i class="bi bi-eye"></i>
                                     </button>
+                                    <a href="{{ route('expenses.edit', $expense) }}" class="btn btn-sm btn-outline-secondary p-1" title="Editar factura o productos">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
                                     @if($expense->status === 'pending')
                                         <button type="button" class="btn btn-sm btn-outline-success p-1" title="Marcar como pagada"
                                                 onclick="openPayModal({{ $expense->id }}, '{{ $expense->invoice_number }}', {{ $expense->amount }})">
@@ -238,9 +295,9 @@
                                         </button>
                                     @endif
                                     <form method="POST" action="{{ route('expenses.destroy', $expense) }}" class="d-inline"
-                                          data-confirm="¿Seguro que deseas eliminar el gasto {{ $expense->invoice_number ? 'con factura ' . $expense->invoice_number : '' }} por valor de ${{ number_format($expense->amount, 0, ',', '.') }}? Esta acción no se puede deshacer."
-                                          data-confirm-title="¿Eliminar Gasto?"
-                                          data-confirm-btn="Sí, Eliminar Gasto">
+                                          data-confirm="{{ $deleteConfirmMsg }}"
+                                          data-confirm-title="¿Eliminar Factura / Gasto?"
+                                          data-confirm-btn="Sí, Eliminar">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-sm btn-outline-danger p-1" title="Eliminar">
@@ -252,7 +309,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="text-center py-5 text-muted">
+                            <td colspan="10" class="text-center py-5 text-muted">
                                 <i class="bi bi-receipt-cutoff fs-2 d-block mb-2 text-secondary"></i>
                                 No se encontraron gastos ni facturas registradas.
                             </td>
@@ -279,6 +336,17 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-3 p-md-4">
+                @if($errors->any())
+                    <div class="alert alert-danger border-0 rounded-3 small mb-3 py-2">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                        <strong>Revisa los siguientes campos:</strong>
+                        <ul class="mb-0 ps-3 mt-1">
+                            @foreach($errors->all() as $err)
+                                <li>{{ $err }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label small fw-semibold">Categoría de Gasto <span class="text-danger">*</span></label>
@@ -308,6 +376,7 @@
                     <div class="col-md-6">
                         <label class="form-label small fw-semibold">Número de Factura / Remisión</label>
                         <input type="text" name="invoice_number" class="form-control @error('invoice_number') is-invalid @enderror" placeholder="FAC-1234" value="{{ old('invoice_number') }}">
+                        <div id="modalDupInvoiceWarning" class="small text-danger fw-bold mt-1 d-none"></div>
                         @error('invoice_number') <div class="invalid-feedback">{{ $message }}</div> @enderror
                     </div>
                     <div class="col-md-6">
@@ -325,36 +394,16 @@
                         <input type="text" name="description" class="form-control @error('description') is-invalid @enderror" placeholder="Ej: Compra de pollo, pago energía eléctrica Arbolatta Mall..." value="{{ old('description') }}">
                         @error('description') <div class="invalid-feedback">{{ $message }}</div> @enderror
                     </div>
-                    <div class="col-12">
-                        <div class="p-2.5 bg-light rounded-3 border">
-                            <div class="fw-bold small text-dark mb-2">
-                                <i class="bi bi-boxes text-success me-1"></i> ¿Sumar compra de insumo al Inventario? (Opcional)
-                            </div>
-                            <div class="row g-2">
-                                <div class="col-md-5">
-                                    <select name="inventory_product_id" id="modal_exp_inv_prod" class="form-select form-select-sm" onchange="syncModalExpenseUnitSelector()">
-                                        <option value="">Solo gasto financiero</option>
-                                        @foreach(($inventoryProducts ?? []) as $ip)
-                                            <option value="{{ $ip->id }}" data-base="{{ $ip->unidad_base }}" data-unidad="{{ $ip->unidad ?? \App\Support\CatalogClassification::unitFromLegacy($ip->unidad_base) }}">{{ $ip->nombre }} ({{ $ip->unidad_base }})</option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                                <div class="col-md-3">
-                                    <input type="text" inputmode="decimal" name="purchase_quantity" class="form-control form-control-sm font-monospace cop-qty-input" placeholder="Ej: 5 ó 5.000">
-                                </div>
-                                <div class="col-md-4">
-                                    <select name="purchase_unit" id="modal_exp_purchase_unit" class="form-select form-select-sm">
-                                        <option value="kilo">Kilos (kg &rarr; 1000 g)</option>
-                                        <option value="libra">Libras (lb &rarr; 500 g)</option>
-                                        <option value="gramo">Gramos (g)</option>
-                                        <option value="litro">Litros (l &rarr; 1000 ml)</option>
-                                        <option value="mililitro">Mililitros (ml)</option>
-                                        <option value="unidad" selected>Unidades (und)</option>
-                                    </select>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    @include('expenses.partials.invoice-inventory-builder', [
+                        'prefix' => 'modalExp',
+                        'inventoryProducts' => $inventoryProducts ?? collect(),
+                        'existingSupplierInvoices' => $existingSupplierInvoices ?? [],
+                        'amountSelector' => '#createExpenseModal input[name="amount"]',
+                        'categorySelector' => '#createExpenseModal select[name="category"]',
+                        'supplierSelector' => '#createExpenseModal select[name="supplier_id"]',
+                        'invoiceSelector' => '#createExpenseModal input[name="invoice_number"]',
+                        'dupWarningId' => 'modalDupInvoiceWarning',
+                    ])
                     <div class="col-12">
                         <label class="form-label small fw-semibold d-block mb-2">Estado de Pago <span class="text-danger">*</span></label>
                         <div class="row g-2">
@@ -507,6 +556,24 @@
                         <span class="text-dark fw-semibold" id="detailPaymentMethod">-</span>
                     </div>
 
+                    <div class="col-12 d-none" id="detailInventoryCol">
+                        <span class="text-muted d-block mb-1 fw-semibold">
+                            <i class="bi bi-box-seam text-success me-1"></i>Productos Ingresados al Inventario:
+                        </span>
+                        <div class="table-responsive border rounded">
+                            <table class="table table-sm table-striped mb-0 small">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Producto / Insumo</th>
+                                        <th class="text-end">Cantidad</th>
+                                        <th>Detalle</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="detailInventoryBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
                     <div class="col-12">
                         <span class="text-muted d-block mb-1">Descripción / Concepto:</span>
                         <div class="p-2 bg-light rounded border text-secondary" id="detailDescription" style="min-height: 44px;">-</div>
@@ -529,7 +596,15 @@
                     </div>
                 </div>
             </div>
-            <div class="modal-footer bg-light py-2">
+            <div class="modal-footer bg-light py-2 d-flex justify-content-between">
+                <div class="d-flex gap-2">
+                    <a href="#" id="detailShowLink" class="btn btn-outline-primary btn-sm px-3">
+                        <i class="bi bi-file-text me-1"></i>Ficha Completa
+                    </a>
+                    <a href="#" id="detailEditLink" class="btn btn-outline-secondary btn-sm px-3">
+                        <i class="bi bi-pencil me-1"></i>Editar Factura
+                    </a>
+                </div>
                 <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">Cerrar</button>
             </div>
         </div>
@@ -613,6 +688,47 @@ function openExpenseDetailsModal(data) {
     document.getElementById('detailCreator').textContent = data.creator;
     document.getElementById('detailCreatedAt').textContent = data.created_at;
 
+    const invCol = document.getElementById('detailInventoryCol');
+    const invBody = document.getElementById('detailInventoryBody');
+    if (invCol && invBody) {
+        invBody.replaceChildren();
+        const invItems = Array.isArray(data.inventory_items) ? data.inventory_items : [];
+        if (invItems.length > 0) {
+            invCol.classList.remove('d-none');
+            invItems.forEach(item => {
+                const tr = document.createElement('tr');
+                const tdProd = document.createElement('td');
+                const strong = document.createElement('strong');
+                strong.textContent = item.product_name || '-';
+                const skuSmall = document.createElement('small');
+                skuSmall.className = 'text-muted d-block';
+                skuSmall.textContent = item.sku || '';
+                tdProd.appendChild(strong);
+                tdProd.appendChild(skuSmall);
+
+                const tdQty = document.createElement('td');
+                tdQty.className = 'text-end font-monospace fw-bold text-success';
+                tdQty.textContent = `${item.quantity || 0} ${item.unit || ''}`;
+
+                const tdReason = document.createElement('td');
+                tdReason.className = 'text-muted';
+                tdReason.textContent = item.reason || '-';
+
+                tr.appendChild(tdProd);
+                tr.appendChild(tdQty);
+                tr.appendChild(tdReason);
+                invBody.appendChild(tr);
+            });
+        } else {
+            invCol.classList.add('d-none');
+        }
+    }
+
+    const showLink = document.getElementById('detailShowLink');
+    if (showLink && data.show_url) showLink.href = data.show_url;
+    const editLink = document.getElementById('detailEditLink');
+    if (editLink && data.edit_url) editLink.href = data.edit_url;
+
     const attachCol = document.getElementById('detailAttachmentCol');
     const attachLink = document.getElementById('detailAttachmentLink');
     if (data.has_attachment && data.attachment_url) {
@@ -625,47 +741,7 @@ function openExpenseDetailsModal(data) {
     new bootstrap.Modal(document.getElementById('expenseDetailsModal')).show();
 }
 
-const MODAL_EXPENSE_UNITS = {
-    GRAMO: [
-        { value: 'gramo', label: 'Gramos (g)' },
-        { value: 'libra', label: 'Libras (1 lb = 500 g)' },
-        { value: 'kilo', label: 'Kilos (1 kg = 1.000 g)' },
-    ],
-    MILILITRO: [
-        { value: 'mililitro', label: 'Mililitros (ml)' },
-        { value: 'litro', label: 'Litros (1 lt = 1.000 ml)' },
-    ],
-    UNIDAD: [
-        { value: 'unidad', label: 'Unidades (und)' },
-    ],
-};
-
-function syncModalExpenseUnitSelector() {
-    const prodSel = document.getElementById('modal_exp_inv_prod');
-    const unitSel = document.getElementById('modal_exp_purchase_unit');
-    if (!prodSel || !unitSel) return;
-    const opt = prodSel.options[prodSel.selectedIndex];
-    const hasProd = Boolean(opt && opt.value);
-    const baseUnit = hasProd ? (opt.dataset.base || 'UNIDAD').toUpperCase() : null;
-    const prodUnidad = hasProd ? (opt.dataset.unidad || '').toLowerCase() : '';
-    const opts = !baseUnit
-        ? [...MODAL_EXPENSE_UNITS.UNIDAD, ...MODAL_EXPENSE_UNITS.GRAMO, ...MODAL_EXPENSE_UNITS.MILILITRO]
-        : (MODAL_EXPENSE_UNITS[baseUnit] || MODAL_EXPENSE_UNITS.UNIDAD);
-    const prev = unitSel.value;
-    unitSel.innerHTML = opts.map(o => `<option value="${o.value}">${o.label}</option>`).join('');
-    if (baseUnit === 'GRAMO') {
-        unitSel.value = prodUnidad === 'kg' ? 'kilo' : (opts.some(o => o.value === prev) ? prev : 'gramo');
-    } else if (baseUnit === 'MILILITRO') {
-        unitSel.value = prodUnidad === 'l' ? 'litro' : (opts.some(o => o.value === prev) ? prev : 'mililitro');
-    } else if (baseUnit === 'UNIDAD') {
-        unitSel.value = 'unidad';
-    } else if (opts.some(o => o.value === prev)) {
-        unitSel.value = prev;
-    }
-}
-
 document.addEventListener('DOMContentLoaded', function () {
-    syncModalExpenseUnitSelector();
     @if(old('status') === 'paid')
         selectExpenseStatus('paid');
     @endif
